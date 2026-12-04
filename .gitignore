@@ -1,0 +1,15 @@
+# Excluded per user request: scraper, sound_design, PNGs, and project files
+scraper/
+sound_design/
+projects/
+Sep 30 - 13_12/
+downloads/
+*.png
+*.PNG
+
+# Python bytecode & OS junk
+__pycache__/
+*.py[cod]
+*.log
+.DS_Store
+Thumbs.db

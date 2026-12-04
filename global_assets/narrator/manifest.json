@@ -1,0 +1,4086 @@
+{
+  "count": 204,
+  "skipped": 108,
+  "poses": [
+    {
+      "id": "annoyed_stickman_tapping_foot",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/annoyed_stickman_tapping_foot.png",
+      "head": {
+        "x": 0.461,
+        "y": 0.199,
+        "w": 0.139
+      },
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        496,
+        1132
+      ]
+    },
+    {
+      "id": "bored_stickman_in_teal_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/bored_stickman_in_teal_hoodie.png",
+      "head": {
+        "x": 0.494,
+        "y": 0.2,
+        "w": 0.142
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "bored_stickman_wearing_cyan_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/bored_stickman_wearing_cyan_hoodie.png",
+      "head": {
+        "x": 0.488,
+        "y": 0.203,
+        "w": 0.149
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "nervous_stickman_sweating_illust",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/nervous_stickman_sweating_illust.png",
+      "head": {
+        "x": 0.513,
+        "y": 0.197,
+        "w": 0.151
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_asking_a_question",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_asking_a_question.png",
+      "head": {
+        "x": 0.531,
+        "y": 0.206,
+        "w": 0.133
+      },
+      "anchor": [
+        0.619,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        509,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_backing_away_defensively",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_backing_away_defensively.png",
+      "head": {
+        "x": 0.555,
+        "y": 0.201,
+        "w": 0.133
+      },
+      "anchor": [
+        0.61,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        523,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_balancing_on_tightrope",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_balancing_on_tightrope.png",
+      "head": {
+        "x": 0.506,
+        "y": 0.224,
+        "w": 0.088
+      },
+      "anchor": [
+        0.574,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        768,
+        1036
+      ]
+    },
+    {
+      "id": "stickman_biting_invisible_obstacle",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_biting_invisible_obstacle.png",
+      "head": {
+        "x": 0.777,
+        "y": 0.365,
+        "w": 0.15
+      },
+      "anchor": [
+        0.577,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        619,
+        1098
+      ]
+    },
+    {
+      "id": "stickman_biting_lemon",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_biting_lemon.png",
+      "head": {
+        "x": 0.529,
+        "y": 0.192,
+        "w": 0.162
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_blocking_incoming_attack",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_blocking_incoming_attack.png",
+      "head": {
+        "x": 0.508,
+        "y": 0.232,
+        "w": 0.134
+      },
+      "anchor": [
+        0.595,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        600,
+        1136
+      ]
+    },
+    {
+      "id": "stickman_bouncing_in_purple_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_bouncing_in_purple_hoodie.png",
+      "head": {
+        "x": 0.446,
+        "y": 0.219,
+        "w": 0.134
+      },
+      "anchor": [
+        0.493,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        546,
+        1106
+      ]
+    },
+    {
+      "id": "stickman_brushing_hoodie_shoulder",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_brushing_hoodie_shoulder.png",
+      "head": {
+        "x": 0.505,
+        "y": 0.198,
+        "w": 0.14
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_catching_punch_mid_air",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_catching_punch_mid_air.png",
+      "head": {
+        "x": 0.371,
+        "y": 0.199,
+        "w": 0.108
+      },
+      "anchor": [
+        0.451,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        614,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_catching_with_one_hand",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_catching_with_one_hand.png",
+      "head": {
+        "x": 0.488,
+        "y": 0.187,
+        "w": 0.109
+      },
+      "anchor": [
+        0.603,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        650,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_celebrating_a_goal",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_celebrating_a_goal.png",
+      "head": {
+        "x": 0.564,
+        "y": 0.189,
+        "w": 0.099
+      },
+      "anchor": [
+        0.51,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        741,
+        1071
+      ]
+    },
+    {
+      "id": "stickman_character_burning_with",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_character_burning_with.png",
+      "head": {
+        "x": 0.502,
+        "y": 0.2,
+        "w": 0.14
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_character_holding_pitch",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_character_holding_pitch.png",
+      "head": {
+        "x": 0.448,
+        "y": 0.209,
+        "w": 0.112
+      },
+      "anchor": [
+        0.503,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        628,
+        1148
+      ]
+    },
+    {
+      "id": "stickman_character_joyful_leap",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_character_joyful_leap.png",
+      "head": {
+        "x": 0.425,
+        "y": 0.185,
+        "w": 0.127
+      },
+      "anchor": [
+        0.443,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        607,
+        1086
+      ]
+    },
+    {
+      "id": "stickman_character_lecturing",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_character_lecturing.png",
+      "head": {
+        "x": 0.493,
+        "y": 0.194,
+        "w": 0.142
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1130
+      ]
+    },
+    {
+      "id": "stickman_character_throwing_uppe",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_character_throwing_uppe.png",
+      "head": {
+        "x": 0.487,
+        "y": 0.243,
+        "w": 0.16
+      },
+      "anchor": [
+        0.604,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        450,
+        1143
+      ]
+    },
+    {
+      "id": "stickman_character_with_slumped",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_character_with_slumped.png",
+      "head": {
+        "x": 0.494,
+        "y": 0.203,
+        "w": 0.146
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_charging_forward_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_charging_forward_in_hoodie.png",
+      "head": {
+        "x": 0.468,
+        "y": 0.213,
+        "w": 0.116
+      },
+      "anchor": [
+        0.375,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        664,
+        1157
+      ]
+    },
+    {
+      "id": "stickman_checking_empty_pockets",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_checking_empty_pockets.png",
+      "head": {
+        "x": 0.506,
+        "y": 0.2,
+        "w": 0.136
+      },
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        523,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_checking_invisible_wris",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_checking_invisible_wris.png",
+      "head": {
+        "x": 0.489,
+        "y": 0.204,
+        "w": 0.152
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_chuckling_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_chuckling_in_hoodie.png",
+      "head": {
+        "x": 0.502,
+        "y": 0.198,
+        "w": 0.148
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_clapping_with_excitement",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_clapping_with_excitement.png",
+      "head": {
+        "x": 0.501,
+        "y": 0.199,
+        "w": 0.148
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_clashing_weapons_in_impact",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_clashing_weapons_in_impact.png",
+      "head": {
+        "x": 0.553,
+        "y": 0.235,
+        "w": 0.105
+      },
+      "anchor": [
+        0.319,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        733,
+        1050
+      ]
+    },
+    {
+      "id": "stickman_clinging_to_ceiling",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_clinging_to_ceiling.png",
+      "head": {
+        "x": 0.45,
+        "y": 0.283,
+        "w": 0.128
+      },
+      "anchor": [
+        0.628,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        479,
+        1109
+      ]
+    },
+    {
+      "id": "stickman_closing_eyes_illustration",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_closing_eyes_illustration.png",
+      "head": {
+        "x": 0.492,
+        "y": 0.202,
+        "w": 0.142
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_confessing_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_confessing_in_hoodie.png",
+      "head": {
+        "x": 0.495,
+        "y": 0.207,
+        "w": 0.144
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_correcting_someone_in_h",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_correcting_someone_in_h.png",
+      "head": {
+        "x": 0.513,
+        "y": 0.199,
+        "w": 0.154
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_counting_on_fingers",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_counting_on_fingers.png",
+      "head": {
+        "x": 0.405,
+        "y": 0.192,
+        "w": 0.122
+      },
+      "anchor": [
+        0.546,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        568,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_cracking_knuckles",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_cracking_knuckles.png",
+      "head": {
+        "x": 0.508,
+        "y": 0.199,
+        "w": 0.142
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_crawling_in_stealth_recon",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_crawling_in_stealth_recon.png",
+      "head": {
+        "x": 0.233,
+        "y": 0.214,
+        "w": 0.071
+      },
+      "anchor": [
+        0.88,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        754,
+        840
+      ]
+    },
+    {
+      "id": "stickman_crying_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_crying_in_hoodie.png",
+      "head": {
+        "x": 0.38,
+        "y": 0.238,
+        "w": 0.156
+      },
+      "anchor": [
+        0.594,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1117
+      ]
+    },
+    {
+      "id": "stickman_debating_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_debating_in_hoodie.png",
+      "head": {
+        "x": 0.493,
+        "y": 0.204,
+        "w": 0.146
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_defending_attack_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_defending_attack_in_hoodie.png",
+      "head": {
+        "x": 0.526,
+        "y": 0.182,
+        "w": 0.1
+      },
+      "anchor": [
+        0.616,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        677,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_delivering_quiet_monologue",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_delivering_quiet_monologue.png",
+      "head": {
+        "x": 0.497,
+        "y": 0.266,
+        "w": 0.142
+      },
+      "anchor": [
+        0.596,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        475,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_disappearing_into_bushes",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_disappearing_into_bushes.png",
+      "head": {
+        "x": 0.498,
+        "y": 0.199,
+        "w": 0.091
+      },
+      "anchor": [
+        0.487,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        747,
+        1125
+      ]
+    },
+    {
+      "id": "stickman_dodging_in_amber_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_dodging_in_amber_hoodie.png",
+      "head": {
+        "x": 0.619,
+        "y": 0.192,
+        "w": 0.119
+      },
+      "anchor": [
+        0.425,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        590,
+        1072
+      ]
+    },
+    {
+      "id": "stickman_doing_shoulder_shimmy",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_doing_shoulder_shimmy.png",
+      "head": {
+        "x": 0.483,
+        "y": 0.199,
+        "w": 0.144
+      },
+      "anchor": [
+        0.554,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        498,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_doing_triumphant_fist_pump",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_doing_triumphant_fist_pump.png",
+      "head": {
+        "x": 0.508,
+        "y": 0.229,
+        "w": 0.142
+      },
+      "anchor": [
+        0.583,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        489,
+        1159
+      ]
+    },
+    {
+      "id": "stickman_drinking_from_juice_box",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_drinking_from_juice_box.png",
+      "head": {
+        "x": 0.467,
+        "y": 0.207,
+        "w": 0.161
+      },
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_dropping_from_ceiling",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_dropping_from_ceiling.png",
+      "head": {
+        "x": 0.508,
+        "y": 0.209,
+        "w": 0.126
+      },
+      "anchor": [
+        0.572,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        559,
+        1119
+      ]
+    },
+    {
+      "id": "stickman_ducking_in_magenta_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_ducking_in_magenta_hoodie.png",
+      "head": {
+        "x": 0.354,
+        "y": 0.305,
+        "w": 0.151
+      },
+      "anchor": [
+        0.633,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        605,
+        1066
+      ]
+    },
+    {
+      "id": "stickman_eating_snacks_from_bag",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_eating_snacks_from_bag.png",
+      "head": {
+        "x": 0.496,
+        "y": 0.199,
+        "w": 0.146
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_executing_low_sweep_kick",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_executing_low_sweep_kick.png",
+      "head": {
+        "x": 0.632,
+        "y": 0.149,
+        "w": 0.116
+      },
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        754,
+        1027
+      ]
+    },
+    {
+      "id": "stickman_experiencing_impending",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_experiencing_impending.png",
+      "head": {
+        "x": 0.495,
+        "y": 0.215,
+        "w": 0.169
+      },
+      "anchor": [
+        0.541,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        503,
+        1131
+      ]
+    },
+    {
+      "id": "stickman_explaining_with_wide_hands",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_explaining_with_wide_hands.png",
+      "head": {
+        "x": 0.589,
+        "y": 0.203,
+        "w": 0.127
+      },
+      "anchor": [
+        0.66,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        571,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_falling_backward_clumsily",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_falling_backward_clumsily.png",
+      "head": {
+        "x": 0.682,
+        "y": 0.225,
+        "w": 0.107
+      },
+      "anchor": [
+        0.494,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        716,
+        1005
+      ]
+    },
+    {
+      "id": "stickman_fidgeting_with_zipper",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_fidgeting_with_zipper.png",
+      "head": {
+        "x": 0.503,
+        "y": 0.201,
+        "w": 0.148
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_flexing_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_flexing_in_hoodie.png",
+      "head": {
+        "x": 0.444,
+        "y": 0.198,
+        "w": 0.129
+      },
+      "anchor": [
+        0.52,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        535,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_framing_imaginary_box",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_framing_imaginary_box.png",
+      "head": {
+        "x": 0.51,
+        "y": 0.201,
+        "w": 0.15
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_gazing_adoringly",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_gazing_adoringly.png",
+      "head": {
+        "x": 0.496,
+        "y": 0.196,
+        "w": 0.149
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_gesturing_frantically_i",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_gesturing_frantically_i.png",
+      "head": {
+        "x": 0.421,
+        "y": 0.204,
+        "w": 0.116
+      },
+      "anchor": [
+        0.491,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        601,
+        1138
+      ]
+    },
+    {
+      "id": "stickman_gesturing_rapidly_in_ho",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_gesturing_rapidly_in_ho.png",
+      "head": {
+        "x": 0.489,
+        "y": 0.191,
+        "w": 0.106
+      },
+      "anchor": [
+        0.6,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        648,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_giving_advice_illustration",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_giving_advice_illustration.png",
+      "head": {
+        "x": 0.54,
+        "y": 0.203,
+        "w": 0.137
+      },
+      "anchor": [
+        0.622,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        513,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_giving_casual_recap",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_giving_casual_recap.png",
+      "head": {
+        "x": 0.544,
+        "y": 0.201,
+        "w": 0.13
+      },
+      "anchor": [
+        0.629,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        521,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_giving_finger_gun_gesture",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_giving_finger_gun_gesture.png",
+      "head": {
+        "x": 0.539,
+        "y": 0.199,
+        "w": 0.141
+      },
+      "anchor": [
+        0.612,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        500,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_giving_keynote_speech",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_giving_keynote_speech.png",
+      "head": {
+        "x": 0.388,
+        "y": 0.202,
+        "w": 0.115
+      },
+      "anchor": [
+        0.454,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        610,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_giving_thumbs_up",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_giving_thumbs_up.png",
+      "head": {
+        "x": 0.485,
+        "y": 0.199,
+        "w": 0.147
+      },
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        472,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_giving_thumbs_up_fd6b7d00",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_giving_thumbs_up_fd6b7d00.png",
+      "head": {
+        "x": 0.503,
+        "y": 0.198,
+        "w": 0.149
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_giving_warning_pose",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_giving_warning_pose.png",
+      "head": {
+        "x": 0.493,
+        "y": 0.203,
+        "w": 0.141
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_grabbing_ears_in_rage",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_grabbing_ears_in_rage.png",
+      "head": {
+        "x": 0.476,
+        "y": 0.205,
+        "w": 0.141
+      },
+      "anchor": [
+        0.541,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        592,
+        1113
+      ]
+    },
+    {
+      "id": "stickman_growling_in_red_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_growling_in_red_hoodie.png",
+      "head": {
+        "x": 0.528,
+        "y": 0.198,
+        "w": 0.143
+      },
+      "anchor": [
+        0.602,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        488,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_head_spinning_illustration",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_head_spinning_illustration.png",
+      "head": {
+        "x": 0.513,
+        "y": 0.218,
+        "w": 0.157
+      },
+      "anchor": [
+        0.559,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        497,
+        1160
+      ]
+    },
+    {
+      "id": "stickman_hesitating_and_scratchi",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_hesitating_and_scratchi.png",
+      "head": {
+        "x": 0.501,
+        "y": 0.2,
+        "w": 0.146
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_holding_glowing_lightbulb",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_holding_glowing_lightbulb.png",
+      "head": {
+        "x": 0.555,
+        "y": 0.234,
+        "w": 0.129
+      },
+      "anchor": [
+        0.635,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        529,
+        1183
+      ]
+    },
+    {
+      "id": "stickman_holding_hand_up",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_holding_hand_up.png",
+      "head": {
+        "x": 0.497,
+        "y": 0.202,
+        "w": 0.146
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_holding_oversized_pencil",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_holding_oversized_pencil.png",
+      "head": {
+        "x": 0.505,
+        "y": 0.205,
+        "w": 0.113
+      },
+      "anchor": [
+        0.609,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        614,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_holding_red_stamp",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_holding_red_stamp.png",
+      "head": {
+        "x": 0.536,
+        "y": 0.193,
+        "w": 0.132
+      },
+      "anchor": [
+        0.606,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        535,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_holding_scorecard",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_holding_scorecard.png",
+      "head": {
+        "x": 0.56,
+        "y": 0.199,
+        "w": 0.128
+      },
+      "anchor": [
+        0.639,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        538,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_holding_stopwatch",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_holding_stopwatch.png",
+      "head": {
+        "x": 0.506,
+        "y": 0.204,
+        "w": 0.141
+      },
+      "anchor": [
+        0.598,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        482,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_holding_umbrella_in_rain",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_holding_umbrella_in_rain.png",
+      "head": {
+        "x": 0.493,
+        "y": 0.292,
+        "w": 0.108
+      },
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        648,
+        1272
+      ]
+    },
+    {
+      "id": "stickman_holding_up_two_fingers",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_holding_up_two_fingers.png",
+      "head": {
+        "x": 0.496,
+        "y": 0.203,
+        "w": 0.149
+      },
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_holding_v_sign",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_holding_v_sign.png",
+      "head": {
+        "x": 0.499,
+        "y": 0.223,
+        "w": 0.149
+      },
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1173
+      ]
+    },
+    {
+      "id": "stickman_hyperventilating_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_hyperventilating_in_hoodie.png",
+      "head": {
+        "x": 0.443,
+        "y": 0.187,
+        "w": 0.136
+      },
+      "anchor": [
+        0.537,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        523,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_in_aggressive_defensive",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_in_aggressive_defensive.png",
+      "head": {
+        "x": 0.495,
+        "y": 0.231,
+        "w": 0.131
+      },
+      "anchor": [
+        0.616,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        539,
+        1114
+      ]
+    },
+    {
+      "id": "stickman_in_blue_hoodie_smiling",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_in_blue_hoodie_smiling.png",
+      "head": {
+        "x": 0.474,
+        "y": 0.2,
+        "w": 0.146
+      },
+      "anchor": [
+        0.553,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        501,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_in_combat_stance",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_in_combat_stance.png",
+      "head": {
+        "x": 0.613,
+        "y": 0.224,
+        "w": 0.118
+      },
+      "anchor": [
+        0.52,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        625,
+        1114
+      ]
+    },
+    {
+      "id": "stickman_in_grappling_stance",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_in_grappling_stance.png",
+      "head": {
+        "x": 0.505,
+        "y": 0.201,
+        "w": 0.104
+      },
+      "anchor": [
+        0.676,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        657,
+        1130
+      ]
+    },
+    {
+      "id": "stickman_in_headlock_chokehold",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_in_headlock_chokehold.png",
+      "head": {
+        "x": 0.443,
+        "y": 0.187,
+        "w": 0.139
+      },
+      "anchor": [
+        0.546,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        568,
+        1192
+      ]
+    },
+    {
+      "id": "stickman_in_hoodie_standing",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_in_hoodie_standing.png",
+      "head": {
+        "x": 0.486,
+        "y": 0.201,
+        "w": 0.141
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_in_lovesick_swoon",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_in_lovesick_swoon.png",
+      "head": {
+        "x": 0.502,
+        "y": 0.198,
+        "w": 0.154
+      },
+      "anchor": [
+        0.563,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_in_red_hoodie_staring",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_in_red_hoodie_staring.png",
+      "head": {
+        "x": 0.489,
+        "y": 0.205,
+        "w": 0.145
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_jogging_in_peach_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_jogging_in_peach_hoodie.png",
+      "head": {
+        "x": 0.412,
+        "y": 0.187,
+        "w": 0.119
+      },
+      "anchor": [
+        0.458,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        572,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_jumping_in_fury",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_jumping_in_fury.png",
+      "head": {
+        "x": 0.529,
+        "y": 0.229,
+        "w": 0.121
+      },
+      "anchor": [
+        0.508,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        614,
+        1100
+      ]
+    },
+    {
+      "id": "stickman_kicking_in_red_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_kicking_in_red_hoodie.png",
+      "head": {
+        "x": 0.335,
+        "y": 0.173,
+        "w": 0.096
+      },
+      "anchor": [
+        0.88,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        708,
+        1050
+      ]
+    },
+    {
+      "id": "stickman_landing_in_hero_pose",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_landing_in_hero_pose.png",
+      "head": {
+        "x": 0.4,
+        "y": 0.264,
+        "w": 0.105
+      },
+      "anchor": [
+        0.525,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        709,
+        928
+      ]
+    },
+    {
+      "id": "stickman_laughing_in_orange_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_laughing_in_orange_hoodie.png",
+      "head": {
+        "x": 0.505,
+        "y": 0.175,
+        "w": 0.175
+      },
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1117
+      ]
+    },
+    {
+      "id": "stickman_leaning_back_casually",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_leaning_back_casually.png",
+      "head": {
+        "x": 0.43,
+        "y": 0.199,
+        "w": 0.127
+      },
+      "anchor": [
+        0.461,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        545,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_leaning_back_relaxed",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_leaning_back_relaxed.png",
+      "head": {
+        "x": 0.493,
+        "y": 0.196,
+        "w": 0.151
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_leaning_back_smirking",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_leaning_back_smirking.png",
+      "head": {
+        "x": 0.509,
+        "y": 0.198,
+        "w": 0.148
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_leaning_forward_bored_sigh",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_leaning_forward_bored_sigh.png",
+      "head": {
+        "x": 0.276,
+        "y": 0.258,
+        "w": 0.167
+      },
+      "anchor": [
+        0.601,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        481,
+        1063
+      ]
+    },
+    {
+      "id": "stickman_leaning_with_arms_crossed",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_leaning_with_arms_crossed.png",
+      "head": {
+        "x": 0.424,
+        "y": 0.189,
+        "w": 0.123
+      },
+      "anchor": [
+        0.546,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        568,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_leaning_with_raised_eye",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_leaning_with_raised_eye.png",
+      "head": {
+        "x": 0.509,
+        "y": 0.2,
+        "w": 0.15
+      },
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_leaping_for_ledge",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_leaping_for_ledge.png",
+      "head": {
+        "x": 0.552,
+        "y": 0.235,
+        "w": 0.082
+      },
+      "anchor": [
+        0.88,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        725,
+        730
+      ]
+    },
+    {
+      "id": "stickman_leaping_in_orange_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_leaping_in_orange_hoodie.png",
+      "head": {
+        "x": 0.49,
+        "y": 0.191,
+        "w": 0.112
+      },
+      "anchor": [
+        0.481,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        665,
+        1102
+      ]
+    },
+    {
+      "id": "stickman_leaping_into_shadow",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_leaping_into_shadow.png",
+      "head": {
+        "x": 0.416,
+        "y": 0.185,
+        "w": 0.133
+      },
+      "anchor": [
+        0.659,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        585,
+        1246
+      ]
+    },
+    {
+      "id": "stickman_lecturing_with_arms_folded",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_lecturing_with_arms_folded.png",
+      "head": {
+        "x": 0.491,
+        "y": 0.199,
+        "w": 0.148
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_looking_downward_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_looking_downward_in_hoodie.png",
+      "head": {
+        "x": 0.496,
+        "y": 0.206,
+        "w": 0.146
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_looking_through_viewer",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_looking_through_viewer.png",
+      "head": {
+        "x": 0.488,
+        "y": 0.202,
+        "w": 0.144
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_lying_on_back",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_lying_on_back.png",
+      "head": {
+        "x": 0.508,
+        "y": 0.205,
+        "w": 0.092
+      },
+      "anchor": [
+        0.319,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        705,
+        799
+      ]
+    },
+    {
+      "id": "stickman_making_clarifying_point",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_making_clarifying_point.png",
+      "head": {
+        "x": 0.492,
+        "y": 0.205,
+        "w": 0.149
+      },
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_making_silly_face",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_making_silly_face.png",
+      "head": {
+        "x": 0.412,
+        "y": 0.205,
+        "w": 0.217
+      },
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_marching_in_golden_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_marching_in_golden_hoodie.png",
+      "head": {
+        "x": 0.486,
+        "y": 0.191,
+        "w": 0.131
+      },
+      "anchor": [
+        0.541,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        577,
+        1120
+      ]
+    },
+    {
+      "id": "stickman_nodding_approval",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_nodding_approval.png",
+      "head": {
+        "x": 0.415,
+        "y": 0.187,
+        "w": 0.117
+      },
+      "anchor": [
+        0.546,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        568,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_nodding_with_arms_crossed",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_nodding_with_arms_crossed.png",
+      "head": {
+        "x": 0.414,
+        "y": 0.251,
+        "w": 0.123
+      },
+      "anchor": [
+        0.537,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        568,
+        1299
+      ]
+    },
+    {
+      "id": "stickman_observing_with_head_tilt",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_observing_with_head_tilt.png",
+      "head": {
+        "x": 0.491,
+        "y": 0.201,
+        "w": 0.148
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_peeking_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_peeking_in_hoodie.png",
+      "head": {
+        "x": 0.419,
+        "y": 0.201,
+        "w": 0.171
+      },
+      "anchor": [
+        0.546,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        568,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_peeking_over_newspaper",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_peeking_over_newspaper.png",
+      "head": {
+        "x": 0.407,
+        "y": 0.188,
+        "w": 0.116
+      },
+      "anchor": [
+        0.555,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        580,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_performing_ballet_leap",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_performing_ballet_leap.png",
+      "head": {
+        "x": 0.485,
+        "y": 0.182,
+        "w": 0.098
+      },
+      "anchor": [
+        0.498,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        687,
+        1189
+      ]
+    },
+    {
+      "id": "stickman_performing_ground_pound",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_performing_ground_pound.png",
+      "head": {
+        "x": 0.413,
+        "y": 0.276,
+        "w": 0.11
+      },
+      "anchor": [
+        0.449,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        753,
+        960
+      ]
+    },
+    {
+      "id": "stickman_picking_hoodie_drawstring",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_picking_hoodie_drawstring.png",
+      "head": {
+        "x": 0.486,
+        "y": 0.207,
+        "w": 0.147
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pitching_an_idea",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_pitching_an_idea.png",
+      "head": {
+        "x": 0.488,
+        "y": 0.199,
+        "w": 0.099
+      },
+      "anchor": [
+        0.547,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        675,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pivoting_in_green_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_pivoting_in_green_hoodie.png",
+      "head": {
+        "x": 0.53,
+        "y": 0.212,
+        "w": 0.105
+      },
+      "anchor": [
+        0.538,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        665,
+        1102
+      ]
+    },
+    {
+      "id": "stickman_playing_video_game",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_playing_video_game.png",
+      "head": {
+        "x": 0.505,
+        "y": 0.2,
+        "w": 0.15
+      },
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_plotting_with_mischievo",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_plotting_with_mischievo.png",
+      "head": {
+        "x": 0.504,
+        "y": 0.198,
+        "w": 0.141
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pointing_at_camera",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_pointing_at_camera.png",
+      "head": {
+        "x": 0.449,
+        "y": 0.196,
+        "w": 0.134
+      },
+      "anchor": [
+        0.562,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        589,
+        1199
+      ]
+    },
+    {
+      "id": "stickman_pointing_at_self",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_pointing_at_self.png",
+      "head": {
+        "x": 0.466,
+        "y": 0.198,
+        "w": 0.136
+      },
+      "anchor": [
+        0.535,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        518,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pointing_at_viewer",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_pointing_at_viewer.png",
+      "head": {
+        "x": 0.496,
+        "y": 0.198,
+        "w": 0.147
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pointing_in_fear",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_pointing_in_fear.png",
+      "head": {
+        "x": 0.548,
+        "y": 0.198,
+        "w": 0.134
+      },
+      "anchor": [
+        0.638,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        525,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_pointing_thumb_backward",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_pointing_thumb_backward.png",
+      "head": {
+        "x": 0.493,
+        "y": 0.2,
+        "w": 0.143
+      },
+      "anchor": [
+        0.598,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        483,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_posing_in_pink_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_posing_in_pink_hoodie.png",
+      "head": {
+        "x": 0.493,
+        "y": 0.198,
+        "w": 0.146
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_power_walking_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_power_walking_in_hoodie.png",
+      "head": {
+        "x": 0.495,
+        "y": 0.199,
+        "w": 0.113
+      },
+      "anchor": [
+        0.52,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        608,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_praying_with_angel_wings",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_praying_with_angel_wings.png",
+      "head": {
+        "x": 0.421,
+        "y": 0.241,
+        "w": 0.116
+      },
+      "anchor": [
+        0.498,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        574,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_pulling_wooden_mallet",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_pulling_wooden_mallet.png",
+      "head": {
+        "x": 0.516,
+        "y": 0.199,
+        "w": 0.098
+      },
+      "anchor": [
+        0.554,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        675,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_raising_roof_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_raising_roof_in_hoodie.png",
+      "head": {
+        "x": 0.46,
+        "y": 0.202,
+        "w": 0.114
+      },
+      "anchor": [
+        0.577,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        619,
+        1178
+      ]
+    },
+    {
+      "id": "stickman_reaching_forward_fearfully",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_reaching_forward_fearfully.png",
+      "head": {
+        "x": 0.555,
+        "y": 0.203,
+        "w": 0.128
+      },
+      "anchor": [
+        0.639,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        529,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_reacting_in_panic",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_reacting_in_panic.png",
+      "head": {
+        "x": 0.501,
+        "y": 0.203,
+        "w": 0.16
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_reacting_in_panic_b72761de",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_reacting_in_panic_b72761de.png",
+      "head": {
+        "x": 0.467,
+        "y": 0.199,
+        "w": 0.131
+      },
+      "anchor": [
+        0.542,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        542,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_reacting_with_spooked_pose",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_reacting_with_spooked_pose.png",
+      "head": {
+        "x": 0.603,
+        "y": 0.215,
+        "w": 0.135
+      },
+      "anchor": [
+        0.711,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        567,
+        1134
+      ]
+    },
+    {
+      "id": "stickman_reacting_with_surprise",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_reacting_with_surprise.png",
+      "head": {
+        "x": 0.472,
+        "y": 0.263,
+        "w": 0.147
+      },
+      "anchor": [
+        0.454,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        610,
+        1122
+      ]
+    },
+    {
+      "id": "stickman_reading_a_book",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_reading_a_book.png",
+      "head": {
+        "x": 0.526,
+        "y": 0.203,
+        "w": 0.136
+      },
+      "anchor": [
+        0.618,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        508,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_ripping_open_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_ripping_open_hoodie.png",
+      "head": {
+        "x": 0.454,
+        "y": 0.177,
+        "w": 0.163
+      },
+      "anchor": [
+        0.524,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        529,
+        1121
+      ]
+    },
+    {
+      "id": "stickman_roaring_in_scarlet_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_roaring_in_scarlet_hoodie.png",
+      "head": {
+        "x": 0.446,
+        "y": 0.225,
+        "w": 0.138
+      },
+      "anchor": [
+        0.671,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        624,
+        1192
+      ]
+    },
+    {
+      "id": "stickman_rolling_eyes",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_rolling_eyes.png",
+      "head": {
+        "x": 0.449,
+        "y": 0.202,
+        "w": 0.135
+      },
+      "anchor": [
+        0.544,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        509,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_running_in_panic",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_running_in_panic.png",
+      "head": {
+        "x": 0.701,
+        "y": 0.204,
+        "w": 0.109
+      },
+      "anchor": [
+        0.747,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        685,
+        1151
+      ]
+    },
+    {
+      "id": "stickman_saluting_in_blue_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_saluting_in_blue_hoodie.png",
+      "head": {
+        "x": 0.512,
+        "y": 0.198,
+        "w": 0.149
+      },
+      "anchor": [
+        0.593,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        474,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_scrambling_up_vertical",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_scrambling_up_vertical.png",
+      "head": {
+        "x": 0.445,
+        "y": 0.309,
+        "w": 0.157
+      },
+      "anchor": [
+        0.836,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        499,
+        1172
+      ]
+    },
+    {
+      "id": "stickman_screaming_at_sky",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_screaming_at_sky.png",
+      "head": {
+        "x": 0.513,
+        "y": 0.261,
+        "w": 0.159
+      },
+      "anchor": [
+        0.535,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        551,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_shaking_head_in_refusal",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_shaking_head_in_refusal.png",
+      "head": {
+        "x": 0.456,
+        "y": 0.203,
+        "w": 0.109
+      },
+      "anchor": [
+        0.527,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        619,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_shivering_with_fear",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_shivering_with_fear.png",
+      "head": {
+        "x": 0.491,
+        "y": 0.205,
+        "w": 0.149
+      },
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        483,
+        1138
+      ]
+    },
+    {
+      "id": "stickman_shrugging_in_doubt",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_shrugging_in_doubt.png",
+      "head": {
+        "x": 0.476,
+        "y": 0.191,
+        "w": 0.107
+      },
+      "anchor": [
+        0.58,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        655,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_shrugging_off_poison",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_shrugging_off_poison.png",
+      "head": {
+        "x": 0.493,
+        "y": 0.202,
+        "w": 0.121
+      },
+      "anchor": [
+        0.565,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        586,
+        1136
+      ]
+    },
+    {
+      "id": "stickman_shrugging_with_halo",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_shrugging_with_halo.png",
+      "head": {
+        "x": 0.467,
+        "y": 0.237,
+        "w": 0.112
+      },
+      "anchor": [
+        0.533,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        627,
+        1189
+      ]
+    },
+    {
+      "id": "stickman_sidestepping_near_wall",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_sidestepping_near_wall.png",
+      "head": {
+        "x": 0.546,
+        "y": 0.202,
+        "w": 0.137
+      },
+      "anchor": [
+        0.614,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        521,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_sighing_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_sighing_in_hoodie.png",
+      "head": {
+        "x": 0.485,
+        "y": 0.204,
+        "w": 0.141
+      },
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_singing_into_microphone",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_singing_into_microphone.png",
+      "head": {
+        "x": 0.529,
+        "y": 0.206,
+        "w": 0.131
+      },
+      "anchor": [
+        0.604,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        560,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_sipping_coffee_from_mug",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_sipping_coffee_from_mug.png",
+      "head": {
+        "x": 0.446,
+        "y": 0.194,
+        "w": 0.149
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_sitting_wearing_purple",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_sitting_wearing_purple.png",
+      "head": {
+        "x": 0.49,
+        "y": 0.187,
+        "w": 0.102
+      },
+      "anchor": [
+        0.336,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        666,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_skipping_merrily_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_skipping_merrily_in_hoodie.png",
+      "head": {
+        "x": 0.507,
+        "y": 0.2,
+        "w": 0.122
+      },
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        557,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_slamming_laptop_shut",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_slamming_laptop_shut.png",
+      "head": {
+        "x": 0.623,
+        "y": 0.201,
+        "w": 0.109
+      },
+      "anchor": [
+        0.584,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        623,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_slouching_in_magenta_ho",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_slouching_in_magenta_ho.png",
+      "head": {
+        "x": 0.404,
+        "y": 0.192,
+        "w": 0.116
+      },
+      "anchor": [
+        0.546,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        568,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_smiling_in_yellow_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_smiling_in_yellow_hoodie.png",
+      "head": {
+        "x": 0.421,
+        "y": 0.197,
+        "w": 0.121
+      },
+      "anchor": [
+        0.498,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        556,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_smiling_with_dollar_eyes",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_smiling_with_dollar_eyes.png",
+      "head": {
+        "x": 0.513,
+        "y": 0.198,
+        "w": 0.145
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_snapping_claws_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_snapping_claws_in_hoodie.png",
+      "head": {
+        "x": 0.518,
+        "y": 0.2,
+        "w": 0.145
+      },
+      "anchor": [
+        0.595,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        479,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_snarling_in_red_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_snarling_in_red_hoodie.png",
+      "head": {
+        "x": 0.531,
+        "y": 0.199,
+        "w": 0.148
+      },
+      "anchor": [
+        0.591,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        472,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_snarling_in_vermilion_h",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_snarling_in_vermilion_h.png",
+      "head": {
+        "x": 0.817,
+        "y": 0.469,
+        "w": 0.116
+      },
+      "anchor": [
+        0.387,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        607,
+        850
+      ]
+    },
+    {
+      "id": "stickman_sneaking_tip_toe_walk",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_sneaking_tip_toe_walk.png",
+      "head": {
+        "x": 0.677,
+        "y": 0.206,
+        "w": 0.127
+      },
+      "anchor": [
+        0.436,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        516,
+        1099
+      ]
+    },
+    {
+      "id": "stickman_soul_leaving_body",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_soul_leaving_body.png",
+      "head": {
+        "x": 0.287,
+        "y": 0.34,
+        "w": 0.178
+      },
+      "anchor": [
+        0.575,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1174
+      ]
+    },
+    {
+      "id": "stickman_speed_skating_in_crimso",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_speed_skating_in_crimso.png",
+      "head": {
+        "x": 0.84,
+        "y": 0.267,
+        "w": 0.09
+      },
+      "anchor": [
+        0.482,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        682,
+        840
+      ]
+    },
+    {
+      "id": "stickman_spinning_in_chair",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_spinning_in_chair.png",
+      "head": {
+        "x": 0.457,
+        "y": 0.207,
+        "w": 0.104
+      },
+      "anchor": [
+        0.499,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        698,
+        1006
+      ]
+    },
+    {
+      "id": "stickman_spitting_spitball",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_spitting_spitball.png",
+      "head": {
+        "x": 0.445,
+        "y": 0.216,
+        "w": 0.133
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        614,
+        1103
+      ]
+    },
+    {
+      "id": "stickman_sprinting_in_blue_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_sprinting_in_blue_hoodie.png",
+      "head": {
+        "x": 0.258,
+        "y": 0.237,
+        "w": 0.098
+      },
+      "anchor": [
+        0.366,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        677,
+        984
+      ]
+    },
+    {
+      "id": "stickman_sprinting_in_royal_blue",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_sprinting_in_royal_blue.png",
+      "head": {
+        "x": 0.65,
+        "y": 0.207,
+        "w": 0.12
+      },
+      "anchor": [
+        0.446,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        626,
+        1112
+      ]
+    },
+    {
+      "id": "stickman_squatting_in_burgundy_h",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_squatting_in_burgundy_h.png",
+      "head": {
+        "x": 0.529,
+        "y": 0.198,
+        "w": 0.14
+      },
+      "anchor": [
+        0.612,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        500,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_standing_guard_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_standing_guard_in_hoodie.png",
+      "head": {
+        "x": 0.491,
+        "y": 0.199,
+        "w": 0.148
+      },
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_standing_in_paranoid_pose",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_standing_in_paranoid_pose.png",
+      "head": {
+        "x": 0.474,
+        "y": 0.203,
+        "w": 0.135
+      },
+      "anchor": [
+        0.558,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        496,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_standing_in_rain",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_standing_in_rain.png",
+      "head": {
+        "x": 0.45,
+        "y": 0.359,
+        "w": 0.135
+      },
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1172
+      ]
+    },
+    {
+      "id": "stickman_standing_on_defeated_rival",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_standing_on_defeated_rival.png",
+      "head": {
+        "x": 0.567,
+        "y": 0.198,
+        "w": 0.132
+      },
+      "anchor": [
+        0.624,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        524,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_standing_with_bandaged",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_standing_with_bandaged.png",
+      "head": {
+        "x": 0.503,
+        "y": 0.197,
+        "w": 0.153
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_staring_at_phone",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_staring_at_phone.png",
+      "head": {
+        "x": 0.487,
+        "y": 0.203,
+        "w": 0.146
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_struts_in_blue_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_struts_in_blue_hoodie.png",
+      "head": {
+        "x": 0.503,
+        "y": 0.264,
+        "w": 0.123
+      },
+      "anchor": [
+        0.526,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        572,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_stumbling_forward_in_ho",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_stumbling_forward_in_ho.png",
+      "head": {
+        "x": 0.544,
+        "y": 0.248,
+        "w": 0.119
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        672,
+        1176
+      ]
+    },
+    {
+      "id": "stickman_swallowing_with_guilty",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_swallowing_with_guilty.png",
+      "head": {
+        "x": 0.495,
+        "y": 0.199,
+        "w": 0.147
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_swatting_away_bee",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_swatting_away_bee.png",
+      "head": {
+        "x": 0.57,
+        "y": 0.198,
+        "w": 0.121
+      },
+      "anchor": [
+        0.655,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        562,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_swaying_in_purple_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_swaying_in_purple_hoodie.png",
+      "head": {
+        "x": 0.486,
+        "y": 0.203,
+        "w": 0.144
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_sweeping_dirt_under_rug",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_sweeping_dirt_under_rug.png",
+      "head": {
+        "x": 0.544,
+        "y": 0.199,
+        "w": 0.097
+      },
+      "anchor": [
+        0.553,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        704,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_taking_hit_to_face",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_taking_hit_to_face.png",
+      "head": {
+        "x": 0.422,
+        "y": 0.207,
+        "w": 0.17
+      },
+      "anchor": [
+        0.451,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        614,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_talking_with_hand_raised",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_talking_with_hand_raised.png",
+      "head": {
+        "x": 0.501,
+        "y": 0.199,
+        "w": 0.155
+      },
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_tangled_in_headphone_wires",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_tangled_in_headphone_wires.png",
+      "head": {
+        "x": 0.495,
+        "y": 0.2,
+        "w": 0.151
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1135
+      ]
+    },
+    {
+      "id": "stickman_taunting_viewer_illustr",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_taunting_viewer_illustr.png",
+      "head": {
+        "x": 0.5,
+        "y": 0.201,
+        "w": 0.141
+      },
+      "anchor": [
+        0.579,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        478,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_thrashing_head_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_thrashing_head_in_hoodie.png",
+      "head": {
+        "x": 0.3,
+        "y": 0.233,
+        "w": 0.163
+      },
+      "anchor": [
+        0.597,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        514,
+        1111
+      ]
+    },
+    {
+      "id": "stickman_throwing_right_hook",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_throwing_right_hook.png",
+      "head": {
+        "x": 0.519,
+        "y": 0.201,
+        "w": 0.102
+      },
+      "anchor": [
+        0.651,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        697,
+        1126
+      ]
+    },
+    {
+      "id": "stickman_tossing_a_coin",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_tossing_a_coin.png",
+      "head": {
+        "x": 0.501,
+        "y": 0.196,
+        "w": 0.141
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_tossing_confetti",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_tossing_confetti.png",
+      "head": {
+        "x": 0.423,
+        "y": 0.192,
+        "w": 0.12
+      },
+      "anchor": [
+        0.555,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        582,
+        1202
+      ]
+    },
+    {
+      "id": "stickman_tossing_paper_into_bin",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_tossing_paper_into_bin.png",
+      "head": {
+        "x": 0.318,
+        "y": 0.2,
+        "w": 0.093
+      },
+      "anchor": [
+        0.39,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        710,
+        1074
+      ]
+    },
+    {
+      "id": "stickman_trapped_in_glass_box",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_trapped_in_glass_box.png",
+      "head": {
+        "x": 0.504,
+        "y": 0.204,
+        "w": 0.139
+      },
+      "anchor": [
+        0.596,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        480,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_tripping_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_tripping_in_hoodie.png",
+      "head": {
+        "x": 0.604,
+        "y": 0.205,
+        "w": 0.121
+      },
+      "anchor": [
+        0.552,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        591,
+        1114
+      ]
+    },
+    {
+      "id": "stickman_unwrapping_candy_bar",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_unwrapping_candy_bar.png",
+      "head": {
+        "x": 0.522,
+        "y": 0.205,
+        "w": 0.149
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_waiting_in_line",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_waiting_in_line.png",
+      "head": {
+        "x": 0.487,
+        "y": 0.201,
+        "w": 0.152
+      },
+      "anchor": [
+        0.524,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_walking_in_purple_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_walking_in_purple_hoodie.png",
+      "head": {
+        "x": 0.449,
+        "y": 0.198,
+        "w": 0.137
+      },
+      "anchor": [
+        0.5,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        500,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_walking_in_zombie_pose",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_walking_in_zombie_pose.png",
+      "head": {
+        "x": 0.772,
+        "y": 0.232,
+        "w": 0.155
+      },
+      "anchor": [
+        0.535,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        576,
+        1107
+      ]
+    },
+    {
+      "id": "stickman_watching_hourglass_with",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_watching_hourglass_with.png",
+      "head": {
+        "x": 0.522,
+        "y": 0.202,
+        "w": 0.148
+      },
+      "anchor": [
+        0.605,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        488,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_waving_in_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_waving_in_hoodie.png",
+      "head": {
+        "x": 0.519,
+        "y": 0.235,
+        "w": 0.153
+      },
+      "anchor": [
+        0.6,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        482,
+        1187
+      ]
+    },
+    {
+      "id": "stickman_wearing_hoodie_smirking",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_wearing_hoodie_smirking.png",
+      "head": {
+        "x": 0.496,
+        "y": 0.2,
+        "w": 0.148
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_wearing_hoodie_standing",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_wearing_hoodie_standing.png",
+      "head": {
+        "x": 0.448,
+        "y": 0.201,
+        "w": 0.135
+      },
+      "anchor": [
+        0.591,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        521,
+        1129
+      ]
+    },
+    {
+      "id": "stickman_wearing_red_hoodie_grin",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_wearing_red_hoodie_grin.png",
+      "head": {
+        "x": 0.518,
+        "y": 0.205,
+        "w": 0.159
+      },
+      "anchor": [
+        0.605,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        473,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_wearing_terracotta_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_wearing_terracotta_hoodie.png",
+      "head": {
+        "x": 0.492,
+        "y": 0.2,
+        "w": 0.141
+      },
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_wearing_yellow_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_wearing_yellow_hoodie.png",
+      "head": {
+        "x": 0.54,
+        "y": 0.199,
+        "w": 0.141
+      },
+      "anchor": [
+        0.601,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        486,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_writing_on_notepad",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_writing_on_notepad.png",
+      "head": {
+        "x": 0.534,
+        "y": 0.204,
+        "w": 0.151
+      },
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_yawning_and_stretching",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/stickman_yawning_and_stretching.png",
+      "head": {
+        "x": 0.429,
+        "y": 0.214,
+        "w": 0.125
+      },
+      "anchor": [
+        0.504,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        565,
+        1140
+      ]
+    },
+    {
+      "id": "terrified_stickman_in_neon_hoodie",
+      "role": "narrator",
+      "mouthless": true,
+      "path": "narrator/poses/terrified_stickman_in_neon_hoodie.png",
+      "head": {
+        "x": 0.497,
+        "y": 0.201,
+        "w": 0.141
+      },
+      "anchor": [
+        0.587,
+        0.99
+      ],
+      "world_h": 0.38,
+      "size": [
+        482,
+        1133
+      ]
+    }
+  ]
+}

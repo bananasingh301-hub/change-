@@ -1,0 +1,907 @@
+#!/usr/bin/env python3
+"""
+validate_blueprint.py - the animator's guardrails, as code.
+
+  python validate_blueprint.py animation_blueprint.json [--assets-dir DIR]
+
+Exit code 1 if any ERROR. Warnings are reported but allowed (justify them in the report).
+The renderer refuses to run on a blueprint with errors unless --force is given.
+"""
+import argparse, collections, json, math, os, re, sys
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+from animlib import (ANIMATED_CLASSES, CLASSES, DISINT_STYLES, ENTER_STYLES, SURFACES_REFLECTIVE,
+                     camera_resets, contrast, disint_end, eval_actor, hex2rgb, iter_subtitles,
+                     normalize_camera, render_text, scene_windows)
+
+PAPER = "#F4EFE6"
+NEUTRAL = {"#111111", "#2E2E2E", "#FFFFFF", "#F4EFE6", "#C89B3C"}
+MOOD = {"#C62828", "#2E7D32", "#1E5A8A", "#D97706"}
+PALETTE = NEUTRAL | MOOD
+STATIC_FORBIDDEN = ("enter_at", "p0", "p1", "t0", "t1", "deg_per_sec", "amp_deg", "start_at", "fps", "parent", "orient_to_path")
+TRANSITIONS = {"cut", "wipe", "crossfade", "pan", "whip_pan"}
+MODES = {"formation", "simple", "disintegration"}
+VISUAL_MODES = {"INTERACTIVE_SCENE", "NARRATOR_BEAT", "STAGE", "FULL_ART", "NARRATOR_CUT"}
+REACT_STYLES = {"bob", "beat_pop", "shake", "slide_in"}
+
+
+def hexn(h):
+    return h.upper() if h else h
+
+
+def _sprite_aspect(sp, assets_dir):
+    """Best-effort width/height aspect ratio for bounding-box overlap checks."""
+    if sp.get("size") and len(sp["size"]) == 2 and sp["size"][1] > 0:
+        return sp["size"][0] / float(sp["size"][1])
+    if assets_dir and sp.get("path"):
+        p = os.path.join(assets_dir, sp["path"])
+        if os.path.exists(p):
+            try:
+                from PIL import Image
+                with Image.open(p) as im:
+                    w, h = im.size
+                    if h > 0:
+                        return w / float(h)
+            except Exception:
+                pass
+    return 0.55
+
+
+def _bbox_norm(wx, wy, world_h, scale, anchor, aspect, Wpx, Hpx):
+    nh = world_h * scale
+    nw = nh * aspect * (Hpx / max(Wpx, 1))
+    ax, ay = anchor[0], anchor[1]
+    x0 = wx - ax * nw
+    y0 = wy - ay * nh
+    return x0, y0, x0 + nw, y0 + nh
+
+
+def _overlap_frac(box_a, box_b):
+    """Fraction of box_b's area covered by box_a."""
+    ix0, iy0 = max(box_a[0], box_b[0]), max(box_a[1], box_b[1])
+    ix1, iy1 = min(box_a[2], box_b[2]), min(box_a[3], box_b[3])
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0.0
+    inter = (ix1 - ix0) * (iy1 - iy0)
+    area_b = max((box_b[2] - box_b[0]) * (box_b[3] - box_b[1]), 1e-9)
+    return inter / area_b
+
+
+def lint(bp, assets_dir=None, font_path=None):
+    E, W = [], []
+    err = lambda sid, m: E.append(f"[{sid}] {m}")
+    warn = lambda sid, m: W.append(f"[{sid}] {m}")
+
+    # ---- structure
+    meta = bp.get("meta", {})
+    for k in ("fps", "size", "runtime_s", "format"):
+        if k not in meta:
+            err("meta", f"missing meta.{k}")
+    if E:
+        return E, W, {}
+    fmt, runtime, fps = meta["format"], meta["runtime_s"], meta["fps"]
+    Wpx, Hpx = meta["size"]
+    portrait = Hpx > Wpx
+    if fmt == "A" and not portrait:
+        err("meta", f"Format A (1-min Short) MUST be vertical 9:16 portrait (got {Wpx}x{Hpx})")
+    if fmt in ("B", "C") and portrait:
+        err("meta", f"Format {fmt} (5-15 min Long-form) MUST be horizontal 16:9 landscape (got {Wpx}x{Hpx})")
+    ceiling = meta.get("hold_ceiling_s", 5 if runtime <= 300 else 6)
+    if fmt in ("B", "C") and ceiling != (5 if runtime <= 300 else 6):
+        err("meta", f"hold_ceiling_s must be {5 if runtime <= 300 else 6} for a {runtime/60:.1f} min video")
+    sprites = bp.get("assets", {}).get("sprites", {})
+    plates = bp.get("assets", {}).get("plates", {})
+    scenes = bp.get("scenes", [])
+    if not scenes:
+        err("meta", "no scenes")
+        return E, W, {}
+    ids = [s["id"] for s in scenes]
+    if len(set(ids)) != len(ids):
+        err("meta", "duplicate scene ids")
+
+    def color_ok(sid, c, what):
+        c = hexn(c)
+        r, g, b = hex2rgb(c)
+        if min(r, b) - g > 45:
+            err(sid, f"{what} color {c} is magenta/pink/purple-like and will fight the #FF00FF key")
+
+    # ---- assets
+    aspects = {}
+    for sid, sp in sprites.items():
+        if "world_h" not in sp:
+            err(f"asset:{sid}", "sprite needs world_h (fraction of frame height)")
+        if "camera_angle" not in sp:
+            warn(f"asset:{sid}", "no camera_angle: perspective match cannot be verified")
+        if assets_dir and sp.get("path") and not os.path.exists(os.path.join(assets_dir, sp["path"])):
+            err(f"asset:{sid}", f"missing file {sp['path']}")
+        aspects[sid] = _sprite_aspect(sp, assets_dir)
+    for pid, pl in plates.items():
+        if assets_dir and pl.get("path") and not os.path.exists(os.path.join(assets_dir, pl["path"])):
+            err(f"plate:{pid}", f"missing file {pl['path']}")
+    if meta.get("lipsync"):
+        if not meta.get("rhubarb_json"):
+            err("meta", "lipsync enabled but meta.rhubarb_json missing")
+        for s in scenes:
+            n = s.get("narrator") or {}
+            if n.get("present"):
+                poses = [p for p in ([n.get("pose")] + [pc.get("pose") for pc in n.get("pose_changes", [])]) if p]
+                for p in poses:
+                    sp = sprites.get(p, {})
+                    if sp.get("mouthless") is not True:
+                        err(s["id"], f"lipsync enabled but narrator pose '{p}' is not mouthless (mouthless: true required)")
+                    hd = sp.get("head")
+                    if not isinstance(hd, dict) or not all(k in hd for k in ("x", "y", "w")):
+                        err(s["id"], f"lip sync needs head anchor {{x,y,w}} on mouthless narrator pose '{p}'")
+                ms = n.get("mouth_set")
+                if not ms or ms not in bp["assets"].get("mouths", {}):
+                    err(s["id"], "lip sync needs narrator.mouth_set that exists in assets.mouths")
+
+    W_ = scene_windows(bp)
+    all_subs = sorted(iter_subtitles(bp, W_), key=lambda x: (x["start"], x["end"]))
+    # Load narrator_poses manifest (strictly banned from scenes[].actors[])
+    narrator_pose_ids = set()
+    for cand in (
+        os.path.join(os.getcwd(), "global_assets", "narrator", "manifest.json"),
+        os.path.abspath(os.path.join(_SCRIPT_DIR, "..", "..", "..", "..", "global_assets", "narrator", "manifest.json")),
+        os.path.join(os.getcwd(), "global_assets", "narrator_poses", "manifest.json"),
+        os.path.abspath(os.path.join(_SCRIPT_DIR, "..", "..", "..", "..", "global_assets", "narrator_poses", "manifest.json")),
+    ):
+        if os.path.exists(cand):
+            try:
+                with open(cand, "r", encoding="utf-8") as nf:
+                    narrator_manifest = json.load(nf)
+                narrator_pose_ids.update(p["id"] for p in narrator_manifest.get("poses", []))
+            except Exception:
+                pass
+
+    used_sprites, formed = set(), {}
+    char_signatures = {}  # character_id -> (hoodie_color, outfit, accent)
+    untagged_char_scenes = {}  # actor_id -> set(scene_id)
+    narr_time = {"formation": 0.0, "simple": 0.0, "disintegration": 0.0}
+    mode_time = dict(narr_time)
+    narr_total = 0.0
+    prev_narr = None
+    total_formation_actors = 0
+    drop_in_actors = 0
+    fallback_font = font_path or meta.get("font") or "Inter-ExtraBold.ttf"
+
+    for s, w in zip(scenes, W_):
+        sid = s["id"]
+        dur = w["vend"] - w["vstart"]
+        solo = w["trans_start"] - w["vstart"]
+        if fmt == "A" and solo > 3.5 + 1e-6:
+            err(sid, f"Format A scene duration {solo:.2f}s exceeds 3.5s max (cuts must be 1.8-3.5s)")
+        mode = s.get("mode", "simple")
+        if mode not in MODES:
+            err(sid, f"mode '{mode}' invalid")
+            continue
+        vmode = s.get("visual_mode")
+        if vmode is None:
+            warn(sid, "missing visual_mode (expected 'INTERACTIVE_SCENE', 'NARRATOR_BEAT', 'STAGE', 'FULL_ART', or 'NARRATOR_CUT'; defaulting to 'STAGE')")
+            vmode = "STAGE"
+        elif vmode not in VISUAL_MODES:
+            err(sid, f"visual_mode '{vmode}' invalid (must be one of {sorted(VISUAL_MODES)})")
+            vmode = "STAGE"
+
+        mode_time[mode] += solo
+        plate = plates.get(s.get("plate"))
+        if not plate:
+            err(sid, f"unknown plate '{s.get('plate')}'")
+            plate = {}
+        actors = s.get("actors", [])
+        aid = {a["id"]: a for a in actors}
+        if len(aid) != len(actors):
+            err(sid, "duplicate actor ids in scene")
+        narr = s.get("narrator") or {}
+        present = bool(narr.get("present"))
+
+        # ---- visual_mode rules (FULL_ART warning-only)
+        if vmode == "FULL_ART":
+            if actors:
+                warn(sid, f"visual_mode='FULL_ART' normally uses actors=[] (found {len(actors)} actors)")
+            if present:
+                warn(sid, "visual_mode='FULL_ART' normally uses narrator.present=false")
+        elif vmode in ("NARRATOR_CUT", "NARRATOR_BEAT"):
+            if not present:
+                err(sid, f"visual_mode='{vmode}' requires narrator.present=true")
+
+        tr = s.get("transition_out") or {}
+        if tr.get("type", "cut") not in TRANSITIONS:
+            err(sid, f"transition '{tr.get('type')}' invalid")
+        if abs(tr.get("offset", 0)) > 1.0:
+            err(sid, "transition offset beyond +/-1.0s (J/L cuts are 0.3-1.0s)")
+        if tr.get("type") == "wipe" and abs(tr.get("dur", 0.14) - 0.14) > 0.05:
+            warn(sid, "wipe duration should be about 0.14s")
+        if tr.get("type") == "crossfade" and abs(tr.get("dur", 0.35) - 0.35) > 0.1:
+            warn(sid, "crossfade duration should be about 0.35s")
+
+        # ---- actors
+        drops, dis_actors, anim_windows, formation_windows = [], [], [], []
+        has_stage_actor_motion = False
+        single_pose_seqs = []
+        for a in actors:
+            cls = a.get("class")
+            if cls not in CLASSES:
+                err(sid, f"actor {a.get('id')}: unknown class {cls}")
+                continue
+            if cls in ANIMATED_CLASSES and cls not in ("POSE_SEQUENCE", "KEYFRAME_TRACK"):
+                has_stage_actor_motion = True
+
+            # Hard ban on narrator_poses/ or type=='narrator_pose' inside scenes[].actors[]
+            actor_sprite_refs = []
+            if a.get("sprite"):
+                actor_sprite_refs.append(a["sprite"])
+            if cls == "POSE_SEQUENCE":
+                actor_sprite_refs.extend(p.get("sprite") for p in (a.get("poses") or []) if p.get("sprite"))
+            elif cls == "STEP_WALK":
+                actor_sprite_refs.extend(wsp for wsp in (a.get("walk_sprites") or []) if wsp)
+            for ref_sp in actor_sprite_refs:
+                sp_ref_m = sprites.get(ref_sp, {})
+                sp_ref_path = str(sp_ref_m.get("path", "")).replace("\\", "/")
+                if (
+                    sp_ref_m.get("type") == "narrator_pose"
+                    or sp_ref_m.get("role") == "narrator"
+                    or "narrator_poses/" in sp_ref_path
+                    or "narrator/" in sp_ref_path
+                    or ref_sp in narrator_pose_ids
+                ):
+                    err(sid, f"actor '{a.get('id')}' uses narrator pose '{ref_sp}' from narrator_poses/: narrator library is strictly for scene.narrator")
+
+            # Validate base or sequence/walk sprites
+            if cls == "POSE_SEQUENCE":
+                poses = a.get("poses") or []
+                if not poses:
+                    err(sid, f"POSE_SEQUENCE '{a['id']}' needs non-empty poses[]")
+                    continue
+                hoodie_colors = set()
+                outfits = set()
+                pose_accents = set()
+                for pi, p in enumerate(poses):
+                    ps = p.get("sprite")
+                    if not ps or ps not in sprites:
+                        err(sid, f"POSE_SEQUENCE '{a['id']}' pose[{pi}] unknown sprite '{ps}'")
+                    else:
+                        used_sprites.add(ps)
+                        if sprites[ps].get("hoodie_color"):
+                            hoodie_colors.add(sprites[ps]["hoodie_color"])
+                        if sprites[ps].get("outfit"):
+                            outfits.add(sprites[ps]["outfit"])
+                        if sprites[ps].get("accent"):
+                            pose_accents.add(hexn(sprites[ps]["accent"]))
+                    if not (0 <= p.get("at", 0.0) <= dur + 0.01):
+                        err(sid, f"POSE_SEQUENCE '{a['id']}' pose[{pi}] 'at' outside scene (0..{dur:.2f})")
+                if len(hoodie_colors) > 1 or len(outfits) > 1 or len(pose_accents) > 1:
+                    err(sid, f"POSE_SEQUENCE '{a['id']}' changes outfit/accent/hoodie color mid-sequence (hoodie={sorted(hoodie_colors)}, outfit={sorted(outfits)}, accent={sorted(pose_accents)})")
+                sname = a.get("sprite") or poses[0].get("sprite")
+                spr = sprites.get(sname, {})
+                if sname:
+                    formed.setdefault(a["id"], sname)
+                if len(poses) < 2:
+                    single_pose_seqs.append(a["id"])
+                else:
+                    has_stage_actor_motion = True
+                    anim_windows.append((0.0, dur, a["id"]))
+            elif cls == "STEP_WALK":
+                ws = a.get("walk_sprites") or []
+                if not ws:
+                    err(sid, f"STEP_WALK '{a['id']}' needs non-empty walk_sprites[]")
+                    continue
+                ws_outfits = set()
+                ws_accents = set()
+                ws_hoodies = set()
+                for wi, wsp in enumerate(ws):
+                    if wsp not in sprites:
+                        err(sid, f"STEP_WALK '{a['id']}' walk_sprites[{wi}] unknown sprite '{wsp}'")
+                    else:
+                        used_sprites.add(wsp)
+                        wsp_m = sprites[wsp]
+                        if wsp_m.get("outfit"):
+                            ws_outfits.add(wsp_m["outfit"])
+                        if wsp_m.get("accent"):
+                            ws_accents.add(hexn(wsp_m["accent"]))
+                        if wsp_m.get("hoodie_color"):
+                            ws_hoodies.add(wsp_m["hoodie_color"])
+                if len(set(ws)) < 2:
+                    err(sid, f"STEP_WALK '{a['id']}' requires >= 2 distinct walk/run poses in walk_sprites[]; use FORMATION_ENTER (slide_in) + POSE_SEQUENCE instead")
+                if len(ws_outfits) > 1 or len(ws_accents) > 1 or len(ws_hoodies) > 1:
+                    err(sid, f"STEP_WALK '{a['id']}' mixes outfit/accent/hoodie_color in walk_sprites[] (outfit={sorted(ws_outfits)}, accent={sorted(ws_accents)}, hoodie={sorted(ws_hoodies)})")
+                sname = a.get("sprite") or ws[0]
+                spr = sprites.get(sname, {})
+                if not a.get("p0") or not a.get("p1"):
+                    err(sid, f"STEP_WALK '{a['id']}' needs p0 and p1")
+                else:
+                    if not (0 <= a.get("t0", 0) < a.get("t1", 0) <= dur + 0.01):
+                        err(sid, f"STEP_WALK '{a['id']}' t0..t1 outside scene (0..{dur:.2f})")
+                    anim_windows.append((a.get("t0", 0), a.get("t1", dur), a["id"]))
+            else:
+                sname = a.get("sprite") or (formed.get(a["id"]) if cls == "DISINTEGRATE" else None)
+                spr = sprites.get(sname)
+                if not spr:
+                    err(sid, f"actor {a['id']}: unknown sprite '{sname}'")
+                    continue
+                used_sprites.add(sname)
+
+            layer = a.get("layer", 1)
+            if cls == "STATIC_WORLD":
+                bad = [k for k in STATIC_FORBIDDEN if k in a]
+                if bad:
+                    err(sid, f"STATIC_WORLD '{a['id']}' must not animate (found {bad}). Rigid architecture only moves with the camera")
+                if layer != 1:
+                    err(sid, f"STATIC_WORLD '{a['id']}' belongs on layer 1")
+                formed.setdefault(a["id"], a["sprite"])
+            if cls == "PROP_REACT":
+                rs = a.get("react_style", "bob")
+                if rs not in REACT_STYLES:
+                    err(sid, f"PROP_REACT '{a['id']}' unknown react_style '{rs}' (expected {sorted(REACT_STYLES)})")
+                trig = float(a.get("trigger_at", a.get("enter_at", 0.0)))
+                if not 0.0 <= trig <= dur + 0.01:
+                    err(sid, f"PROP_REACT '{a['id']}' trigger_at outside scene")
+                formed.setdefault(a["id"], a.get("sprite"))
+                prefix = "ambient:" if a.get("ambient") else ""
+                anim_windows.append((0.0 if rs == "bob" else trig, dur, prefix + a["id"]))
+            if cls == "SWAY_BOTTOM":
+                if layer != 2:
+                    err(sid, f"SWAY_BOTTOM '{a['id']}' must be layer 2 (foreground)")
+                if a.get("amp_deg", 2) > 4:
+                    err(sid, f"SWAY_BOTTOM '{a['id']}' amp_deg {a['amp_deg']} > 4")
+                if not 0.3 <= a.get("freq", 0.4) <= 0.6:
+                    warn(sid, f"SWAY_BOTTOM '{a['id']}' freq outside 0.3-0.6 Hz")
+                anim_windows.append((0, dur, "ambient:" + a["id"]))
+            if cls == "ROTATE_CENTER":
+                if abs(a.get("deg_per_sec", 90)) > 720:
+                    err(sid, f"ROTATE_CENTER '{a['id']}' faster than 720 deg/s (strobing)")
+                if a.get("parent") and a["parent"]["id"] not in aid:
+                    err(sid, f"ROTATE_CENTER '{a['id']}' parent '{a['parent']['id']}' not in this scene")
+                if not a.get("parent"):
+                    prefix = "ambient:" if a.get("ambient") else ""
+                    anim_windows.append((0, dur, prefix + a["id"]))
+            if cls == "SPRITE_SHEET_4":
+                if spr.get("type") != "sheet4":
+                    err(sid, f"SPRITE_SHEET_4 '{a['id']}' needs a sprite of type 'sheet4'")
+                if not 7.0 <= a.get("fps", 8) <= 8.5:
+                    warn(sid, f"sheet '{a['id']}' fps {a.get('fps')} outside 7.5-8")
+            if cls in ("PATH_MOVE", "SPRITE_SHEET_4", "STEP_WALK") and a.get("p0") and a.get("p1"):
+                if not (0 <= a["t0"] < a["t1"] <= dur + 0.01):
+                    err(sid, f"actor '{a['id']}' path times outside scene (0..{dur:.2f})")
+                s0, s1 = a.get("s0", a.get("scale", 1)), a.get("s1", a.get("scale", 1))
+                persp = plate.get("perspective", "side")
+                if abs(s1 - s0) > 0.02 and persp == "side":
+                    err(sid, f"'{a['id']}' changes scale on a side-profile plate: keep s0 == s1 unless the plate has a vanishing line")
+                if abs(s1 - s0) > 0.02 and not plate.get("vanishing"):
+                    err(sid, f"'{a['id']}' scales along a path but plate '{s['plate']}' has no vanishing point")
+                v = plate.get("vanishing")
+                if v and abs(s1 - s0) > 0.02:
+                    dx, dy = a["p1"][0] - a["p0"][0], a["p1"][1] - a["p0"][1]
+                    vx, vy = v[0] - a["p0"][0], v[1] - a["p0"][1]
+                    n1, n2 = math.hypot(dx, dy), math.hypot(vx, vy)
+                    if n1 > 1e-6 and n2 > 1e-6:
+                        ang = math.degrees(math.acos(max(-1, min(1, (dx * vx + dy * vy) / (n1 * n2)))))
+                        if min(ang, 180 - ang) > 15:
+                            err(sid, f"'{a['id']}' path is {min(ang, 180-ang):.0f} deg off the plate's vanishing line (max 15)")
+                if spr.get("camera_angle") and plate.get("camera_angle") and spr["camera_angle"] != plate["camera_angle"]:
+                    err(sid, f"camera-angle mismatch: sprite '{sname}' is {spr['camera_angle']} but plate is {plate['camera_angle']}")
+                if cls != "STEP_WALK":
+                    prefix = "ambient:" if (cls == "SPRITE_SHEET_4" and a.get("ambient")) else ""
+                    anim_windows.append((a["t0"], a["t1"], prefix + a["id"]))
+            elif cls == "SPRITE_SHEET_4":
+                prefix = "ambient:" if a.get("ambient") else ""
+                anim_windows.append((0, dur, prefix + a["id"]))
+
+            if cls in ("FORMATION_ENTER", "FORMATION_DROP"):
+                if mode != "formation":
+                    err(sid, f"{cls} '{a['id']}' only allowed in formation scenes (mode={mode})")
+                enter_at = a.get("enter_at", 0.0)
+                if not 0 <= enter_at <= dur:
+                    err(sid, f"formation '{a['id']}' enter_at outside scene")
+                edur = a.get("drop_dur", a.get("enter_dur", 0.35))
+                if not 0.25 <= edur <= 0.60:
+                    warn(sid, f"formation '{a['id']}' enter duration {edur}s outside 0.25-0.60s")
+                estyle = a.get("enter_style", "drop_in" if cls == "FORMATION_DROP" else "rise_up")
+                if estyle not in ENTER_STYLES:
+                    err(sid, f"{cls} '{a['id']}' invalid enter_style '{estyle}'")
+                total_formation_actors += 1
+                if estyle == "drop_in":
+                    drop_in_actors += 1
+                drops.append(a)
+                formation_windows.append((enter_at, enter_at + edur + 0.45))
+                if a.get("sprite"):
+                    formed[a["id"]] = a["sprite"]
+                if a.get("reflect") and plate.get("surface") not in SURFACES_REFLECTIVE:
+                    err(sid, f"reflection on '{a['id']}' but plate surface is '{plate.get('surface')}' (only water/ice/marble)")
+                if spr.get("camera_angle") and plate.get("camera_angle") and spr["camera_angle"] != plate["camera_angle"]:
+                    err(sid, f"camera-angle mismatch: sprite '{a['sprite']}' is {spr['camera_angle']} but plate is {plate['camera_angle']}")
+
+            if cls == "KEYFRAME_TRACK":
+                kt_keys = a.get("keys") or []
+                for ki, kobj in enumerate(kt_keys):
+                    if "t" not in kobj:
+                        err(sid, f"KEYFRAME_TRACK '{a['id']}' key[{ki}] missing required 't'")
+                    else:
+                        kt_t = float(kobj["t"])
+                        if not (0.0 <= kt_t <= dur + 0.05):
+                            err(sid, f"KEYFRAME_TRACK '{a['id']}' key[{ki}] t={kt_t:.2f} outside scene (0..{dur + 0.05:.2f})")
+                kt_sorted = sorted(kt_keys, key=lambda k: float(k.get("t", 0.0)))
+                if len(kt_sorted) >= 2:
+                    has_stage_actor_motion = True
+                    t_k0 = float(kt_sorted[0].get("t", 0.0))
+                    t_k1 = float(kt_sorted[-1].get("t", dur))
+                    anim_windows.append((t_k0, max(t_k1, dur if (a.get("idle_bob") or a.get("idle_sway")) else t_k1), a["id"]))
+                elif a.get("idle_bob") or a.get("idle_sway"):
+                    anim_windows.append((0.0, dur, "ambient:" + a["id"]))
+                if a.get("sprite"):
+                    formed.setdefault(a["id"], a["sprite"])
+            att_obj = a.get("attach_to")
+            if att_obj is not None:
+                if not isinstance(att_obj, dict) or not att_obj.get("id"):
+                    err(sid, f"actor '{a['id']}' attach_to must be {{id, offset}}")
+                elif att_obj["id"] not in aid:
+                    err(sid, f"actor '{a['id']}' attach_to target '{att_obj['id']}' not in this scene")
+                elif att_obj["id"] == a["id"]:
+                    err(sid, f"actor '{a['id']}' attach_to cannot reference itself")
+                else:
+                    seen_att = {a["id"]}
+                    cur_att = att_obj["id"]
+                    while cur_att in aid:
+                        if cur_att in seen_att:
+                            err(sid, f"circular attach_to chain detected involving '{a['id']}'")
+                            break
+                        seen_att.add(cur_att)
+                        nxt = aid[cur_att].get("attach_to")
+                        cur_att = nxt.get("id") if isinstance(nxt, dict) else None
+            if cls == "DISINTEGRATE":
+                if mode != "disintegration":
+                    err(sid, f"DISINTEGRATE '{a['id']}' only allowed in disintegration scenes")
+                if a["id"] not in formed:
+                    err(sid, f"DISINTEGRATE '{a['id']}' was never formed earlier: never destroy a brand-new one-off sprite")
+                elif a.get("sprite") and a["sprite"] != formed[a["id"]]:
+                    err(sid, f"DISINTEGRATE '{a['id']}' uses a different sprite than it was formed with")
+                dstyle = a.get("disint_style", "shatter_fall")
+                if dstyle not in DISINT_STYLES:
+                    err(sid, f"DISINTEGRATE '{a['id']}' invalid disint_style '{dstyle}'")
+                dis_actors.append(a)
+                anim_windows.append((a["start_at"], min(dur, disint_end(a)), a["id"]))
+            if a.get("accent"):
+                color_ok(sid, a["accent"], f"actor {a['id']} accent")
+
+        for ps_id in single_pose_seqs:
+            if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 2.0 and not has_stage_actor_motion:
+                err(sid, f"POSE_SEQUENCE '{ps_id}' has < 2 poses on {vmode} scene > 2.0s with no other animated actors (cannot spoof non-frozen gate with a 1-pose sticker)")
+            else:
+                warn(sid, f"POSE_SEQUENCE '{ps_id}' has < 2 poses (add >= 2 poses for visible acting)")
+
+        if mode == "disintegration":
+            if len(dis_actors) < 3:
+                warn(sid, f"disintegration scene has only {len(dis_actors)} DISINTEGRATE actor(s) (recommend >= 3 staggered 0.06-0.15s)")
+            if len(actors) > 10:
+                warn(sid, "more than 10 pieces disintegrating at once is visual noise")
+            ds_dis = sorted(dis_actors, key=lambda x: x["start_at"])
+            for da, db in zip(ds_dis[:-1], ds_dis[1:]):
+                dgap = db["start_at"] - da["start_at"]
+                if dgap < 0.04:
+                    warn(sid, f"DISINTEGRATE '{da['id']}' and '{db['id']}' only {dgap:.2f}s apart (target 0.06-0.15s stagger)")
+
+        # ---- formation stagger + simultaneous drops
+        ds = sorted(drops, key=lambda a: a.get("enter_at", 0.0))
+        for a, b in zip(ds[:-1], ds[1:]):
+            gap = b.get("enter_at", 0.0) - a.get("enter_at", 0.0)
+            if gap < 0.10:
+                err(sid, f"formations '{a['id']}' and '{b['id']}' only {gap:.2f}s apart (min 0.12s stagger)")
+            elif gap < 0.12:
+                warn(sid, f"formations '{a['id']}' and '{b['id']}' {gap:.2f}s apart (target 0.12-0.25s)")
+            elif gap > 0.6:
+                warn(sid, f"formations '{a['id']}' and '{b['id']}' {gap:.2f}s apart: formation will feel slow")
+        for a in ds:
+            edur = a.get("drop_dur", a.get("enter_dur", 0.35))
+            t_mid = a.get("enter_at", 0.0) + edur * 0.5
+            n = sum(1 for b in ds if b.get("enter_at", 0.0) <= t_mid < b.get("enter_at", 0.0) + b.get("drop_dur", b.get("enter_dur", 0.35)) + 0.25)
+            if n > 3:
+                err(sid, f"{n} formation entries in flight at once (max 3)")
+                break
+
+        # ---- restraint (anti-clutter), sampled every 0.1 s
+        max_anim = 3 if mode == "formation" else 2
+        worst, wt = 0, 0
+        t = 0.0
+        while t < solo:
+            n = sum(1 for (a0, a1, i) in anim_windows if a0 <= t <= a1 and not i.startswith("ambient:"))
+            if mode == "formation":
+                n += sum(1 for d in ds if d.get("enter_at", 0.0) <= t < d.get("enter_at", 0.0) + d.get("drop_dur", d.get("enter_dur", 0.35)) + 0.4)
+            if n > worst:
+                worst, wt = n, t
+            t += 0.1
+        if mode != "disintegration" and worst > max_anim:
+            err(sid, f"{worst} simultaneous foreground animations at t={wt:.1f}s (max {max_anim} in {mode} scenes)")
+        if sum(1 for a in actors if a["class"] == "SWAY_BOTTOM") > 3:
+            warn(sid, "more than 3 swaying foreground props")
+        onscreen = len(actors)
+        if onscreen > 12:
+            warn(sid, f"{onscreen} sprites in one scene (visual clutter)")
+
+        # ---- zero-token geometry checks (narrator-character/prop overlap, cast consistency, interacting facing vectors)
+        t_sample = min(solo * 0.5, max(0.0, dur * 0.5))
+        char_boxes = []
+        prop_boxes = []
+        for a in actors:
+            # Cast consistency lock applies to every actor regardless of visibility at t_sample
+            cid_lock = a.get("character_id")
+            base_sname = a.get("sprite") or formed.get(a["id"])
+            seq_snames = []
+            if a.get("class") == "POSE_SEQUENCE":
+                seq_snames = [p.get("sprite") for p in (a.get("poses") or []) if p.get("sprite")]
+                if not base_sname and seq_snames:
+                    base_sname = seq_snames[0]
+            elif a.get("class") == "STEP_WALK":
+                seq_snames = [wsp for wsp in (a.get("walk_sprites") or []) if wsp]
+                if not base_sname and seq_snames:
+                    base_sname = seq_snames[0]
+            if base_sname and base_sname not in seq_snames:
+                seq_snames = [base_sname] + seq_snames
+            base_spm = sprites.get(base_sname, {}) if base_sname else {}
+            if cid_lock and (seq_snames or base_spm):
+                for sname_i in (seq_snames or [base_sname]):
+                    spm_i = sprites.get(sname_i, {})
+                    if not spm_i:
+                        continue
+                    sig = (
+                        spm_i.get("hoodie_color"),
+                        spm_i.get("outfit"),
+                        hexn(a.get("accent") or spm_i.get("accent") or ""),
+                    )
+                    if cid_lock not in char_signatures:
+                        char_signatures[cid_lock] = sig
+                    else:
+                        prev_sig = char_signatures[cid_lock]
+                        for idx_k, lbl in enumerate(("hoodie_color", "outfit", "accent")):
+                            if prev_sig[idx_k] and sig[idx_k] and prev_sig[idx_k] != sig[idx_k]:
+                                err(sid, f"character_id '{cid_lock}' changed {lbl} mid-video ('{prev_sig[idx_k]}' -> '{sig[idx_k]}')")
+            elif base_spm.get("type") in ("stickman", "story_stickman") or a.get("class") in ("POSE_SEQUENCE", "STEP_WALK"):
+                norm_aid = re.sub(r"^s\d+_", "", str(a["id"]))
+                untagged_char_scenes.setdefault(norm_aid, set()).add(sid)
+
+            # Evaluate at t_sample; if not yet visible (e.g. late FORMATION_ENTER or PATH_MOVE), also sample its active/settled time
+            t_eval = t_sample
+            st = eval_actor(a, t_eval, aid, sprites, Hpx, W=Wpx)
+            if not st["visible"]:
+                cls_a = a.get("class")
+                if cls_a in ("FORMATION_ENTER", "FORMATION_DROP"):
+                    edur_a = a.get("drop_dur", a.get("enter_dur", 0.35))
+                    t_eval = min(dur, a.get("enter_at", 0.0) + edur_a + 0.05)
+                elif cls_a in ("PATH_MOVE", "STEP_WALK", "SPRITE_SHEET_4") and "t0" in a and "t1" in a:
+                    t_eval = 0.5 * (a["t0"] + a["t1"])
+                elif cls_a == "DISINTEGRATE":
+                    t_eval = max(0.0, a.get("start_at", 0.0) - 0.05)
+                elif cls_a == "KEYFRAME_TRACK" and a.get("keys"):
+                    kt_s = sorted(a["keys"], key=lambda k: k["t"])
+                    t_eval = min(dur, float(kt_s[0]["t"]) + 0.05)
+                st = eval_actor(a, t_eval, aid, sprites, Hpx, W=Wpx)
+            if not st["visible"]:
+                continue
+            sname = st.get("sprite_override") or base_sname
+            sp_m = sprites.get(sname)
+            if not sp_m:
+                continue
+            is_char = bool(cid_lock) or (sp_m.get("type") in ("stickman", "story_stickman")) or (
+                sp_m.get("world_h", 0.0) >= 0.26 and sp_m.get("facing") in ("left", "right", "front", "unverified")
+            )
+            anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
+            box = _bbox_norm(st["wx"], st["wy"], sp_m["world_h"], st["scale"], anc, aspects.get(sname, 0.55), Wpx, Hpx)
+            if not is_char:
+                if not a.get("ambient"):
+                    prop_boxes.append((a["id"], box))
+                continue
+            if sp_m.get("facing") == "unverified":
+                warn(sid, f"actor '{a['id']}' sprite '{sname}' has facing='unverified': spatial-planner must confirm facing from keyed PNG pixels")
+            char_boxes.append((a["id"], st["wx"], sp_m.get("facing"), st["flip"], box))
+
+        for i_c in range(len(char_boxes)):
+            id1, wx1, fac1, flp1, _ = char_boxes[i_c]
+            if fac1 not in ("left", "right"):
+                continue
+            dir1 = (-1 if fac1 == "left" else 1) * (-1 if flp1 else 1)
+            for j_c in range(i_c + 1, len(char_boxes)):
+                id2, wx2, fac2, flp2, _ = char_boxes[j_c]
+                if fac2 not in ("left", "right") or abs(wx1 - wx2) < 0.05:
+                    continue
+                dir2 = (-1 if fac2 == "left" else 1) * (-1 if flp2 else 1)
+                if (wx1 < wx2 and dir1 < 0 and dir2 > 0) or (wx2 < wx1 and dir2 < 0 and dir1 > 0):
+                    err(sid, f"interacting characters '{id1}' and '{id2}' face away from each other (back-to-back); adjust flip")
+
+        # ---- narrator
+        keys = normalize_camera(s.get("camera"), dur)
+        resets = camera_resets(keys)
+        if present:
+            narr_total += solo
+            for p in [narr.get("pose")] + [pc.get("pose") for pc in narr.get("pose_changes", [])]:
+                if p not in sprites:
+                    err(sid, f"narrator pose '{p}' not in assets.sprites")
+            if narr.get("layer", 2) != 2:
+                warn(sid, "narrator normally sits on layer 2")
+            cuts = sorted([pc["at"] for pc in narr.get("pose_changes", [])] + [r[0] for r in resets if r[2] > 0] + [r[0] for r in resets if r[2] < 0])
+            pts = [0.0] + [c for c in cuts if 0 < c < solo] + [solo]
+            for a0, a1 in zip(pts[:-1], pts[1:]):
+                if a1 - a0 > ceiling + 1e-6:
+                    err(sid, f"narrator on screen {a1 - a0:.1f}s without a cut, pose change or camera reset (ceiling {ceiling}s)")
+            if solo > 4 and not narr.get("blink_pose"):
+                warn(sid, "no blink_pose: held narrator shots look frozen (add a blink frame)")
+            cur = (narr.get("pose"), round(narr.get("scale", 1.0), 2), s.get("plate"))
+            if prev_narr and cur == prev_narr:
+                warn(sid, "narrator shot identical in pose, scale and plate to the previous scene (accidental jump cut: change scale by >= 0.25 or pose)")
+            prev_narr = cur
+
+            np_id = narr.get("pose")
+            if np_id in sprites and (char_boxes or prop_boxes):
+                np_m = sprites[np_id]
+                n_anc = narr.get("anchor") or np_m.get("anchor") or [0.5, 1.0]
+                n_box = _bbox_norm(narr.get("wx", 0.22), narr.get("wy", 0.96), np_m["world_h"],
+                                   narr.get("scale", 1.0), n_anc, aspects.get(np_id, 0.7), Wpx, Hpx)
+                for cid, _, _, _, cbox in char_boxes:
+                    ov = _overlap_frac(n_box, cbox)
+                    if ov > 0.35:
+                        err(sid, f"narrator overlaps {ov:.0%} of character '{cid}' bounding box (max 35%)")
+                for pid, pbox in prop_boxes:
+                    ov = _overlap_frac(n_box, pbox)
+                    if ov > 0.25:
+                        err(sid, f"narrator overlaps {ov:.0%} of prop '{pid}' bounding box (max 25%)")
+        else:
+            prev_narr = None
+
+        # ---- camera
+        for k in keys:
+            if not 1.0 <= k["zoom"] <= 1.6:
+                err(sid, f"camera zoom {k['zoom']} outside 1.0-1.6")
+            hh = 0.5 / k["zoom"]
+            if not (hh - 0.01 <= k["pan"][0] <= 1 - hh + 0.01 and hh - 0.01 <= k["pan"][1] <= 1 - hh + 0.01):
+                warn(sid, f"camera pan {k['pan']} at zoom {k['zoom']} is outside the clamp [{hh:.2f},{1-hh:.2f}] and will be clamped")
+        if max(k["zoom"] for k in keys) > 1.4:
+            warn(sid, "zoom above 1.4 will show sprite softness; use a higher-res plate")
+        drift = sum(abs(b["zoom"] - a["zoom"]) for a, b in zip(keys[:-1], keys[1:]) if not (abs(b["zoom"] - a["zoom"]) >= 0.15 and b["t"] - a["t"] <= 0.3))
+        if mode == "simple" and drift > 0.12:
+            warn(sid, f"drift of {drift:.2f} zoom on a simple scene (keep slow pushes <= 0.12, typically 1.00 -> 1.06)")
+
+        # ---- frozen frames (strict STAGE / INTERACTIVE_SCENE non-frozen gate)
+        fx = s.get("fx", [])
+        moving_cam = any(abs(b["zoom"] - a["zoom"]) > 0.015 or abs(b["pan"][0] - a["pan"][0]) > 0.008 or abs(b["pan"][1] - a["pan"][1]) > 0.008
+                         for a, b in zip(keys[:-1], keys[1:]))
+        stamps = s.get("stamps", [])
+        overlays = s.get("overlays", [])
+        charts = s.get("charts", [])
+        widgets = s.get("widgets", [])
+        if overlays:
+            err(sid, f"overlays[] is banned (found {len(overlays)} top banner/overlay entries; use procedural widgets[] or kinetic sprites instead)")
+        if stamps:
+            err(sid, f"stamps[] is banned (found {len(stamps)} top banner/stamp entries; use inline subtitle highlight_words[] or widgets[] instead)")
+
+        for wi, wg in enumerate(widgets):
+            wkind = wg.get("kind")
+            if wkind not in ("gauge", "meter"):
+                err(sid, f"widgets[{wi}] invalid kind '{wkind}' (must be 'gauge' or 'meter')")
+            wat = float(wg.get("at", 0.0))
+            wdur = float(wg.get("dur", 1.2))
+            if not (0.0 <= wat <= dur + 0.05):
+                err(sid, f"widgets[{wi}] 'at'={wat:.2f} outside scene (0..{dur:.2f})")
+            if wdur <= 0.0 or wat + wdur > dur + 0.15:
+                err(sid, f"widgets[{wi}] 'at + dur' ({wat + wdur:.2f}s) exceeds scene duration {dur:.2f}s")
+            wpos = wg.get("pos", [0.5, 0.35])
+            if not isinstance(wpos, (list, tuple)) or len(wpos) != 2:
+                err(sid, f"widgets[{wi}] pos must be [x, y]")
+            else:
+                wx_w, wy_w = float(wpos[0]), float(wpos[1])
+                sub_zone_y = 0.68 if portrait else 0.80
+                if wy_w >= sub_zone_y:
+                    err(sid, f"widgets[{wi}] pos y={wy_w:.2f} overlaps bottom subtitle zone (>= {sub_zone_y:.2f})")
+                if not (0.08 <= wx_w <= 0.92 and 0.08 <= wy_w < sub_zone_y):
+                    err(sid, f"widgets[{wi}] pos [{wx_w:.2f}, {wy_w:.2f}] outside safe margins")
+            for wcol_k in ("color", "danger_color", "accent"):
+                if wg.get(wcol_k):
+                    color_ok(sid, wg[wcol_k], f"widgets[{wi}] {wcol_k}")
+
+        if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 1.5 and not has_stage_actor_motion and not widgets and not (solo > 2.0 and single_pose_seqs):
+            err(sid, f"{vmode} scene > 1.5s has zero animated actors (camera drift alone is forbidden; use KEYFRAME_TRACK, POSE_SEQUENCE, STEP_WALK, PROP_REACT, PATH_MOVE, FORMATION_ENTER, or widgets[])")
+        cam_counts_as_motion = moving_cam and (vmode not in ("STAGE", "INTERACTIVE_SCENE"))
+        narr_counts_as_motion = present and (vmode not in ("STAGE", "INTERACTIVE_SCENE") or has_stage_actor_motion or bool(widgets))
+        run, longest, t = 0.0, 0.0, 0.0
+        while t < solo:
+            active = cam_counts_as_motion or narr_counts_as_motion or any(a0 <= t <= a1 for a0, a1, _ in anim_windows) or any(
+                f0 <= t <= f1 for f0, f1 in formation_windows) or any(
+                f.get("start", 0) <= t <= f.get("end", dur) for f in fx) or any(
+                wg.get("at", 0.0) <= t <= wg.get("at", 0.0) + wg.get("dur", 1.2) + 0.15 for wg in widgets) or any(
+                c["at"] <= t <= c["at"] + c.get("dur", 1) + c.get("hold", 2) for c in charts)
+            run = 0.0 if active else run + 0.25
+            longest = max(longest, run)
+            t += 0.25
+        if longest > 2.0:
+            err(sid, f"frozen frame: {longest:.1f}s with no actor motion/FX (max 2s)")
+
+        # ---- overlays / charts / accent
+        for ov in overlays:
+            if ov.get("color"):
+                color_ok(sid, ov["color"], "overlay")
+        spans = []
+        for c in charts:
+            spans.append((c["at"], c["at"] + c.get("dur", 1) + c.get("hold", 2), "chart"))
+            for col in (c.get("color", "#111111"), c.get("accent")):
+                if col:
+                    color_ok(sid, col, "chart")
+        spans.sort()
+        for (a0, a1, n1), (b0, b1, n2) in zip(spans[:-1], spans[1:]):
+            if b0 < a1:
+                err(sid, f"'{n1}' and '{n2}' overlap: one kinetic overlay at a time")
+        accents = {hexn(a["accent"]) for a in actors if a.get("accent")}
+        accents |= {hexn(c["accent"]) for c in charts if c.get("accent")} | {hexn(f["color"]) for f in fx if f.get("color")}
+        for sub in all_subs:
+            sub_mid = 0.5 * (sub["start"] + sub["end"])
+            if (sub.get("highlight_words") or sub.get("accent_word")) and (w["vstart"] <= sub_mid <= w["vend"]):
+                sub_acc = sub.get("accent") or s.get("mood_accent")
+                if sub_acc:
+                    accents.add(hexn(sub_acc))
+                else:
+                    accents.add("#C62828")
+        accents -= NEUTRAL
+        if len(accents) > 1:
+            err(sid, f"{len(accents)} mood accent colors on screen ({sorted(accents)}): one at a time")
+        if narr.get("mood_fx") and narr["mood_fx"] not in sprites:
+            err(sid, "mood_fx sprite not registered")
+        for f in fx:
+            if f.get("kind") not in ("rain", "glow", "puff", "trail"):
+                err(sid, f"unknown fx kind '{f.get('kind')}'")
+            if f.get("kind") == "trail" and f.get("actor_id") and f["actor_id"] not in aid:
+                err(sid, f"trail fx actor_id '{f['actor_id']}' not in this scene")
+            if f.get("color"):
+                color_ok(sid, f["color"], "fx")
+
+    # ---- cast consistency lock: require character_id on recurring story characters
+    for aid_untagged, sc_set in untagged_char_scenes.items():
+        if len(sc_set) >= 2:
+            err("meta", f"recurring story character '{aid_untagged}' appears in {sorted(sc_set)} without 'character_id' lock")
+
+    # ---- plate and prop reuse caps
+    plate_scenes = collections.defaultdict(list)
+    for idx, s in enumerate(scenes):
+        pid = s.get("plate")
+        if pid:
+            plate_scenes[pid].append((idx, s["id"]))
+
+    # 1. Anti-Spam Plate Rule: max 2 uses in Shorts / 4 in Long-form; never identical back-to-back without reframe/fx
+    max_plate_uses = 2 if fmt == "A" else 4
+    for pid, occs in plate_scenes.items():
+        if len(occs) > max_plate_uses:
+            err("meta", f"plate '{pid}' spammed across {len(occs)} scenes (max {max_plate_uses} for Format {fmt})")
+        for (i1, sid1), (i2, sid2) in zip(occs[:-1], occs[1:]):
+            if i2 == i1 + 1:
+                s2 = scenes[i2]
+                if not s2.get("plate_fx") and not (s2.get("camera") or {}).get("keys"):
+                    warn(sid2, f"plate '{pid}' reused back-to-back from {sid1} without plate_fx (blur/tint) or camera reframe")
+
+    # 2. Anti-Spam Gag / Prop Cooldown Rule: max 2 scenes in Shorts; >= 60s cooldown in Format B/C; zero consecutive spam
+    prop_times = collections.defaultdict(list)
+    for idx, (s, w) in enumerate(zip(scenes, W_)):
+        seen_in_scene = set()
+        for a in s.get("actors", []):
+            cls = a.get("class")
+            if cls == "DISINTEGRATE" or a.get("character_id"):
+                continue
+            actor_refs = []
+            if a.get("sprite"):
+                actor_refs.append(a["sprite"])
+            if cls == "POSE_SEQUENCE":
+                actor_refs.extend(p.get("sprite") for p in (a.get("poses") or []) if p.get("sprite"))
+            elif cls == "STEP_WALK":
+                actor_refs.extend(wsp for wsp in (a.get("walk_sprites") or []) if wsp)
+            for sp_id in actor_refs:
+                if sp_id and sp_id not in seen_in_scene and sprites.get(sp_id, {}).get("type") not in ("narrator_pose", "mouth_set", "fx_overlay", "story_stickman", "stickman"):
+                    seen_in_scene.add(sp_id)
+                    prop_times[sp_id].append((idx, s["id"], w["vstart"]))
+    for sp_id, uses in prop_times.items():
+        if fmt == "A" and len(uses) > 2:
+            err("meta", f"prop/gag '{sp_id}' used in {len(uses)} scenes in Format A Short (max 2)")
+        for (i1, s1, t1), (i2, s2, t2) in zip(uses[:-1], uses[1:]):
+            if i2 == i1 + 1:
+                err(s2, f"prop/gag '{sp_id}' spammed in consecutive scenes ({s1} -> {s2})")
+            elif fmt in ("B", "C") and (t2 - t1) < 60.0 and len(uses) > 2:
+                err(s2, f"prop/gag '{sp_id}' reused after only {t2 - t1:.0f}s (need >= 60s cooldown for callbacks in Format {fmt})")
+
+    # ---- unified subtitles[] validation (size_frac <= 0.062 on 9:16, no style='big', bounds at 1.05x pop)
+    normal_frac = 0.050 if portrait else 0.048
+    default_y = 0.74 if portrait else 0.87
+    for prev_sub, curr_sub in zip(all_subs[:-1], all_subs[1:]):
+        if prev_sub["end"] > curr_sub["start"] + 0.02:
+            err(
+                curr_sub.get("scene_id", "subtitles"),
+                f"subtitles overlap: '{prev_sub.get('text', '')}' ({prev_sub['start']:.2f}..{prev_sub['end']:.2f}s) overlaps '{curr_sub.get('text', '')}' ({curr_sub['start']:.2f}..{curr_sub['end']:.2f}s)",
+            )
+
+    for sub in all_subs:
+        st_txt = sub.get("text", "").strip()
+        if not st_txt:
+            err("subtitles", "empty subtitle text")
+            continue
+        sub_id = sub.get("scene_id", "subtitles")
+        style = sub.get("style") or "normal"
+        if style != "normal":
+            err(sub_id, f"subtitle '{st_txt}' uses forbidden style '{style}' (only 'normal' with inline highlight_words is allowed)")
+            continue
+        size_frac = sub.get("size_frac", normal_frac)
+        if portrait and size_frac > 0.062:
+            err(sub_id, f"subtitle '{st_txt}' size_frac={size_frac:.3f} exceeds 0.062 max on 9:16 Shorts")
+        px_sub = max(12, int(round(Hpx * size_frac)))
+        cx_s, cy_s = sub.get("pos") or [0.5, sub.get("y", default_y)]
+        if portrait and not 0.10 <= cy_s <= 0.82:
+            warn(sub_id, f"subtitle '{st_txt}' y={cy_s:.2f} sits outside Shorts safe zone (0.10..0.82)")
+        if not sub.get("words"):
+            err(sub_id, f"subtitle '{st_txt}' omits required non-empty words[] (frame-locked word highlighting requires words[] from words.json)")
+        if sub.get("accent"):
+            color_ok(sub_id, sub["accent"], "subtitle accent")
+        simg = render_text(
+            st_txt,
+            sub.get("font") or fallback_font,
+            px_sub,
+            color=sub.get("color") or (255, 255, 255, 255),
+            accent_word=sub.get("accent_word"),
+            accent=sub.get("accent") or "#C62828",
+            chip=hex2rgb(sub["chip"]) + (225,) if isinstance(sub.get("chip"), str) else sub.get("chip"),
+            highlight_words=sub.get("highlight_words"),
+            stroke_fill=(20, 20, 20, 245),
+            stroke_width=max(3, int(px_sub * 0.14)),
+            highlight_scale=1.10,
+        )
+        sh_s, sw_s = simg.shape[:2]
+        sw_pop, sh_pop = sw_s * 1.05, sh_s * 1.05
+        x0_s, x1_s = cx_s * Wpx - sw_pop / 2.0, cx_s * Wpx + sw_pop / 2.0
+        y0_s, y1_s = cy_s * Hpx - sh_pop / 2.0, cy_s * Hpx + sh_pop / 2.0
+        if x0_s < 0 or x1_s > Wpx:
+            err(sub_id, f"subtitle '{st_txt}' overflows horizontal edges at 1.05x pop (x={x0_s:.0f}..{x1_s:.0f}, width={Wpx})")
+        if y0_s < 0 or y1_s > Hpx:
+            err(sub_id, f"subtitle '{st_txt}' overflows vertical edges at 1.05x pop (y={y0_s:.0f}..{y1_s:.0f}, height={Hpx})")
+
+    # ---- formation drop_in diversity restraint
+    if total_formation_actors > 0:
+        drop_ratio = drop_in_actors / float(total_formation_actors)
+        if drop_ratio > 0.40:
+            warn("meta", f"formation uses 'drop_in' for {drop_ratio:.0%} of formation actors ({drop_in_actors}/{total_formation_actors}, max 40%): mix rise_up, paper_unfold, slide_in, pop_scale")
+
+    # ---- global runtime shares (no sprite count caps; relaxed to WARN when FULL_ART scenes are present)
+    has_full_art = any(s.get("visual_mode") == "FULL_ART" for s in scenes)
+    nonnarr = {u for u in used_sprites if sprites.get(u, {}).get("type") not in ("narrator_pose", "mouth_set", "fx_overlay")}
+    total = max(sum(mode_time.values()), 1e-6)
+    share = {k: v / total for k, v in mode_time.items()}
+    if share["disintegration"] > 0.11:
+        err("meta", f"disintegration is {share['disintegration']:.0%} of runtime (max 10%)")
+    for k, target in (("formation", 0.30), ("simple", 0.60)):
+        if abs(share[k] - target) > 0.03:
+            note = " (relaxed for FULL_ART)" if has_full_art else ""
+            warn("meta", f"{k} is {share[k]:.0%} of runtime (target {target:.0%} +/- 3%){note}")
+    pres = narr_total / total
+    if pres < 0.25 or pres > 0.70:
+        if has_full_art:
+            warn("meta", f"narrator on screen {pres:.0%} of runtime (target 35-55%, relaxed to WARN because FULL_ART scenes forbid narrator overlays)")
+        else:
+            err("meta", f"narrator on screen {pres:.0%} of runtime (required 25-70%, target 35-55%)")
+    elif not 0.35 <= pres <= 0.55:
+        warn("meta", f"narrator presence {pres:.0%} (target 35-55%)")
+    stats = {"mode_share": {k: round(v, 3) for k, v in share.items()}, "narrator_presence": round(pres, 3),
+             "unique_sprites": len(nonnarr), "scenes": len(scenes),
+             "drop_in_share": round(drop_in_actors / max(total_formation_actors, 1), 3),
+             "has_full_art": has_full_art}
+    return E, W, stats
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("blueprint")
+    ap.add_argument("--assets-dir")
+    a = ap.parse_args()
+    with open(a.blueprint, "r", encoding="utf-8") as f:
+        bp = json.load(f)
+    E, W, stats = lint(bp, a.assets_dir)
+    for w in W:
+        print("WARN ", w)
+    for e in E:
+        print("ERROR", e)
+    print(json.dumps(stats))
+    print(f"{len(E)} error(s), {len(W)} warning(s)")
+    sys.exit(1 if E else 0)
+
+
+if __name__ == "__main__":
+    main()

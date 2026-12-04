@@ -1,0 +1,6 @@
+{
+  "name": "honey-badger-qa",
+  "displayName": "Honey Badger Spatial & Visual QA",
+  "version": "1.0.0",
+  "description": "Permanent independent read-only subagents (spatial-planner before animator, visual-qa-director after preview rendering) for the Honey Badger 2.5D animation pipeline."
+}

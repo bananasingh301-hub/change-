@@ -1,0 +1,700 @@
+#!/usr/bin/env python3
+"""
+render.py - 2.5D programmatic video renderer for the Honey Badger Stickman pipeline.
+
+Reads animation_blueprint.json, validates it via validate_blueprint.lint(), keys #FF00FF
+sprites (including Google Flow PNG/JPG exports), composites Layer 0 / Layer 1 / Layer 2 +
+Honey Badger + Rhubarb Lip Sync + PIL kinetic stamps + transitions, pipes raw RGB frames
+directly to FFmpeg (zero temp PNGs), and exports frame-snapped events.json for audio-designer.
+
+Usage:
+  # Full production render + audio events export:
+  python render.py animation_blueprint.json --assets-dir assets --out silent.mp4 --events events.json
+
+  # Fast single-scene half-res preview:
+  python render.py animation_blueprint.json --assets-dir assets --scene s01 --scale 0.5 --out preview_s01.mp4
+
+Needs: opencv-python, numpy, pillow, ffmpeg on PATH.
+"""
+import argparse
+import json
+import math
+import os
+import subprocess
+import sys
+import zlib
+
+import cv2
+import numpy as np
+
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from animlib import (
+    LAYER_FACTOR,
+    TRANSITIONS,
+    apply_plate_fx,
+    blink_times,
+    cam_at,
+    cam_shake_offset,
+    cam_state,
+    chunk_params,
+    contrast,
+    derive_events,
+    draw_bars,
+    draw_disint,
+    draw_glow,
+    draw_puff,
+    draw_rain,
+    draw_shadow,
+    draw_trail,
+    draw_widget,
+    eval_actor,
+    hex2rgb,
+    iter_subtitles,
+    load_mouth_cues,
+    mouth_at,
+    normalize_camera,
+    premult,
+    render_text,
+    sample_plate,
+    scene_windows,
+    stamp_pose,
+    subtitle_pose,
+    world_to_screen,
+    xform,
+)
+from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
+from validate_blueprint import lint
+
+
+def load_rgba_sprite(full_path, key_mode="auto", crop=True):
+    """Load a PNG/JPG/WEBP sprite as straight RGBA uint8 (auto-detecting alpha, paper, or #FF00FF)."""
+    if not os.path.exists(full_path):
+        raise FileNotFoundError(full_path)
+    if key_mode == "paper":
+        return key_paper(read_rgb(full_path), crop=crop)
+    if key_mode == "force":
+        return key_magenta(read_rgb(full_path), crop=crop)
+    im = read_unchanged(full_path)
+    if im.ndim == 3 and im.shape[2] == 4 and (im[:, :, 3] < 250).any():
+        return cv2.cvtColor(im, cv2.COLOR_BGRA2RGBA)
+    rgb = cv2.cvtColor(im[..., :3], cv2.COLOR_BGR2RGB) if im.ndim == 3 else cv2.cvtColor(im, cv2.COLOR_GRAY2RGB)
+    if is_paper_border(rgb):
+        return key_paper(rgb, crop=crop)
+    return key_magenta(rgb, crop=crop)
+
+
+def load_plate_mid(full_path, has_sky):
+    """Load Layer 1 plate; when Layer 0 sky exists, preserve alpha or key #FF00FF sky cutouts without cropping."""
+    if not has_sky:
+        return read_rgb(full_path)
+    im = read_unchanged(full_path)
+    if im is not None and im.ndim == 3 and im.shape[2] == 4 and (im[:, :, 3] < 250).any():
+        rgba = cv2.cvtColor(im, cv2.COLOR_BGRA2RGBA)
+        return premult(rgba)
+    rgb = read_rgb(full_path)
+    if (magenta_score(rgb) > 40).any():
+        return premult(key_magenta(rgb, crop=False))
+    alpha = np.full(rgb.shape[:2] + (1,), 255, dtype=np.uint8)
+    return premult(np.concatenate([rgb, alpha], axis=-1))
+
+
+def load_assets(bp, assets_dir, font_path, render_h=None):
+    """Preload and premultiply all plates, sprites, 4-frame sheets, Rhubarb mouths, and PIL stamps."""
+    plates = {}
+    for pid, pl in bp.get("assets", {}).get("plates", {}).items():
+        base_path = os.path.join(assets_dir, pl["path"]) if assets_dir else pl["path"]
+        sky_img = None
+        if pl.get("sky_path"):
+            sp = os.path.join(assets_dir, pl["sky_path"]) if assets_dir else pl["sky_path"]
+            sky_img = read_rgb(sp)
+        plates[pid] = {
+            "meta": pl,
+            "mid": load_plate_mid(base_path, sky_img is not None),
+            "sky": sky_img,
+        }
+
+    sprites = {}
+    for sid, sp in bp.get("assets", {}).get("sprites", {}).items():
+        full_path = os.path.join(assets_dir, sp["path"]) if assets_dir else sp["path"]
+        key_mode = sp.get("key", "auto")
+        if sp.get("type") == "sheet4":
+            rgb = read_rgb(full_path)
+            raw_frames = slice_sheet(rgb, frames=4)
+            frames = [premult(f) for f in raw_frames]
+        else:
+            rgba = load_rgba_sprite(full_path, key_mode=key_mode)
+            frames = [premult(rgba)]
+        sprites[sid] = {"meta": sp, "frames": frames}
+
+    mouths = {}
+    for mset, mapping in bp.get("assets", {}).get("mouths", {}).items():
+        mouths[mset] = {}
+        for code, rel_path in mapping.items():
+            full_path = os.path.join(assets_dir, rel_path) if assets_dir else rel_path
+            mouths[mset][code] = premult(load_rgba_sprite(full_path, key_mode="auto"))
+
+    stamps = {}
+    for s in bp.get("scenes", []):
+        sid = s["id"]
+        stamps[sid] = []
+        stamp_h = render_h or bp["meta"]["size"][1]
+        for idx, st in enumerate(s.get("stamps", [])):
+            px = max(12, int(round(stamp_h * st.get("size_frac", 0.09))))
+            chip = hex2rgb(st["chip"]) + (235,) if st.get("chip") else None
+            img = render_text(
+                st["text"],
+                st.get("font") or font_path,
+                px,
+                color=st.get("color") or "#111111",
+                accent_word=st.get("accent_word"),
+                accent=st.get("accent") or "#C62828",
+                chip=chip,
+            )
+            stamps[sid].append(img)
+
+    return plates, sprites, mouths, stamps
+
+
+def render_narrator(canvas, narr, local_t, global_t, cam2, sprites, mouths, cues, blinks, W, H):
+    if not narr or not narr.get("present"):
+        return
+    pose_id = narr["pose"]
+    for pc in sorted(narr.get("pose_changes", []), key=lambda x: x["at"]):
+        if local_t >= pc["at"] and pc.get("pose"):
+            pose_id = pc["pose"]
+
+    # Deterministic blink swap (0.11s duration)
+    blink_pose = narr.get("blink_pose")
+    if blink_pose and blink_pose in sprites:
+        for bt in blinks:
+            if 0.0 <= global_t - bt <= 0.11:
+                pose_id = blink_pose
+                break
+
+    sp_entry = sprites[pose_id]
+    sp_meta = sp_entry["meta"]
+    spr_img = sp_entry["frames"][0]
+    sh, sw = spr_img.shape[:2]
+
+    px_scale = H / 720.0
+    breath_y = 3.0 * px_scale * math.sin(2 * math.pi * 0.45 * global_t)
+    tilt_deg = 1.6 * math.sin(2 * math.pi * 0.28 * global_t)
+
+    wx = narr.get("wx", 0.22)
+    wy = narr.get("wy", 0.96)
+    n_scale = narr.get("scale", 1.0)
+    flip = bool(narr.get("flip", False))
+
+    if narr.get("screen_locked", False):
+        bx, by = wx * W, wy * H
+        z_eff = 1.0
+    else:
+        bx, by = world_to_screen(wx, wy, cam2, W, H)
+        z_eff = cam2[0]
+
+    th = sp_meta["world_h"] * n_scale * z_eff * H
+    tw = th * (sw / max(sh, 1))
+    anchor = narr.get("anchor") or sp_meta.get("anchor") or [0.5, 1.0]
+
+    # Contact shadow stays grounded under feet while body breathes (skip if pose has baked shadow)
+    if not sp_meta.get("has_baked_shadow"):
+        draw_shadow(canvas, bx, by, tw * 0.32, max(2, th * 0.04), 0.28)
+
+    # Optional mad aura behind narrator
+    mood_fx = narr.get("mood_fx")
+    if mood_fx and mood_fx in sprites:
+        fx_img = sprites[mood_fx]["frames"][0]
+        fh, fw = fx_img.shape[:2]
+        f_th = th * 1.18
+        f_tw = f_th * (fw / max(fh, 1))
+        pulse = 1.0 + 0.04 * math.sin(2 * math.pi * 6.0 * global_t)
+        f_out, fax, fay = xform(fx_img, f_tw * pulse, f_th * pulse, [0.5, 0.95], angle=-tilt_deg * 0.5)
+        from animlib import blit
+        blit(canvas, f_out, bx - fax, by + breath_y - fay, alpha=0.92)
+
+    body_out, bax, bay = xform(spr_img, tw, th, anchor, angle=tilt_deg, flip=flip)
+    from animlib import blit
+    blit(canvas, body_out, bx - bax, by + breath_y - bay, alpha=1.0)
+
+    # Rhubarb Lip Sync mouth overlay ONLY when active pose explicitly has mouthless=true AND head anchor
+    mset_name = narr.get("mouth_set")
+    head = sp_meta.get("head")
+    if sp_meta.get("mouthless") is True and mset_name and mset_name in mouths and head:
+        phoneme = mouth_at(cues, global_t)
+        m_dict = mouths[mset_name]
+        m_img = m_dict.get(phoneme)
+        if m_img is None:
+            m_img = m_dict.get("X")
+        if m_img is not None:
+            mh, mw = m_img.shape[:2]
+            hx = (1.0 - head["x"]) if flip else head["x"]
+            hy = head["y"]
+            # Offset from body anchor in scaled sprite coordinates, rotated by tilt_deg
+            dx = (hx - anchor[0]) * tw
+            dy = (hy - anchor[1]) * th
+            rad = math.radians(tilt_deg)
+            rx = dx * math.cos(rad) - dy * math.sin(rad)
+            ry = dx * math.sin(rad) + dy * math.cos(rad)
+
+            target_mw = head.get("w", 0.22) * tw
+            target_mh = target_mw * (mh / max(mw, 1))
+            m_out, max_x, max_y = xform(m_img, target_mw, target_mh, [0.5, 0.5], angle=tilt_deg, flip=flip)
+            blit(canvas, m_out, bx + rx - max_x, by + breath_y + ry - max_y, alpha=1.0)
+
+
+def resolve_disint_sprites(bp):
+    """Map (scene_id, actor_id) -> inherited sprite_id for DISINTEGRATE actors that omit sprite."""
+    formed = {}
+    resolved = {}
+    for s in bp.get("scenes", []):
+        smap = {}
+        for a in s.get("actors", []):
+            cls = a.get("class")
+            if cls in ("FORMATION_ENTER", "FORMATION_DROP", "PROP_REACT") and a.get("sprite"):
+                formed[a["id"]] = a["sprite"]
+            elif cls == "POSE_SEQUENCE":
+                psname = a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite"))
+                if psname:
+                    formed.setdefault(a["id"], psname)
+            elif cls == "STATIC_WORLD" and a.get("sprite"):
+                formed.setdefault(a["id"], a["sprite"])
+            elif cls == "DISINTEGRATE":
+                sname = a.get("sprite") or formed.get(a["id"])
+                if sname:
+                    smap[a["id"]] = sname
+        resolved[s["id"]] = smap
+    return resolved
+
+
+def has_active_legacy_stamp(scene, local_t):
+    for st in scene.get("stamps", []):
+        if stamp_pose(local_t - st["at"], st.get("hold", 1.4)) is not None:
+            return True
+    return False
+
+
+def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subtitles, sub_cache, font_path, W, H):
+    """Render unified word-synced subtitles[] (zero black box, halo stroke, inline highlight_words only)."""
+    if not subtitles:
+        return
+    from animlib import blit
+
+    active_subs = [
+        (idx, sub) for idx, sub in enumerate(subtitles)
+        if sub["start"] <= global_t <= sub["end"]
+    ]
+    if not active_subs:
+        return
+
+    # Scene mood accent & visual_mode from first active scene
+    scene_mood = None
+    vmode = "STAGE"
+    if active_scenes:
+        s0 = active_scenes[0][0]
+        scene_mood = s0.get("mood_accent")
+        vmode = s0.get("visual_mode", "STAGE")
+
+    normal_frac = 0.050 if H > W else 0.048
+    default_y = 0.74 if H > W else 0.87
+    is_full_art = (vmode == "FULL_ART")
+
+    for idx, sub in active_subs:
+        dur = max(0.05, sub["end"] - sub["start"])
+        pose = subtitle_pose(global_t - sub["start"], dur, style="normal")
+        if pose is None:
+            continue
+        sc, alpha = pose
+
+        words_list = sub.get("words") or []
+        tokens = sub["text"].split()
+        active_word_idx = None
+        if words_list:
+            for wi, w in enumerate(words_list):
+                if w["start"] <= global_t <= w["end"]:
+                    active_word_idx = wi
+                    break
+            if active_word_idx is None:
+                for wi, w in enumerate(words_list):
+                    if w["start"] <= global_t:
+                        active_word_idx = wi
+            if active_word_idx is None:
+                active_word_idx = 0
+        elif tokens:
+            frac = max(0.0, min(0.999, (global_t - sub["start"]) / dur))
+            active_word_idx = int(frac * len(tokens))
+
+        cache_key = (idx, active_word_idx, is_full_art, scene_mood)
+        if cache_key not in sub_cache:
+            px = max(12, int(round(H * sub.get("size_frac", normal_frac))))
+            # High-contrast white text + thick dark ink outline on every scene (readable on light & dark washes)
+            sw_stroke = max(3, int(px * 0.14))
+            color = sub.get("color") or (255, 255, 255, 255)
+            stroke_fill = (20, 20, 20, 245)
+            accent = sub.get("accent") or scene_mood or "#C62828"
+            active_color = "#FFD166"
+            active_stroke_fill = (20, 20, 20, 250)
+            sub_cache[cache_key] = render_text(
+                sub["text"],
+                sub.get("font") or font_path,
+                px,
+                color=color,
+                accent_word=sub.get("accent_word"),
+                accent=accent,
+                active_color=active_color,
+                active_stroke_fill=active_stroke_fill,
+                highlight_stroke_fill=(244, 239, 230, 235),
+                chip=hex2rgb(sub["chip"]) + (225,) if isinstance(sub.get("chip"), str) else sub.get("chip"),
+                active_idx=active_word_idx,
+                highlight_words=sub.get("highlight_words"),
+                stroke_fill=stroke_fill,
+                stroke_width=sw_stroke,
+                highlight_scale=1.10,
+            )
+
+        simg = sub_cache[cache_key]
+        sh, sw = simg.shape[:2]
+        out_img, ax, ay = xform(simg, sw * sc, sh * sc, [0.5, 0.5])
+        # Respect explicit "pos" OR "y" (fixes the old ignored "y" bug)
+        cx, cy = sub.get("pos") or [0.5, sub.get("y", default_y)]
+        blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
+
+
+def render_scene_frame(
+    scene, win, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=None
+):
+    from animlib import blit
+
+    local_t = max(0.0, global_t - win["vstart"])
+    dur = max(win["vend"] - win["vstart"], 1e-3)
+    keys = normalize_camera(scene.get("camera"), dur)
+    z, px, py = cam_at(keys, local_t)
+    sdx, sdy = cam_shake_offset((scene.get("camera") or {}).get("shakes"), local_t, H)
+    px, py = px + sdx, py + sdy
+
+    cam0 = cam_state(z, px, py, LAYER_FACTOR[0])
+    cam1 = cam_state(z, px, py, LAYER_FACTOR[1])
+    cam2 = cam_state(z, px, py, LAYER_FACTOR[2])
+
+    plate_entry = plates[scene["plate"]]
+    # Layer 0 (0.2x) + Layer 1 (1.0x)
+    if plate_entry["sky"] is not None:
+        canvas = sample_plate(plate_entry["sky"], cam0, W, H)
+        mid_rgba = sample_plate(plate_entry["mid"], cam1, W, H)
+        blit(canvas, mid_rgba, 0, 0, alpha=1.0)
+    else:
+        canvas = sample_plate(plate_entry["mid"], cam1, W, H)
+    canvas = apply_plate_fx(canvas, scene.get("plate_fx"))
+
+    actors = scene.get("actors", [])
+    actors_map = {a["id"]: a for a in actors}
+    sprites_meta = {k: v["meta"] for k, v in sprites.items()}
+    seed = bp["meta"].get("seed", 1)
+
+    # Partition actors into Layer 1 (midground) and Layer 2 (foreground), sorted back-to-front by wy
+    l1_actors = sorted([a for a in actors if a.get("layer", 1) == 1], key=lambda a: a.get("wy", 0.5))
+    l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=lambda a: a.get("wy", 0.5))
+
+    def draw_actor_list(alist, cam_layer):
+        for a in alist:
+            st = eval_actor(a, local_t, actors_map, sprites_meta, H, W=W)
+            if not st["visible"]:
+                continue
+            sname = st.get("sprite_override") or a.get("sprite") or resolved_disint.get(scene["id"], {}).get(a["id"])
+            if not sname or sname not in sprites:
+                continue
+            sp_entry = sprites[sname]
+            sp_meta = sp_entry["meta"]
+            frames = sp_entry["frames"]
+            src = frames[st["frame"] % len(frames)]
+            sh, sw = src.shape[:2]
+
+            bx, by_ground = world_to_screen(st["wx"], st["wy"], cam_layer, W, H)
+            th = sp_meta["world_h"] * st["scale"] * cam_layer[0] * H
+            tw = th * (sw / max(sh, 1))
+            by = by_ground + st["yoff"] + st.get("rise_frac", 0.0) * th
+            is_center = (a["class"] == "ROTATE_CENTER") or bool(a.get("orient_to_path"))
+            default_anchor = [0.5, 0.5] if is_center else [0.5, 1.0]
+            anchor = st.get("anchor_override") or a.get("anchor") or sp_meta.get("anchor") or default_anchor
+
+            img, ax, ay = xform(
+                src, tw, th, anchor, angle=st["angle"], flip=st["flip"], sx=st["sx"], sy=st["sy"]
+            )
+
+            # Contact shadow under grounded sprites only (must be near plate ground_y and not airborne/rotating/baked)
+            plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
+            is_grounded = abs(st["wy"] - plate_ground_y) <= 0.08
+            default_shadow = (
+                is_grounded
+                and not bool(a.get("airborne"))
+                and not bool(sp_meta.get("has_baked_shadow"))
+                and (a["class"] != "ROTATE_CENTER")
+                and not bool(a.get("orient_to_path"))
+            )
+            if a.get("shadow", default_shadow) and st["disint"] is None:
+                draw_shadow(
+                    canvas,
+                    bx,
+                    by_ground,
+                    tw * 0.34 * st["shadow_k"],
+                    max(2, th * 0.045 * st["shadow_k"]),
+                    0.28 * st["alpha"] * st["shadow_k"],
+                )
+
+            # Water / ice / marble reflection
+            if a.get("reflect") and st["disint"] is None and not st.get("clip_ground"):
+                refl = np.ascontiguousarray(img[::-1])
+                blit(canvas, refl, bx - ax, by_ground - (img.shape[0] - ay), alpha=0.22 * st["alpha"])
+
+            # Main sprite or disintegration chunks
+            if st["disint"] is not None and st["disint"]["t_rel"] >= 0:
+                key = (scene["id"], a["id"])
+                if key not in grid_cache:
+                    grid_cache[key] = chunk_params(a, seed)
+                draw_disint(
+                    canvas,
+                    img,
+                    ax,
+                    ay,
+                    bx,
+                    by,
+                    st["disint"]["t_rel"],
+                    grid_cache[key],
+                    H,
+                    W,
+                    style=st["disint"].get("style", "shatter_fall"),
+                    fold_deg=st["disint"].get("fold_deg", 18.0),
+                    seed=zlib.crc32(a["id"].encode()) + seed,
+                )
+            else:
+                blit(
+                    canvas,
+                    img,
+                    bx - ax,
+                    by - ay,
+                    alpha=st["alpha"],
+                    clip_bottom_y=by_ground if st.get("clip_ground") else None,
+                )
+
+            # Landing dust puff for FORMATION_ENTER / FORMATION_DROP drop_in
+            if st["land_t"] is not None:
+                tau_puff = local_t - st["land_t"]
+                if 0.0 <= tau_puff <= 0.55:
+                    p_seed = zlib.crc32(a["id"].encode()) + seed
+                    draw_puff(canvas, bx, by_ground, tau_puff / 0.55, size_px=max(14, tw * 0.22), seed=p_seed)
+
+    draw_actor_list(l1_actors, cam1)
+    draw_actor_list(l2_actors, cam2)
+
+    # Honey Badger narrator on Layer 2
+    render_narrator(canvas, scene.get("narrator"), local_t, global_t, cam2, sprites, mouths, cues, blinks, W, H)
+
+    # Procedural FX
+    for idx, f in enumerate(scene.get("fx", [])):
+        if not (f.get("start", 0.0) <= local_t <= f.get("end", dur)):
+            continue
+        kind = f["kind"]
+        if kind == "rain":
+            draw_rain(canvas, global_t, f, seed=seed + idx)
+        elif kind == "glow":
+            gx, gy = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
+            draw_glow(
+                canvas,
+                gx,
+                gy,
+                f.get("r_frac", 0.08) * H * cam1[0],
+                hex2rgb(f.get("color", "#D97706")),
+                f.get("alpha", 0.35),
+            )
+        elif kind == "puff":
+            px_w, py_w = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
+            u = (local_t - f.get("start", 0.0)) / max(f.get("end", dur) - f.get("start", 0.0), 1e-3)
+            draw_puff(canvas, px_w, py_w, u, f.get("size_frac", 0.06) * H, seed=seed + idx)
+        elif kind == "trail":
+            t_cam = cam2 if (f.get("actor_id") and actors_map.get(f["actor_id"], {}).get("layer", 1) == 2) else cam1
+            draw_trail(canvas, f, local_t, t_cam, actors_map, sprites_meta, W, H)
+
+    # Growing bar charts
+    for ch in scene.get("charts", []):
+        draw_bars(canvas, ch, local_t)
+
+    # Procedural animated widgets (gauges / meters) on Layer 2
+    eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
+    for wg in scene.get("widgets", []):
+        draw_widget(canvas, wg, local_t, eff_font, W, H)
+
+    # PIL kinetic stamps
+    for st, simg in zip(scene.get("stamps", []), stamp_imgs.get(scene["id"], [])):
+        pose = stamp_pose(local_t - st["at"], st.get("hold", 1.4))
+        if pose is None:
+            continue
+        sc, alpha = pose
+        sh, sw = simg.shape[:2]
+        out_img, ax, ay = xform(simg, sw * sc, sh * sc, [0.5, 0.5])
+        cx, cy = st.get("pos", [0.5, 0.2])
+        blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
+
+    return canvas
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("blueprint", help="path to animation_blueprint.json")
+    ap.add_argument("--assets-dir", default="", help="base directory for relative asset paths")
+    ap.add_argument("--out", default="silent.mp4", help="output video path")
+    ap.add_argument("--events", help="optional path to write frame-snapped events.json for audio-designer")
+    ap.add_argument("--scene", help="render only a single scene id (fast preview)")
+    ap.add_argument("--scale", type=float, default=1.0, help="resolution multiplier (e.g. 0.5 for fast preview)")
+    ap.add_argument("--font", default=None, help="TTF font path for PIL stamps/subtitles (overrides meta.font)")
+    ap.add_argument("--force", action="store_true", help="render even if validate_blueprint reports errors")
+    a = ap.parse_args()
+
+    with open(a.blueprint, "r", encoding="utf-8") as f:
+        bp = json.load(f)
+
+    eff_font = a.font or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
+    errors, warnings, stats = lint(bp, a.assets_dir or None, font_path=eff_font)
+    for w in warnings:
+        print("WARN ", w)
+    for e in errors:
+        print("ERROR", e)
+    print("STATS", json.dumps(stats))
+    if errors and not a.force:
+        sys.exit(f"Aborting render: {len(errors)} validation error(s). Fix them or pass --force.")
+
+    meta = bp["meta"]
+    fps = int(meta["fps"])
+    base_w, base_h = meta["size"]
+    W = max(16, int(round(base_w * a.scale)) // 2 * 2)
+    H = max(16, int(round(base_h * a.scale)) // 2 * 2)
+
+    plates, sprites, mouths, stamp_imgs = load_assets(bp, a.assets_dir, eff_font, render_h=H)
+    rhubarb_path = meta.get("rhubarb_json")
+    if rhubarb_path and not os.path.exists(rhubarb_path):
+        bp_rel = os.path.join(os.path.dirname(os.path.abspath(a.blueprint)), rhubarb_path)
+        if os.path.exists(bp_rel):
+            rhubarb_path = bp_rel
+        elif a.assets_dir:
+            ad_rel = os.path.join(a.assets_dir, rhubarb_path)
+            if os.path.exists(ad_rel):
+                rhubarb_path = ad_rel
+    cues = load_mouth_cues(rhubarb_path) if meta.get("lipsync") and rhubarb_path else None
+
+    wins = scene_windows(bp)
+    scenes = bp["scenes"]
+    tail_s = float(meta.get("tail_s", 0.45 if meta.get("format") == "A" else 0.0))
+    if wins and tail_s > 0:
+        wins[-1]["trans_start"] += tail_s
+        wins[-1]["vend"] += tail_s
+
+    total_runtime = wins[-1]["vend"] if wins else float(meta["runtime_s"])
+    blinks = blink_times(meta.get("seed", 1), total_runtime + 1.0)
+    grid_cache = {}
+    resolved_disint = resolve_disint_sprites(bp)
+    subtitles = list(iter_subtitles(bp, wins))
+    wins_by_id = {w["id"]: w for w in wins}
+    sub_cache = {}
+    sub_font = eff_font
+
+    match_single = None
+    if a.scene:
+        match = [(s, w) for s, w in zip(scenes, wins) if s["id"] == a.scene]
+        if not match:
+            sys.exit(f"Scene '{a.scene}' not found in blueprint.")
+        match_single = match[0]
+        w_m = match_single[1]
+        t_start = w_m["vstart"]
+        t_end = w_m["trans_start"] if w_m["trans_start"] > w_m["vstart"] else w_m["vend"]
+    else:
+        t_start, t_end = 0.0, total_runtime
+
+    n_frames = max(1, int(round((t_end - t_start) * fps)))
+    log_path = os.path.splitext(a.out)[0] + "_ffmpeg.log"
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-f",
+        "rawvideo",
+        "-vcodec",
+        "rawvideo",
+        "-s",
+        f"{W}x{H}",
+        "-r",
+        str(fps),
+        "-pix_fmt",
+        "rgb24",
+        "-i",
+        "pipe:0",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+        a.out,
+    ]
+
+    with open(log_path, "w", encoding="utf-8") as logf:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=logf)
+        try:
+            for f_idx in range(n_frames):
+                global_t = t_start + f_idx / fps
+                # Find active scene(s); single-scene QA preview isolates match_single to avoid incoming/outgoing transition bleed
+                if match_single is not None:
+                    active = [match_single]
+                else:
+                    active = [
+                        (s, w)
+                        for s, w in zip(scenes, wins)
+                        if w["vstart"] - 1e-6 <= global_t <= w["vend"] + 1e-6
+                    ]
+                    if not active:
+                        active = [(scenes[-1], wins[-1])]
+
+                if len(active) == 1:
+                    s0, w0 = active[0]
+                    frame = render_scene_frame(
+                        s0, w0, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font
+                    )
+                else:
+                    # Overlapping transition window between outgoing (active[0]) and incoming (active[1])
+                    (s_out, w_out), (s_in, w_in) = active[0], active[1]
+                    u = (global_t - w_out["trans_start"]) / max(w_out["trans_dur"], 1e-6)
+                    u = max(0.0, min(1.0, u))
+                    img_a = render_scene_frame(
+                        s_out, w_out, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font
+                    )
+                    img_b = render_scene_frame(
+                        s_in, w_in, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font
+                    )
+                    tr_fn = TRANSITIONS.get(w_out["type"], TRANSITIONS["crossfade"])
+                    frame = tr_fn(img_a, img_b, u)
+
+                render_subtitles_on_frame(frame, global_t, active, wins_by_id, subtitles, sub_cache, sub_font, W, H)
+                proc.stdin.write(frame.tobytes())
+        finally:
+            if proc.stdin:
+                proc.stdin.close()
+            rc = proc.wait()
+            if rc != 0:
+                sys.exit(f"FFmpeg failed with exit code {rc}. Check {log_path}")
+
+    print(f"Rendered {n_frames} frames ({W}x{H} @ {fps}fps) -> {a.out}")
+
+    if a.events:
+        ev = derive_events(bp)
+        with open(a.events, "w", encoding="utf-8") as ef:
+            json.dump(ev, ef, indent=2)
+        print(f"Exported {len(ev)} audio cues -> {a.events}")
+
+
+if __name__ == "__main__":
+    main()

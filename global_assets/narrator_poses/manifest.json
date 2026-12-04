@@ -1,0 +1,6586 @@
+{
+  "source_dir": "Sep 30 - 13_12",
+  "role": "narrator",
+  "count": 312,
+  "by_hoodie_color": {
+    "amber": 36,
+    "blue": 24,
+    "cyan": 5,
+    "dark": 7,
+    "maroon": 37,
+    "olive": 42,
+    "purple": 27,
+    "red": 94,
+    "teal": 31,
+    "yellow": 9
+  },
+  "by_emotion": {
+    "action": 31,
+    "angry": 23,
+    "annoyed": 3,
+    "bored": 7,
+    "confident": 18,
+    "crouching": 5,
+    "happy": 19,
+    "hunched": 5,
+    "nervous": 8,
+    "neutral": 147,
+    "sad": 13,
+    "shocked": 19,
+    "thinking": 14
+  },
+  "poses": [
+    {
+      "id": "annoyed_stickman_tapping_foot",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Annoyed_stickman_tapping_foot_2d946edb.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/annoyed_stickman_tapping_foot.png",
+      "emotion": "annoyed",
+      "action": "tapping_foot",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        496,
+        1132
+      ]
+    },
+    {
+      "id": "bored_stickman_in_teal_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Bored_stickman_in_teal_hoodie_5ada8bfb.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/bored_stickman_in_teal_hoodie.png",
+      "emotion": "bored",
+      "action": "in_teal_hoodie",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "bored_stickman_wearing_cyan_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Bored_stickman_wearing_cyan_hoodie_bed563b8.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/bored_stickman_wearing_cyan_hoodie.png",
+      "emotion": "bored",
+      "action": "wearing_cyan_hoodie",
+      "hoodie_color": "cyan",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "crouching_stickman_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Crouching_stickman_in_hoodie_7481fcfc.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/crouching_stickman_in_hoodie.png",
+      "emotion": "crouching",
+      "action": "crouching",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.398,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        668,
+        1044
+      ]
+    },
+    {
+      "id": "hunched_stickman_wearing_dark_ho",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Hunched_stickman_wearing_dark_ho\u2026_71dffa8d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/hunched_stickman_wearing_dark_ho.png",
+      "emotion": "hunched",
+      "action": "hunched",
+      "hoodie_color": "dark",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "nervous_stickman_sweating_illust",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Nervous_stickman_sweating_illust\u2026_8f25ab1b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/nervous_stickman_sweating_illust.png",
+      "emotion": "nervous",
+      "action": "sweating",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "slumped_stickman_character_in_ho",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Slumped_stickman_character_in_ho\u2026_a6af06a2.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/slumped_stickman_character_in_ho.png",
+      "emotion": "sad",
+      "action": "slumped",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        568,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_adjusting_glasses",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_adjusting_glasses_05d8cf8e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_adjusting_glasses.png",
+      "emotion": "thinking",
+      "action": "adjusting_glasses",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_announcing_breaking_news",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_announcing_breaking_news_2e1f88d6.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_announcing_breaking_news.png",
+      "emotion": "neutral",
+      "action": "announcing",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_asking_a_question",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_asking_a_question_27927aee.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_asking_a_question.png",
+      "emotion": "thinking",
+      "action": "asking",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.619,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        509,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_backing_away_defensively",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_backing_away_defensively_ebdcffee.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_backing_away_defensively.png",
+      "emotion": "neutral",
+      "action": "backing_away_defensively",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.61,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        523,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_balancing_on_tightrope",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_balancing_on_tightrope_87cb1358.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_balancing_on_tightrope.png",
+      "emotion": "neutral",
+      "action": "balancing_on_tightrope",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.574,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        768,
+        1036
+      ]
+    },
+    {
+      "id": "stickman_biting_hoodie_drawstring",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_biting_hoodie_drawstring_0e56d60d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_biting_hoodie_drawstring.png",
+      "emotion": "neutral",
+      "action": "biting",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.563,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        492,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_biting_invisible_obstacle",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_biting_invisible_obstacle_4a9ab011.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_biting_invisible_obstacle.png",
+      "emotion": "neutral",
+      "action": "biting",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.577,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        619,
+        1098
+      ]
+    },
+    {
+      "id": "stickman_biting_invisible_shield",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_biting_invisible_shield_6f1c616b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_biting_invisible_shield.png",
+      "emotion": "neutral",
+      "action": "biting",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.382,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        621,
+        1071
+      ]
+    },
+    {
+      "id": "stickman_biting_lemon",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_biting_lemon_953dde52.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_biting_lemon.png",
+      "emotion": "neutral",
+      "action": "biting",
+      "hoodie_color": "yellow",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_biting_nails_nervously",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_biting_nails_nervously_cb57c714.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_biting_nails_nervously.png",
+      "emotion": "nervous",
+      "action": "biting_nails",
+      "hoodie_color": "yellow",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_blocking_incoming_attack",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_blocking_incoming_attack_e67e4742.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_blocking_incoming_attack.png",
+      "emotion": "action",
+      "action": "blocking",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.595,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        600,
+        1136
+      ]
+    },
+    {
+      "id": "stickman_bouncing_in_purple_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_bouncing_in_purple_hoodie_9ef38b36.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_bouncing_in_purple_hoodie.png",
+      "emotion": "happy",
+      "action": "bouncing",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.493,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        546,
+        1106
+      ]
+    },
+    {
+      "id": "stickman_breakdancing_freeze_ill",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_breakdancing_freeze_ill\u2026_4a879183.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_breakdancing_freeze_ill.png",
+      "emotion": "neutral",
+      "action": "breakdancing_freeze_ill",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.539,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        635,
+        1109
+      ]
+    },
+    {
+      "id": "stickman_brushing_hoodie_shoulder",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_brushing_hoodie_shoulder_ea73592b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_brushing_hoodie_shoulder.png",
+      "emotion": "neutral",
+      "action": "brushing_hoodie_shoulder",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_calling_out",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_calling_out_95392df4.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_calling_out.png",
+      "emotion": "neutral",
+      "action": "calling_out",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1131
+      ]
+    },
+    {
+      "id": "stickman_catching_punch_mid_air",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_catching_punch_mid-air_c4250d78.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_catching_punch_mid_air.png",
+      "emotion": "neutral",
+      "action": "catching",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.451,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        614,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_catching_with_one_hand",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_catching_with_one_hand_fda16458.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_catching_with_one_hand.png",
+      "emotion": "neutral",
+      "action": "catching",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.605,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        650,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_celebrating_a_goal",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_celebrating_a_goal_6dbd66df.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_celebrating_a_goal.png",
+      "emotion": "happy",
+      "action": "celebrating",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.51,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        741,
+        1071
+      ]
+    },
+    {
+      "id": "stickman_character_burning_with",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_character_burning_with_\u2026_32a5dbd7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_character_burning_with.png",
+      "emotion": "angry",
+      "action": "burning_with",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_character_clenching_fists",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_character_clenching_fists_82e16a43.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_character_clenching_fists.png",
+      "emotion": "angry",
+      "action": "clenching_fists",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.585,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        475,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_character_explaining_fr",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_character_explaining_fr\u2026_f9cd31c0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_character_explaining_fr.png",
+      "emotion": "confident",
+      "action": "explaining",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        561,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_character_holding_pitch",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_character_holding_pitch\u2026_b4d5af61.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_character_holding_pitch.png",
+      "emotion": "neutral",
+      "action": "holding",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.503,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        628,
+        1148
+      ]
+    },
+    {
+      "id": "stickman_character_in_angry_pose",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_character_in_angry_pose_47080b1c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_character_in_angry_pose.png",
+      "emotion": "angry",
+      "action": "in_angry_pose",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.605,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        567,
+        1171
+      ]
+    },
+    {
+      "id": "stickman_character_joyful_leap",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_character_joyful_leap_6f383ed3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_character_joyful_leap.png",
+      "emotion": "happy",
+      "action": "joyful_leap",
+      "hoodie_color": "yellow",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.443,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        607,
+        1086
+      ]
+    },
+    {
+      "id": "stickman_character_lecturing",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_character_lecturing_99ff3f7c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_character_lecturing.png",
+      "emotion": "confident",
+      "action": "lecturing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1130
+      ]
+    },
+    {
+      "id": "stickman_character_throwing_uppe",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_character_throwing_uppe\u2026_4117e084.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_character_throwing_uppe.png",
+      "emotion": "neutral",
+      "action": "throwing",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.604,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        450,
+        1143
+      ]
+    },
+    {
+      "id": "stickman_character_with_slumped",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_character_with_slumped_\u2026_08c1051f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_character_with_slumped.png",
+      "emotion": "sad",
+      "action": "slumped",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_charging_forward_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_charging_forward_in_hoodie_342107ff.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_charging_forward_in_hoodie.png",
+      "emotion": "action",
+      "action": "charging",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.375,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        664,
+        1157
+      ]
+    },
+    {
+      "id": "stickman_checking_empty_pockets",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_checking_empty_pockets_554074bc.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_checking_empty_pockets.png",
+      "emotion": "neutral",
+      "action": "checking_empty_pockets",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        523,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_checking_invisible_wris",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_checking_invisible_wris\u2026_d7e8881a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_checking_invisible_wris.png",
+      "emotion": "neutral",
+      "action": "checking_invisible_wris",
+      "hoodie_color": "dark",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_chuckling_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_chuckling_in_hoodie_bd1415a8.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_chuckling_in_hoodie.png",
+      "emotion": "happy",
+      "action": "chuckling",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_clapping_with_excitement",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_clapping_with_excitement_637e9de5.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_clapping_with_excitement.png",
+      "emotion": "happy",
+      "action": "clapping",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_clashing_weapons_in_impact",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_clashing_weapons_in_impact_65c10b83.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_clashing_weapons_in_impact.png",
+      "emotion": "neutral",
+      "action": "clashing_weapons_in",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.319,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        733,
+        1050
+      ]
+    },
+    {
+      "id": "stickman_clinging_to_ceiling",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_clinging_to_ceiling_3e48b1db.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_clinging_to_ceiling.png",
+      "emotion": "neutral",
+      "action": "clinging_to_ceiling",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.628,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        479,
+        1109
+      ]
+    },
+    {
+      "id": "stickman_closing_eyes_illustration",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_closing_eyes_illustration_c1f16b26.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_closing_eyes_illustration.png",
+      "emotion": "neutral",
+      "action": "closing_eyes",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_clutching_face_screaming",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_clutching_face_screaming_f8e0e734.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_clutching_face_screaming.png",
+      "emotion": "shocked",
+      "action": "screaming",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_cocking_fist",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_cocking_fist_354b462a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_cocking_fist.png",
+      "emotion": "neutral",
+      "action": "cocking_fist",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.412,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        680,
+        1134
+      ]
+    },
+    {
+      "id": "stickman_confessing_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_confessing_in_hoodie_4d4ff287.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_confessing_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "confessing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_correcting_someone_in_h",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_correcting_someone_in_h\u2026_361a7e37.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_correcting_someone_in_h.png",
+      "emotion": "neutral",
+      "action": "correcting_someone_in",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_counting_on_fingers",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_counting_on_fingers_a0ab3b7f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_counting_on_fingers.png",
+      "emotion": "thinking",
+      "action": "counting",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        568,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_cracking_knuckles",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_cracking_knuckles_72ff65e5.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_cracking_knuckles.png",
+      "emotion": "neutral",
+      "action": "cracking_knuckles",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_crawling_in_stealth_recon",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_crawling_in_stealth_recon_3e06428b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_crawling_in_stealth_recon.png",
+      "emotion": "crouching",
+      "action": "crawling",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.88,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        754,
+        840
+      ]
+    },
+    {
+      "id": "stickman_crying_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_crying_in_hoodie_97afbfed.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_crying_in_hoodie.png",
+      "emotion": "sad",
+      "action": "crying",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.594,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1117
+      ]
+    },
+    {
+      "id": "stickman_crying_ink_tears",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_crying_ink_tears_9aa4d822.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_crying_ink_tears.png",
+      "emotion": "sad",
+      "action": "crying",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.68,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        768,
+        1093
+      ]
+    },
+    {
+      "id": "stickman_curled_in_fright",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_curled_in_fright_23cb43ee.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_curled_in_fright.png",
+      "emotion": "shocked",
+      "action": "curled_in_fright",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.688,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        596,
+        973
+      ]
+    },
+    {
+      "id": "stickman_debating_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_debating_in_hoodie_b061a080.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_debating_in_hoodie.png",
+      "emotion": "thinking",
+      "action": "debating",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_defending_attack_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_defending_attack_in_hoodie_f7b08613.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_defending_attack_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "defending_attack",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.62,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        677,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_deliberating_in_red_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_deliberating_in_red_hoodie_bb1aaf0b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_deliberating_in_red_hoodie.png",
+      "emotion": "thinking",
+      "action": "deliberating",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_delivering_quiet_monologue",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_delivering_quiet_monologue_c1895f0a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_delivering_quiet_monologue.png",
+      "emotion": "neutral",
+      "action": "delivering_quiet_monologue",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.596,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        475,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_disappearing_into_bushes",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_disappearing_into_bushes_7376a1ea.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_disappearing_into_bushes.png",
+      "emotion": "neutral",
+      "action": "disappearing_into_bushes",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.487,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        747,
+        1125
+      ]
+    },
+    {
+      "id": "stickman_dissolving_into_dust",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_dissolving_into_dust_6cf6ba0a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_dissolving_into_dust.png",
+      "emotion": "neutral",
+      "action": "dissolving_into_dust",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.521,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        635,
+        1198
+      ]
+    },
+    {
+      "id": "stickman_diving_in_purple_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_diving_in_purple_hoodie_552fd72f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_diving_in_purple_hoodie.png",
+      "emotion": "action",
+      "action": "diving",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.88,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        678,
+        667
+      ]
+    },
+    {
+      "id": "stickman_dodging_bullets",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_dodging_bullets_e36f9673.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_dodging_bullets.png",
+      "emotion": "action",
+      "action": "dodging",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.634,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        680,
+        946
+      ]
+    },
+    {
+      "id": "stickman_dodging_in_amber_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_dodging_in_amber_hoodie_d76d7417.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_dodging_in_amber_hoodie.png",
+      "emotion": "action",
+      "action": "dodging",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.425,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        590,
+        1072
+      ]
+    },
+    {
+      "id": "stickman_dodging_invisible_swing",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_dodging_invisible_swing_0e457b72.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_dodging_invisible_swing.png",
+      "emotion": "action",
+      "action": "dodging",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.679,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        582,
+        938
+      ]
+    },
+    {
+      "id": "stickman_doing_cartwheel",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_doing_cartwheel_8112bc58.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_doing_cartwheel.png",
+      "emotion": "action",
+      "action": "doing_cartwheel",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        713,
+        1075
+      ]
+    },
+    {
+      "id": "stickman_doing_facepalm_illustra",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_doing_facepalm_illustra\u2026_2c75a2e9.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_doing_facepalm_illustra.png",
+      "emotion": "neutral",
+      "action": "facepalm",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_doing_ninja_roll",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_doing_ninja_roll_60726fdb.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_doing_ninja_roll.png",
+      "emotion": "neutral",
+      "action": "doing_ninja_roll",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.88,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        714,
+        1052
+      ]
+    },
+    {
+      "id": "stickman_doing_shoulder_shimmy",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_doing_shoulder_shimmy_904386a1.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_doing_shoulder_shimmy.png",
+      "emotion": "neutral",
+      "action": "doing_shoulder_shimmy",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.554,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        498,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_doing_triumphant_fist_pump",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_doing_triumphant_fist_pump_72c44b6b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_doing_triumphant_fist_pump.png",
+      "emotion": "happy",
+      "action": "doing_triumphant_fist",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.583,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        489,
+        1159
+      ]
+    },
+    {
+      "id": "stickman_drinking_from_juice_box",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_drinking_from_juice_box_f5e44104.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_drinking_from_juice_box.png",
+      "emotion": "neutral",
+      "action": "drinking",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_drinking_soup_wrapped_b",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_drinking_soup_wrapped_b\u2026_efeef155.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_drinking_soup_wrapped_b.png",
+      "emotion": "neutral",
+      "action": "drinking",
+      "hoodie_color": "cyan",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.561,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        494,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_dropping_from_ceiling",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_dropping_from_ceiling_954b49aa.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_dropping_from_ceiling.png",
+      "emotion": "neutral",
+      "action": "dropping_from_ceiling",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.572,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        559,
+        1119
+      ]
+    },
+    {
+      "id": "stickman_dropping_head_in_exhaus",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_dropping_head_in_exhaus\u2026_7133b80c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_dropping_head_in_exhaus.png",
+      "emotion": "neutral",
+      "action": "dropping_head_in",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1093
+      ]
+    },
+    {
+      "id": "stickman_ducking_in_magenta_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_ducking_in_magenta_hoodie_16d2ff3f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_ducking_in_magenta_hoodie.png",
+      "emotion": "crouching",
+      "action": "ducking",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.638,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        605,
+        1066
+      ]
+    },
+    {
+      "id": "stickman_eating_snacks_from_bag",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_eating_snacks_from_bag_bf1f9b9b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_eating_snacks_from_bag.png",
+      "emotion": "neutral",
+      "action": "eating",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_executing_low_sweep_kick",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_executing_low_sweep_kick_18ddbb7a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_executing_low_sweep_kick.png",
+      "emotion": "neutral",
+      "action": "executing_low_sweep",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        754,
+        1027
+      ]
+    },
+    {
+      "id": "stickman_experiencing_impending",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_experiencing_impending_\u2026_6ff08964.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_experiencing_impending.png",
+      "emotion": "neutral",
+      "action": "experiencing_impending",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.541,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        503,
+        1131
+      ]
+    },
+    {
+      "id": "stickman_experiencing_utter_dread",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_experiencing_utter_dread_41db1087.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_experiencing_utter_dread.png",
+      "emotion": "shocked",
+      "action": "experiencing_utter_dread",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_explaining_with_wide_hands",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_explaining_with_wide_hands_0f0891e8.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_explaining_with_wide_hands.png",
+      "emotion": "confident",
+      "action": "explaining",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.66,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        571,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_face_planting_on_keyboard",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_face-planting_on_keyboard_66eb74d3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_face_planting_on_keyboard.png",
+      "emotion": "neutral",
+      "action": "face-planting_on_keyboard",
+      "hoodie_color": "dark",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.527,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        694,
+        770
+      ]
+    },
+    {
+      "id": "stickman_falling_backward_clumsily",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_falling_backward_clumsily_c95c53b4.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_falling_backward_clumsily.png",
+      "emotion": "neutral",
+      "action": "falling",
+      "hoodie_color": "cyan",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.493,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        716,
+        1005
+      ]
+    },
+    {
+      "id": "stickman_feigning_death_illustra",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_feigning_death_illustra\u2026_a0b5c4bc.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_feigning_death_illustra.png",
+      "emotion": "neutral",
+      "action": "feigning_death_illustra",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.277,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        747,
+        512
+      ]
+    },
+    {
+      "id": "stickman_fidgeting_with_zipper",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_fidgeting_with_zipper_f4333e0e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_fidgeting_with_zipper.png",
+      "emotion": "nervous",
+      "action": "fidgeting_with_zipper",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_flexing_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_flexing_in_hoodie_f22df33d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_flexing_in_hoodie.png",
+      "emotion": "confident",
+      "action": "flexing",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.52,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        535,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_framing_imaginary_box",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_framing_imaginary_box_8350512d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_framing_imaginary_box.png",
+      "emotion": "neutral",
+      "action": "framing_imaginary_box",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_frantically_wiping_brow",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_frantically_wiping_brow_01b8e3e5.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_frantically_wiping_brow.png",
+      "emotion": "neutral",
+      "action": "frantically_wiping_brow",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.508,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        768,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_gasping_in_shock",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_gasping_in_shock_59bddfb0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_gasping_in_shock.png",
+      "emotion": "shocked",
+      "action": "gasping_in_shock",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_gazing_adoringly",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_gazing_adoringly_fe8e2fac.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_gazing_adoringly.png",
+      "emotion": "happy",
+      "action": "gazing_adoringly",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_gesturing_frantically_i",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_gesturing_frantically_i\u2026_a3188291.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_gesturing_frantically_i.png",
+      "emotion": "neutral",
+      "action": "gesturing_frantically_i",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.491,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        601,
+        1138
+      ]
+    },
+    {
+      "id": "stickman_gesturing_rapidly_in_ho",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_gesturing_rapidly_in_ho\u2026_a5128e63.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_gesturing_rapidly_in_ho.png",
+      "emotion": "neutral",
+      "action": "gesturing_rapidly_in",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.602,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        648,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_giving_advice_illustration",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_giving_advice_illustration_d2f9f235.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_giving_advice_illustration.png",
+      "emotion": "confident",
+      "action": "giving_advice",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.622,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        513,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_giving_casual_recap",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_giving_casual_recap_e532eaa7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_giving_casual_recap.png",
+      "emotion": "confident",
+      "action": "giving_casual_recap",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.629,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        521,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_giving_finger_gun_gesture",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_giving_finger_gun_gesture_fbeee451.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_giving_finger_gun_gesture.png",
+      "emotion": "confident",
+      "action": "giving_finger_gun",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.612,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        500,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_giving_keynote_speech",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_giving_keynote_speech_4e8920a2.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_giving_keynote_speech.png",
+      "emotion": "confident",
+      "action": "giving_keynote_speech",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.454,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        610,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_giving_thumbs_up",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_giving_thumbs_up_913d84d3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_giving_thumbs_up.png",
+      "emotion": "happy",
+      "action": "giving_thumbs_up",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        472,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_giving_thumbs_up_fd6b7d00",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_giving_thumbs_up_fd6b7d00.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_giving_thumbs_up_fd6b7d00.png",
+      "emotion": "happy",
+      "action": "giving_thumbs_up",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_giving_warning_pose",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_giving_warning_pose_847562ad.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_giving_warning_pose.png",
+      "emotion": "neutral",
+      "action": "giving_warning_pose",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_glaring_in_red_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_glaring_in_red_hoodie_1709d690.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_glaring_in_red_hoodie.png",
+      "emotion": "angry",
+      "action": "glaring",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_grabbing_ears_in_rage",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_grabbing_ears_in_rage_1391f37f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_grabbing_ears_in_rage.png",
+      "emotion": "angry",
+      "action": "grabbing_ears_in",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.541,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        592,
+        1113
+      ]
+    },
+    {
+      "id": "stickman_grabbing_opponent_by_co",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_grabbing_opponent_by_co\u2026_e260442a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_grabbing_opponent_by_co.png",
+      "emotion": "neutral",
+      "action": "grabbing_opponent_by",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.608,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        576,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_grabbing_tail_to_spin",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_grabbing_tail_to_spin_539e141c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_grabbing_tail_to_spin.png",
+      "emotion": "neutral",
+      "action": "grabbing_tail_to",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.455,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        659,
+        778
+      ]
+    },
+    {
+      "id": "stickman_gripping_head_in_panic",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_gripping_head_in_panic_d99b2cc6.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_gripping_head_in_panic.png",
+      "emotion": "shocked",
+      "action": "gripping_head_in",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.529,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        554,
+        1128
+      ]
+    },
+    {
+      "id": "stickman_growling_in_red_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_growling_in_red_hoodie_e609ada3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_growling_in_red_hoodie.png",
+      "emotion": "angry",
+      "action": "growling",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.602,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        488,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_hanging_upside_down",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_hanging_upside_down_b3cff442.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_hanging_upside_down.png",
+      "emotion": "sad",
+      "action": "hanging_upside_down",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.567,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        660,
+        1093
+      ]
+    },
+    {
+      "id": "stickman_having_meltdown_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_having_meltdown_in_hoodie_9024017f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_having_meltdown_in_hoodie.png",
+      "emotion": "angry",
+      "action": "having_meltdown",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.523,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        640,
+        1067
+      ]
+    },
+    {
+      "id": "stickman_head_exploding_with_color",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_head_exploding_with_color_5270519e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_head_exploding_with_color.png",
+      "emotion": "shocked",
+      "action": "head_exploding_with",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.55,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        585,
+        1151
+      ]
+    },
+    {
+      "id": "stickman_head_spinning_illustration",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_head_spinning_illustration_3b19fb48.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_head_spinning_illustration.png",
+      "emotion": "neutral",
+      "action": "spinning",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.559,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        497,
+        1160
+      ]
+    },
+    {
+      "id": "stickman_hesitating_and_scratchi",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_hesitating_and_scratchi\u2026_8d65a7c0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_hesitating_and_scratchi.png",
+      "emotion": "nervous",
+      "action": "hesitating_and_scratchi",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_hiding_inside_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_hiding_inside_hoodie_8e2a6995.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_hiding_inside_hoodie.png",
+      "emotion": "hunched",
+      "action": "hiding_inside_hoodie",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1121
+      ]
+    },
+    {
+      "id": "stickman_holding_v_sign",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_V-sign_594373bd.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_v_sign.png",
+      "emotion": "neutral",
+      "action": "holding",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1173
+      ]
+    },
+    {
+      "id": "stickman_holding_glowing_lightbulb",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_glowing_lightbulb_b12cbe2e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_glowing_lightbulb.png",
+      "emotion": "thinking",
+      "action": "holding",
+      "hoodie_color": "yellow",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.635,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        529,
+        1183
+      ]
+    },
+    {
+      "id": "stickman_holding_hand_up",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_hand_up_9d87449f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_hand_up.png",
+      "emotion": "neutral",
+      "action": "holding",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_holding_magnifying_glass",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_magnifying_glass_5335c09a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_magnifying_glass.png",
+      "emotion": "thinking",
+      "action": "holding",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_holding_oversized_pencil",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_oversized_pencil_9dc20663.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_oversized_pencil.png",
+      "emotion": "neutral",
+      "action": "holding",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.609,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        614,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_holding_red_stamp",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_red_stamp_85fddef1.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_red_stamp.png",
+      "emotion": "neutral",
+      "action": "holding",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.606,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        535,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_holding_scorecard",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_scorecard_8e279722.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_scorecard.png",
+      "emotion": "neutral",
+      "action": "holding",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.639,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        538,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_holding_stopwatch",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_stopwatch_b3da7599.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_stopwatch.png",
+      "emotion": "neutral",
+      "action": "holding",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.598,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        482,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_holding_umbrella_in_rain",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_umbrella_in_rain_bad57bcd.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_umbrella_in_rain.png",
+      "emotion": "sad",
+      "action": "holding",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        648,
+        1272
+      ]
+    },
+    {
+      "id": "stickman_holding_up_two_fingers",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_holding_up_two_fingers_409729d7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_holding_up_two_fingers.png",
+      "emotion": "neutral",
+      "action": "holding",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_hyperventilating_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_hyperventilating_in_hoodie_d38bc887.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_hyperventilating_in_hoodie.png",
+      "emotion": "nervous",
+      "action": "hyperventilating",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.537,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        523,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_in_aggressive_defensive",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_aggressive_defensive\u2026_6fa490d8.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_aggressive_defensive.png",
+      "emotion": "neutral",
+      "action": "in_aggressive_defensive",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.616,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        539,
+        1114
+      ]
+    },
+    {
+      "id": "stickman_in_beast_mode_pose",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_beast_mode_pose_b71dcba2.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_beast_mode_pose.png",
+      "emotion": "neutral",
+      "action": "in_beast_mode",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.615,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        633,
+        998
+      ]
+    },
+    {
+      "id": "stickman_in_blue_hoodie_smiling",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_blue_hoodie_smiling_f2e444d7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_blue_hoodie_smiling.png",
+      "emotion": "happy",
+      "action": "smiling",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.553,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        501,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_in_combat_stance",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_combat_stance_73e64288.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_combat_stance.png",
+      "emotion": "neutral",
+      "action": "in_combat_stance",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.52,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        625,
+        1114
+      ]
+    },
+    {
+      "id": "stickman_in_grappling_stance",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_grappling_stance_ce7ff6d0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_grappling_stance.png",
+      "emotion": "neutral",
+      "action": "in_grappling_stance",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.676,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        657,
+        1130
+      ]
+    },
+    {
+      "id": "stickman_in_headlock_chokehold",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_headlock_chokehold_ea1d68f2.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_headlock_chokehold.png",
+      "emotion": "neutral",
+      "action": "in_headlock_chokehold",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        568,
+        1192
+      ]
+    },
+    {
+      "id": "stickman_in_hoodie_squinting",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_hoodie_squinting_317d65e4.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_hoodie_squinting.png",
+      "emotion": "thinking",
+      "action": "squinting",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_in_hoodie_standing",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_hoodie_standing_505e33ab.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_hoodie_standing.png",
+      "emotion": "neutral",
+      "action": "standing",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_in_lovesick_swoon",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_lovesick_swoon_1e8957c3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_lovesick_swoon.png",
+      "emotion": "happy",
+      "action": "in_lovesick_swoon",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.563,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_in_red_hoodie_staring",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_in_red_hoodie_staring_426ea598.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_in_red_hoodie_staring.png",
+      "emotion": "neutral",
+      "action": "staring",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_inflating_with_frustration",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_inflating_with_frustration_2b6c4c4c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_inflating_with_frustration.png",
+      "emotion": "annoyed",
+      "action": "inflating_with_frustration",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.714,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        692,
+        994
+      ]
+    },
+    {
+      "id": "stickman_jogging_in_peach_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_jogging_in_peach_hoodie_8b9a2835.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_jogging_in_peach_hoodie.png",
+      "emotion": "action",
+      "action": "jogging",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.461,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        572,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_jumping_in_fury",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_jumping_in_fury_9dc6bc76.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_jumping_in_fury.png",
+      "emotion": "angry",
+      "action": "jumping",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.508,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        614,
+        1100
+      ]
+    },
+    {
+      "id": "stickman_jumping_in_yellow_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_jumping_in_yellow_hoodie_7a0615d9.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_jumping_in_yellow_hoodie.png",
+      "emotion": "action",
+      "action": "jumping",
+      "hoodie_color": "yellow",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.544,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        712,
+        1105
+      ]
+    },
+    {
+      "id": "stickman_kicking_in_red_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_kicking_in_red_hoodie_d1f0427c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_kicking_in_red_hoodie.png",
+      "emotion": "angry",
+      "action": "kicking",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.665,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        708,
+        1050
+      ]
+    },
+    {
+      "id": "stickman_landing_in_hero_pose",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_landing_in_hero_pose_05ede5e8.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_landing_in_hero_pose.png",
+      "emotion": "confident",
+      "action": "landing_in_hero",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.524,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        709,
+        928
+      ]
+    },
+    {
+      "id": "stickman_laughing_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_laughing_in_hoodie_f87005fc.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_laughing_in_hoodie.png",
+      "emotion": "happy",
+      "action": "laughing",
+      "hoodie_color": "yellow",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_laughing_in_orange_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_laughing_in_orange_hoodie_a320aec0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_laughing_in_orange_hoodie.png",
+      "emotion": "happy",
+      "action": "laughing",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1117
+      ]
+    },
+    {
+      "id": "stickman_laughing_in_purple_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_laughing_in_purple_hoodie_cd5aa5e2.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_laughing_in_purple_hoodie.png",
+      "emotion": "happy",
+      "action": "laughing",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.469,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        667,
+        815
+      ]
+    },
+    {
+      "id": "stickman_laughing_in_rage",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_laughing_in_rage_bcea39e2.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_laughing_in_rage.png",
+      "emotion": "angry",
+      "action": "laughing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.572,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        552,
+        1121
+      ]
+    },
+    {
+      "id": "stickman_leaning_back_casually",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaning_back_casually_2595864d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaning_back_casually.png",
+      "emotion": "neutral",
+      "action": "leaning",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.461,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        545,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_leaning_back_relaxed",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaning_back_relaxed_b49f8e35.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaning_back_relaxed.png",
+      "emotion": "neutral",
+      "action": "leaning",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_leaning_back_smirking",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaning_back_smirking_e122d596.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaning_back_smirking.png",
+      "emotion": "confident",
+      "action": "leaning",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_leaning_forward_bored_sigh",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaning_forward_bored_sigh_da7e1c82.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaning_forward_bored_sigh.png",
+      "emotion": "bored",
+      "action": "leaning",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.601,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        481,
+        1063
+      ]
+    },
+    {
+      "id": "stickman_leaning_with_arms_crossed",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaning_with_arms_crossed_cd7899bb.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaning_with_arms_crossed.png",
+      "emotion": "neutral",
+      "action": "leaning",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        568,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_leaning_with_raised_eye",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaning_with_raised_eye\u2026_606e4b4e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaning_with_raised_eye.png",
+      "emotion": "neutral",
+      "action": "leaning",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_leaping_backward_into_s",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaping_backward_into_s\u2026_6d639ee8.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaping_backward_into_s.png",
+      "emotion": "action",
+      "action": "leaping",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.642,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        712,
+        1151
+      ]
+    },
+    {
+      "id": "stickman_leaping_for_ledge",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaping_for_ledge_76be13a7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaping_for_ledge.png",
+      "emotion": "action",
+      "action": "leaping",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.88,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        725,
+        730
+      ]
+    },
+    {
+      "id": "stickman_leaping_in_orange_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaping_in_orange_hoodie_016ddeb1.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaping_in_orange_hoodie.png",
+      "emotion": "action",
+      "action": "leaping",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.483,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        665,
+        1102
+      ]
+    },
+    {
+      "id": "stickman_leaping_into_shadow",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaping_into_shadow_77113f03.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaping_into_shadow.png",
+      "emotion": "action",
+      "action": "leaping",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.658,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        585,
+        1246
+      ]
+    },
+    {
+      "id": "stickman_leaping_toward_camera",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_leaping_toward_camera_14ce9a84.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_leaping_toward_camera.png",
+      "emotion": "action",
+      "action": "leaping",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.502,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        663,
+        1177
+      ]
+    },
+    {
+      "id": "stickman_lecturing_with_arms_folded",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_lecturing_with_arms_folded_cd17f4e5.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_lecturing_with_arms_folded.png",
+      "emotion": "confident",
+      "action": "lecturing",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_listening_to_music",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_listening_to_music_fe1a314b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_listening_to_music.png",
+      "emotion": "neutral",
+      "action": "listening_to_music",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        475,
+        1127
+      ]
+    },
+    {
+      "id": "stickman_looking_downward_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_looking_downward_in_hoodie_e34c634e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_looking_downward_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "looking_downward",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_looking_through_viewer",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_looking_through_viewer_31eb43cb.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_looking_through_viewer.png",
+      "emotion": "neutral",
+      "action": "looking_through_viewer",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "front",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_lying_on_back",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_lying_on_back_b91080f4.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_lying_on_back.png",
+      "emotion": "neutral",
+      "action": "lying_on_back",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.321,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        705,
+        799
+      ]
+    },
+    {
+      "id": "stickman_making_chef_kiss_gesture",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_making_chef_kiss_gesture_225b6b8e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_making_chef_kiss_gesture.png",
+      "emotion": "happy",
+      "action": "making_chef_kiss",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_making_clarifying_point",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_making_clarifying_point_5f94a803.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_making_clarifying_point.png",
+      "emotion": "neutral",
+      "action": "making_clarifying_point",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_making_silly_face",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_making_silly_face_42d2e031.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_making_silly_face.png",
+      "emotion": "neutral",
+      "action": "making_silly_face",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.589,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_making_sudden_explosive",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_making_sudden_explosive\u2026_dc5635c0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_making_sudden_explosive.png",
+      "emotion": "neutral",
+      "action": "making_sudden_explosive",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.513,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        602,
+        1112
+      ]
+    },
+    {
+      "id": "stickman_marching_in_golden_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_marching_in_golden_hoodie_8e9d2630.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_marching_in_golden_hoodie.png",
+      "emotion": "action",
+      "action": "marching",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.541,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        577,
+        1120
+      ]
+    },
+    {
+      "id": "stickman_melting_in_despair",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_melting_in_despair_1e6e9e56.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_melting_in_despair.png",
+      "emotion": "sad",
+      "action": "melting_in_despair",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_melting_into_puddle",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_melting_into_puddle_8954f3c4.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_melting_into_puddle.png",
+      "emotion": "sad",
+      "action": "melting_into_puddle",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.353,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        744,
+        608
+      ]
+    },
+    {
+      "id": "stickman_moonwalking_in_pink_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_moonwalking_in_pink_hoodie_93e78263.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_moonwalking_in_pink_hoodie.png",
+      "emotion": "action",
+      "action": "moonwalking",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.557,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        474,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_nodding_approval",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_nodding_approval_d1143425.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_nodding_approval.png",
+      "emotion": "confident",
+      "action": "nodding",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        568,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_nodding_with_arms_crossed",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_nodding_with_arms_crossed_f1a78b3a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_nodding_with_arms_crossed.png",
+      "emotion": "confident",
+      "action": "nodding",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.539,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        568,
+        1299
+      ]
+    },
+    {
+      "id": "stickman_observing_with_head_tilt",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_observing_with_head_tilt_cf366ba9.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_observing_with_head_tilt.png",
+      "emotion": "thinking",
+      "action": "observing_with_head",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_pacing_frantically",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pacing_frantically_1bf79c83.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pacing_frantically.png",
+      "emotion": "neutral",
+      "action": "pacing",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.289,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        644,
+        1188
+      ]
+    },
+    {
+      "id": "stickman_peeking_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_peeking_in_hoodie_7e0ad97a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_peeking_in_hoodie.png",
+      "emotion": "hunched",
+      "action": "peeking",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        568,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_peeking_over_newspaper",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_peeking_over_newspaper_b8ff9630.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_peeking_over_newspaper.png",
+      "emotion": "hunched",
+      "action": "peeking",
+      "hoodie_color": "dark",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.557,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        580,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_performing_backflip",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_performing_backflip_b51a2e9b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_performing_backflip.png",
+      "emotion": "action",
+      "action": "performing_backflip",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.88,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        600,
+        1140
+      ]
+    },
+    {
+      "id": "stickman_performing_ballet_leap",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_performing_ballet_leap_ededec57.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_performing_ballet_leap.png",
+      "emotion": "neutral",
+      "action": "performing_ballet_leap",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.508,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        687,
+        1189
+      ]
+    },
+    {
+      "id": "stickman_performing_charging_hea",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_performing_charging_hea\u2026_cece1d0a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_performing_charging_hea.png",
+      "emotion": "action",
+      "action": "charging",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.471,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        680,
+        1011
+      ]
+    },
+    {
+      "id": "stickman_performing_dual_claw_slash",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_performing_dual_claw_slash_8be21e08.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_performing_dual_claw_slash.png",
+      "emotion": "neutral",
+      "action": "performing_dual_claw",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.753,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        768,
+        1151
+      ]
+    },
+    {
+      "id": "stickman_performing_ground_pound",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_performing_ground_pound\u2026_64315ef0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_performing_ground_pound.png",
+      "emotion": "neutral",
+      "action": "performing_ground_pound",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.452,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        753,
+        960
+      ]
+    },
+    {
+      "id": "stickman_performing_leaping_attack",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_performing_leaping_attack_a66e607a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_performing_leaping_attack.png",
+      "emotion": "action",
+      "action": "leaping",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.88,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        708,
+        825
+      ]
+    },
+    {
+      "id": "stickman_performing_roundhouse_kick",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_performing_roundhouse_kick_2ed2a119.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_performing_roundhouse_kick.png",
+      "emotion": "neutral",
+      "action": "performing_roundhouse_kick",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        637,
+        1092
+      ]
+    },
+    {
+      "id": "stickman_performing_tail_whip_ma",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_performing_tail_whip_ma\u2026_aa7efaf7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_performing_tail_whip_ma.png",
+      "emotion": "neutral",
+      "action": "performing_tail_whip",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.489,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        710,
+        950
+      ]
+    },
+    {
+      "id": "stickman_picking_hoodie_drawstring",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_picking_hoodie_drawstring_9c724c59.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_picking_hoodie_drawstring.png",
+      "emotion": "neutral",
+      "action": "picking_hoodie_drawstring",
+      "hoodie_color": "dark",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pitching_an_idea",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pitching_an_idea_8ec2e525.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pitching_an_idea.png",
+      "emotion": "neutral",
+      "action": "pitching_an_idea",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.547,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        675,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pivoting_in_green_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pivoting_in_green_hoodie_a8f8d9f0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pivoting_in_green_hoodie.png",
+      "emotion": "neutral",
+      "action": "pivoting",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.538,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        665,
+        1102
+      ]
+    },
+    {
+      "id": "stickman_planning_chaotic_action",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_planning_chaotic_action_4c1be6aa.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_planning_chaotic_action.png",
+      "emotion": "thinking",
+      "action": "planning_chaotic_action",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_playing_video_game",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_playing_video_game_e3da3c9a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_playing_video_game.png",
+      "emotion": "neutral",
+      "action": "playing_video_game",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_plotting_with_mischievo",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_plotting_with_mischievo\u2026_c95e18dd.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_plotting_with_mischievo.png",
+      "emotion": "thinking",
+      "action": "plotting_with_mischievo",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pointing_at_camera",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pointing_at_camera_b1d0adf1.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pointing_at_camera.png",
+      "emotion": "neutral",
+      "action": "pointing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.564,
+        0.99
+      ],
+      "facing": "front",
+      "world_h": 0.38,
+      "size": [
+        589,
+        1199
+      ]
+    },
+    {
+      "id": "stickman_pointing_at_self",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pointing_at_self_419cf168.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pointing_at_self.png",
+      "emotion": "neutral",
+      "action": "pointing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.535,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        518,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pointing_at_viewer",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pointing_at_viewer_2d8c0a2d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pointing_at_viewer.png",
+      "emotion": "neutral",
+      "action": "pointing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "front",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pointing_in_fear",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pointing_in_fear_f5ebb711.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pointing_in_fear.png",
+      "emotion": "neutral",
+      "action": "pointing",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.638,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        525,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_pointing_thumb_backward",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pointing_thumb_backward_b33d5f61.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pointing_thumb_backward.png",
+      "emotion": "neutral",
+      "action": "pointing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.598,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        483,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_posing_in_pink_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_posing_in_pink_hoodie_84d6e9fc.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_posing_in_pink_hoodie.png",
+      "emotion": "neutral",
+      "action": "posing",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_pounding_ground_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pounding_ground_in_hoodie_8fcf090d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pounding_ground_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "pounding_ground",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.397,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        725,
+        895
+      ]
+    },
+    {
+      "id": "stickman_power_walking_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_power_walking_in_hoodie_7b3e6dc0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_power_walking_in_hoodie.png",
+      "emotion": "action",
+      "action": "walking",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.52,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        608,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_praying_with_angel_wings",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_praying_with_angel_wings_6dd1b2e3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_praying_with_angel_wings.png",
+      "emotion": "neutral",
+      "action": "praying_with_angel",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.498,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        574,
+        1196
+      ]
+    },
+    {
+      "id": "stickman_pulling_hoodie_tight",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pulling_hoodie_tight_e45675d8.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pulling_hoodie_tight.png",
+      "emotion": "neutral",
+      "action": "pulling_hoodie_tight",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.552,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        581,
+        1123
+      ]
+    },
+    {
+      "id": "stickman_pulling_wooden_mallet",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pulling_wooden_mallet_642cd518.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pulling_wooden_mallet.png",
+      "emotion": "neutral",
+      "action": "pulling_wooden_mallet",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.554,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        675,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_punching_downward_furio",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_punching_downward_furio\u2026_4d6528c4.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_punching_downward_furio.png",
+      "emotion": "angry",
+      "action": "punching",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.469,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        572,
+        1043
+      ]
+    },
+    {
+      "id": "stickman_punching_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_punching_in_hoodie_311c64fc.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_punching_in_hoodie.png",
+      "emotion": "angry",
+      "action": "punching",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.547,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        686,
+        1135
+      ]
+    },
+    {
+      "id": "stickman_pushing_massive_red_button",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_pushing_massive_red_button_598a5609.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_pushing_massive_red_button.png",
+      "emotion": "neutral",
+      "action": "pushing_massive_red",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.393,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        698,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_raising_roof_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_raising_roof_in_hoodie_1aea5a07.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_raising_roof_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "raising_roof",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.578,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        619,
+        1178
+      ]
+    },
+    {
+      "id": "stickman_reaching_forward_fearfully",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_reaching_forward_fearfully_dbe49066.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_reaching_forward_fearfully.png",
+      "emotion": "neutral",
+      "action": "reaching_forward_fearfully",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.639,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        529,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_reacting_in_disbelief",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_reacting_in_disbelief_4710a9cb.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_reacting_in_disbelief.png",
+      "emotion": "shocked",
+      "action": "reacting_in_disbelief",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.574,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        479,
+        1108
+      ]
+    },
+    {
+      "id": "stickman_reacting_in_panic",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_reacting_in_panic_89ff100e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_reacting_in_panic.png",
+      "emotion": "shocked",
+      "action": "reacting_in_panic",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_reacting_in_panic_b72761de",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_reacting_in_panic_b72761de.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_reacting_in_panic_b72761de.png",
+      "emotion": "shocked",
+      "action": "reacting_in_panic",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.542,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        542,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_reacting_with_spooked_pose",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_reacting_with_spooked_pose_ad809177.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_reacting_with_spooked_pose.png",
+      "emotion": "shocked",
+      "action": "reacting_with_spooked",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.714,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        567,
+        1134
+      ]
+    },
+    {
+      "id": "stickman_reacting_with_surprise",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_reacting_with_surprise_f27ba85b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_reacting_with_surprise.png",
+      "emotion": "shocked",
+      "action": "reacting_with_surprise",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.454,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        610,
+        1122
+      ]
+    },
+    {
+      "id": "stickman_reacting_with_wide_eyes",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_reacting_with_wide_eyes_f82f006c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_reacting_with_wide_eyes.png",
+      "emotion": "shocked",
+      "action": "reacting_with_wide",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_reading_a_book",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_reading_a_book_8ddac1f9.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_reading_a_book.png",
+      "emotion": "thinking",
+      "action": "reading",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.618,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        508,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_resting_head_on_fist",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_resting_head_on_fist_3c8eaeed.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_resting_head_on_fist.png",
+      "emotion": "neutral",
+      "action": "resting_head_on",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.282,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        524,
+        1126
+      ]
+    },
+    {
+      "id": "stickman_ripping_open_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_ripping_open_hoodie_69903bf9.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_ripping_open_hoodie.png",
+      "emotion": "neutral",
+      "action": "ripping_open_hoodie",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.524,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        529,
+        1121
+      ]
+    },
+    {
+      "id": "stickman_roaring_in_burgundy_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_roaring_in_burgundy_hoodie_be62d8dc.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_roaring_in_burgundy_hoodie.png",
+      "emotion": "angry",
+      "action": "roaring",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.475,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        623,
+        1115
+      ]
+    },
+    {
+      "id": "stickman_roaring_in_scarlet_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_roaring_in_scarlet_hoodie_6855d2a5.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_roaring_in_scarlet_hoodie.png",
+      "emotion": "angry",
+      "action": "roaring",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.671,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        624,
+        1192
+      ]
+    },
+    {
+      "id": "stickman_rolling_and_striking",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_rolling_and_striking_8a6b3fb3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_rolling_and_striking.png",
+      "emotion": "neutral",
+      "action": "rolling_and_striking",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.336,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        666,
+        877
+      ]
+    },
+    {
+      "id": "stickman_rolling_eyes",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_rolling_eyes_994c405c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_rolling_eyes.png",
+      "emotion": "annoyed",
+      "action": "rolling_eyes",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.544,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        509,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_running_in_panic",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_running_in_panic_90ff080f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_running_in_panic.png",
+      "emotion": "shocked",
+      "action": "running",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.768,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        685,
+        1151
+      ]
+    },
+    {
+      "id": "stickman_saluting_in_blue_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_saluting_in_blue_hoodie_aea3914c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_saluting_in_blue_hoodie.png",
+      "emotion": "confident",
+      "action": "saluting",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.593,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        474,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_scrambling_up_vertical",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_scrambling_up_vertical_\u2026_fc3ecb4c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_scrambling_up_vertical.png",
+      "emotion": "neutral",
+      "action": "scrambling_up_vertical",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.838,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        499,
+        1172
+      ]
+    },
+    {
+      "id": "stickman_screaming_at_sky",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_screaming_at_sky_0c8b03e9.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_screaming_at_sky.png",
+      "emotion": "shocked",
+      "action": "screaming",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.535,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        551,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_screaming_in_fury",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_screaming_in_fury_a0a363cf.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_screaming_in_fury.png",
+      "emotion": "angry",
+      "action": "screaming",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.549,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        649,
+        1151
+      ]
+    },
+    {
+      "id": "stickman_shaking_head_in_refusal",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_shaking_head_in_refusal_175be4be.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_shaking_head_in_refusal.png",
+      "emotion": "neutral",
+      "action": "shaking_head",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.527,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        619,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_shivering_with_fear",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_shivering_with_fear_e84fbfcd.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_shivering_with_fear.png",
+      "emotion": "nervous",
+      "action": "shivering_with_fear",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        483,
+        1138
+      ]
+    },
+    {
+      "id": "stickman_showing_angry_expression",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_showing_angry_expression_5326ffa7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_showing_angry_expression.png",
+      "emotion": "angry",
+      "action": "showing_angry_expression",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.574,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        498,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_showing_shock_expression",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_showing_shock_expression_8035b3ec.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_showing_shock_expression.png",
+      "emotion": "shocked",
+      "action": "showing_shock_expression",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.347,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        637,
+        1166
+      ]
+    },
+    {
+      "id": "stickman_showing_shocked_face_ex",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_showing_shocked_face_ex\u2026_9c8e66da.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_showing_shocked_face_ex.png",
+      "emotion": "shocked",
+      "action": "showing_shocked_face",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.594,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_showing_total_shock",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_showing_total_shock_cc7db697.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_showing_total_shock.png",
+      "emotion": "shocked",
+      "action": "showing_total_shock",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_shrugging_in_doubt",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_shrugging_in_doubt_4d065bde.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_shrugging_in_doubt.png",
+      "emotion": "neutral",
+      "action": "shrugging",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.585,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        655,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_shrugging_off_poison",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_shrugging_off_poison_5d703005.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_shrugging_off_poison.png",
+      "emotion": "neutral",
+      "action": "shrugging",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.565,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        586,
+        1136
+      ]
+    },
+    {
+      "id": "stickman_shrugging_with_halo",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_shrugging_with_halo_b4dda013.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_shrugging_with_halo.png",
+      "emotion": "neutral",
+      "action": "shrugging",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.533,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        627,
+        1189
+      ]
+    },
+    {
+      "id": "stickman_sidestepping_near_wall",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sidestepping_near_wall_8cda9705.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sidestepping_near_wall.png",
+      "emotion": "neutral",
+      "action": "sidestepping_near_wall",
+      "hoodie_color": "dark",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.612,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        521,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_sighing_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sighing_in_hoodie_b9f7d9cd.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sighing_in_hoodie.png",
+      "emotion": "bored",
+      "action": "sighing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_singing_into_microphone",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_singing_into_microphone_49b4296c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_singing_into_microphone.png",
+      "emotion": "neutral",
+      "action": "singing_into_microphone",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.604,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        560,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_sinking_into_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sinking_into_hoodie_b8e0e175.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sinking_into_hoodie.png",
+      "emotion": "sad",
+      "action": "sinking_into_hoodie",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        562,
+        1059
+      ]
+    },
+    {
+      "id": "stickman_sipping_coffee_from_mug",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sipping_coffee_from_mug_7423a00f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sipping_coffee_from_mug.png",
+      "emotion": "neutral",
+      "action": "sipping",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_sitting_cross_legged_in",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sitting_cross-legged_in\u2026_5d2a283c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sitting_cross_legged_in.png",
+      "emotion": "neutral",
+      "action": "sitting",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.503,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        672,
+        984
+      ]
+    },
+    {
+      "id": "stickman_sitting_on_ground",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sitting_on_ground_eb8c74a0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sitting_on_ground.png",
+      "emotion": "neutral",
+      "action": "sitting",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.503,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        660,
+        675
+      ]
+    },
+    {
+      "id": "stickman_sitting_wearing_purple",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sitting_wearing_purple_\u2026_0c0dda84.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sitting_wearing_purple.png",
+      "emotion": "neutral",
+      "action": "sitting",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.344,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        666,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_skidding_to_a_halt",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_skidding_to_a_halt_5dbb6446.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_skidding_to_a_halt.png",
+      "emotion": "action",
+      "action": "skidding",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.353,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        680,
+        930
+      ]
+    },
+    {
+      "id": "stickman_skipping_merrily_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_skipping_merrily_in_hoodie_9524e08f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_skipping_merrily_in_hoodie.png",
+      "emotion": "happy",
+      "action": "skipping_merrily",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.576,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        557,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_slamming_laptop_shut",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_slamming_laptop_shut_fec0db1a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_slamming_laptop_shut.png",
+      "emotion": "neutral",
+      "action": "slamming_laptop_shut",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.584,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        623,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_sleeping_standing_up",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sleeping_standing_up_1f6675e0.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sleeping_standing_up.png",
+      "emotion": "bored",
+      "action": "standing",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1120
+      ]
+    },
+    {
+      "id": "stickman_sliding_on_knees",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sliding_on_knees_bb84ea9c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sliding_on_knees.png",
+      "emotion": "action",
+      "action": "sliding",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.406,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        724,
+        935
+      ]
+    },
+    {
+      "id": "stickman_slouching_in_magenta_ho",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_slouching_in_magenta_ho\u2026_88e1fc33.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_slouching_in_magenta_ho.png",
+      "emotion": "hunched",
+      "action": "slouching_in_magenta",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.548,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        568,
+        1197
+      ]
+    },
+    {
+      "id": "stickman_smiling_in_yellow_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_smiling_in_yellow_hoodie_61785606.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_smiling_in_yellow_hoodie.png",
+      "emotion": "happy",
+      "action": "smiling",
+      "hoodie_color": "yellow",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.498,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        556,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_smiling_with_dollar_eyes",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_smiling_with_dollar_eyes_3c91167f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_smiling_with_dollar_eyes.png",
+      "emotion": "happy",
+      "action": "smiling",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_snapping_claws_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_snapping_claws_in_hoodie_a0356803.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_snapping_claws_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "snapping_claws",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.595,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        479,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_snapping_jaw_illustration",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_snapping_jaw_illustration_63551a35.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_snapping_jaw_illustration.png",
+      "emotion": "neutral",
+      "action": "snapping_jaw",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.624,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        526,
+        1096
+      ]
+    },
+    {
+      "id": "stickman_snarling_ferociously",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_snarling_ferociously_677d7f10.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_snarling_ferociously.png",
+      "emotion": "angry",
+      "action": "snarling",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.552,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        571,
+        1193
+      ]
+    },
+    {
+      "id": "stickman_snarling_in_red_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_snarling_in_red_hoodie_962d3614.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_snarling_in_red_hoodie.png",
+      "emotion": "angry",
+      "action": "snarling",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.591,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        472,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_snarling_in_vermilion_h",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_snarling_in_vermilion_h\u2026_9f205499.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_snarling_in_vermilion_h.png",
+      "emotion": "angry",
+      "action": "snarling",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.387,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        607,
+        850
+      ]
+    },
+    {
+      "id": "stickman_sneaking_tip_toe_walk",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sneaking_tip_toe_walk_67394336.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sneaking_tip_toe_walk.png",
+      "emotion": "crouching",
+      "action": "sneaking",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.436,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        516,
+        1099
+      ]
+    },
+    {
+      "id": "stickman_soul_leaving_body",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_soul_leaving_body_c76122d6.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_soul_leaving_body.png",
+      "emotion": "sad",
+      "action": "soul_leaving_body",
+      "hoodie_color": "cyan",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.575,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1174
+      ]
+    },
+    {
+      "id": "stickman_speed_skating_in_crimso",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_speed-skating_in_crimso\u2026_b4c35b3a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_speed_skating_in_crimso.png",
+      "emotion": "neutral",
+      "action": "speed-skating_in_crimso",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.482,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        682,
+        840
+      ]
+    },
+    {
+      "id": "stickman_spinning_in_chair",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_spinning_in_chair_06687f97.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_spinning_in_chair.png",
+      "emotion": "neutral",
+      "action": "spinning",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.499,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        698,
+        1006
+      ]
+    },
+    {
+      "id": "stickman_spitting_out_drink",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_spitting_out_drink_76b212a2.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_spitting_out_drink.png",
+      "emotion": "shocked",
+      "action": "spitting_out_drink",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.628,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        682,
+        1154
+      ]
+    },
+    {
+      "id": "stickman_spitting_out_tooth",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_spitting_out_tooth_9dc845fd.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_spitting_out_tooth.png",
+      "emotion": "neutral",
+      "action": "spitting_out_tooth",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_spitting_spitball",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_spitting_spitball_1724404c.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_spitting_spitball.png",
+      "emotion": "neutral",
+      "action": "spitting_spitball",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        614,
+        1103
+      ]
+    },
+    {
+      "id": "stickman_sprinting_in_blue_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sprinting_in_blue_hoodie_aa4b2e3d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sprinting_in_blue_hoodie.png",
+      "emotion": "action",
+      "action": "sprinting",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.363,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        677,
+        984
+      ]
+    },
+    {
+      "id": "stickman_sprinting_in_royal_blue",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sprinting_in_royal_blue\u2026_62b20c5f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sprinting_in_royal_blue.png",
+      "emotion": "action",
+      "action": "sprinting",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.447,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        626,
+        1112
+      ]
+    },
+    {
+      "id": "stickman_squatting_in_burgundy_h",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_squatting_in_burgundy_h\u2026_6adeba27.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_squatting_in_burgundy_h.png",
+      "emotion": "crouching",
+      "action": "squatting",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.612,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        500,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_squinting_in_turquoise",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_squinting_in_turquoise_\u2026_6207c9a9.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_squinting_in_turquoise.png",
+      "emotion": "thinking",
+      "action": "squinting",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_standing_guard_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_standing_guard_in_hoodie_80974cf4.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_standing_guard_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "standing",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_standing_in_neutral_pose",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_standing_in_neutral_pose_f62c8873.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_standing_in_neutral_pose.png",
+      "emotion": "neutral",
+      "action": "standing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.541,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        444,
+        1124
+      ]
+    },
+    {
+      "id": "stickman_standing_in_paranoid_pose",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_standing_in_paranoid_pose_56ed9429.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_standing_in_paranoid_pose.png",
+      "emotion": "nervous",
+      "action": "standing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.558,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        496,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_standing_in_rain",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_standing_in_rain_5ea506b7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_standing_in_rain.png",
+      "emotion": "sad",
+      "action": "standing",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1172
+      ]
+    },
+    {
+      "id": "stickman_standing_on_defeated_rival",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_standing_on_defeated_rival_018461e9.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_standing_on_defeated_rival.png",
+      "emotion": "sad",
+      "action": "standing",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.624,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        524,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_standing_with_bandaged",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_standing_with_bandaged_\u2026_2ccb6014.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_standing_with_bandaged.png",
+      "emotion": "sad",
+      "action": "standing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_staring_at_phone",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_staring_at_phone_6e4544d3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_staring_at_phone.png",
+      "emotion": "neutral",
+      "action": "staring",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_stifling_scream_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_stifling_scream_in_hoodie_d9698269.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_stifling_scream_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "stifling_scream",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.586,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_stomping_angrily_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_stomping_angrily_in_hoodie_29409a21.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_stomping_angrily_in_hoodie.png",
+      "emotion": "angry",
+      "action": "stomping_angrily",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.559,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        632,
+        1183
+      ]
+    },
+    {
+      "id": "stickman_struts_in_blue_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_struts_in_blue_hoodie_a25c0e4e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_struts_in_blue_hoodie.png",
+      "emotion": "confident",
+      "action": "struts",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.526,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        572,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_stumbling_forward_in_ho",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_stumbling_forward_in_ho\u2026_72e0bb73.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_stumbling_forward_in_ho.png",
+      "emotion": "neutral",
+      "action": "stumbling_forward_in",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.586,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        672,
+        1176
+      ]
+    },
+    {
+      "id": "stickman_swallowing_with_guilty",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_swallowing_with_guilty_\u2026_91bcb79f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_swallowing_with_guilty.png",
+      "emotion": "nervous",
+      "action": "swallowing_with_guilty",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_swatting_away_bee",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_swatting_away_bee_2698fb48.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_swatting_away_bee.png",
+      "emotion": "neutral",
+      "action": "swatting_away_bee",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.655,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        562,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_swaying_in_purple_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_swaying_in_purple_hoodie_0a6f7831.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_swaying_in_purple_hoodie.png",
+      "emotion": "neutral",
+      "action": "swaying",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_sweeping_dirt_under_rug",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_sweeping_dirt_under_rug_aa501db6.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_sweeping_dirt_under_rug.png",
+      "emotion": "neutral",
+      "action": "sweeping_dirt_under",
+      "hoodie_color": "dark",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.551,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        704,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_taking_hit_to_face",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_taking_hit_to_face_cea75971.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_taking_hit_to_face.png",
+      "emotion": "neutral",
+      "action": "taking_hit_to",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.451,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        614,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_talking_with_hand_raised",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_talking_with_hand_raised_55fd9f63.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_talking_with_hand_raised.png",
+      "emotion": "neutral",
+      "action": "talking_with_hand",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_tangled_in_headphone_wires",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_tangled_in_headphone_wires_99bb01c5.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_tangled_in_headphone_wires.png",
+      "emotion": "neutral",
+      "action": "tangled_in_headphone",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1135
+      ]
+    },
+    {
+      "id": "stickman_taunting_viewer_illustr",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_taunting_viewer_illustr\u2026_bd7f68aa.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_taunting_viewer_illustr.png",
+      "emotion": "neutral",
+      "action": "taunting_viewer_illustr",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.579,
+        0.99
+      ],
+      "facing": "front",
+      "world_h": 0.38,
+      "size": [
+        478,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_tearing_at_air",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_tearing_at_air_06249d80.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_tearing_at_air.png",
+      "emotion": "angry",
+      "action": "tearing_at_air",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.595,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        605,
+        1100
+      ]
+    },
+    {
+      "id": "stickman_thrashing_head_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_thrashing_head_in_hoodie_5c0faf7d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_thrashing_head_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "thrashing_head",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.597,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        514,
+        1111
+      ]
+    },
+    {
+      "id": "stickman_throwing_overhand_pitch",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_throwing_overhand_pitch\u2026_f1c89601.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_throwing_overhand_pitch.png",
+      "emotion": "neutral",
+      "action": "throwing",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.335,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        688,
+        1172
+      ]
+    },
+    {
+      "id": "stickman_throwing_right_hook",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_throwing_right_hook_8f12fa47.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_throwing_right_hook.png",
+      "emotion": "neutral",
+      "action": "throwing",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.651,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        697,
+        1126
+      ]
+    },
+    {
+      "id": "stickman_tossing_a_coin",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_tossing_a_coin_c086de8e.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_tossing_a_coin.png",
+      "emotion": "neutral",
+      "action": "tossing",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_tossing_confetti",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_tossing_confetti_b5de101a.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_tossing_confetti.png",
+      "emotion": "neutral",
+      "action": "tossing",
+      "hoodie_color": "yellow",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.557,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        582,
+        1202
+      ]
+    },
+    {
+      "id": "stickman_tossing_paper_into_bin",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_tossing_paper_into_bin_2318d4a6.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_tossing_paper_into_bin.png",
+      "emotion": "neutral",
+      "action": "tossing",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.39,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        710,
+        1074
+      ]
+    },
+    {
+      "id": "stickman_trapped_in_glass_box",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_trapped_in_glass_box_f6a45a02.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_trapped_in_glass_box.png",
+      "emotion": "neutral",
+      "action": "trapped_in_glass",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.596,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        480,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_trembling_with_fury",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_trembling_with_fury_02140050.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_trembling_with_fury.png",
+      "emotion": "angry",
+      "action": "trembling_with_fury",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.586,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        486,
+        1143
+      ]
+    },
+    {
+      "id": "stickman_tripping_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_tripping_in_hoodie_e66af96b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_tripping_in_hoodie.png",
+      "emotion": "neutral",
+      "action": "tripping",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.552,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        591,
+        1114
+      ]
+    },
+    {
+      "id": "stickman_turning_to_stone",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_turning_to_stone_a18a57cd.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_turning_to_stone.png",
+      "emotion": "neutral",
+      "action": "turning_to_stone",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.558,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        496,
+        1128
+      ]
+    },
+    {
+      "id": "stickman_typing_furiously_on_laptop",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_typing_furiously_on_laptop_ca8db02f.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_typing_furiously_on_laptop.png",
+      "emotion": "angry",
+      "action": "typing",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.461,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        703,
+        1074
+      ]
+    },
+    {
+      "id": "stickman_unwrapping_candy_bar",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_unwrapping_candy_bar_12fab481.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_unwrapping_candy_bar.png",
+      "emotion": "neutral",
+      "action": "unwrapping_candy_bar",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_vaulting_over_obstacle",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_vaulting_over_obstacle_71a23015.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_vaulting_over_obstacle.png",
+      "emotion": "action",
+      "action": "vaulting_over_obstacle",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.53,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        661,
+        1090
+      ]
+    },
+    {
+      "id": "stickman_waiting_in_line",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_waiting_in_line_454db076.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_waiting_in_line.png",
+      "emotion": "bored",
+      "action": "waiting",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.524,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_walking_against_wind",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_walking_against_wind_1008a722.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_walking_against_wind.png",
+      "emotion": "action",
+      "action": "walking",
+      "hoodie_color": "blue",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.525,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        530,
+        1072
+      ]
+    },
+    {
+      "id": "stickman_walking_away_from_explo",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_walking_away_from_explo\u2026_08052445.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_walking_away_from_explo.png",
+      "emotion": "action",
+      "action": "walking",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.507,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        745,
+        1218
+      ]
+    },
+    {
+      "id": "stickman_walking_in_purple_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_walking_in_purple_hoodie_01165a8b.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_walking_in_purple_hoodie.png",
+      "emotion": "action",
+      "action": "walking",
+      "hoodie_color": "purple",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.5,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        500,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_walking_in_zombie_pose",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_walking_in_zombie_pose_c13dc411.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_walking_in_zombie_pose.png",
+      "emotion": "action",
+      "action": "walking",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.535,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        576,
+        1107
+      ]
+    },
+    {
+      "id": "stickman_walking_through_inferno",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_walking_through_inferno_c139ec30.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_walking_through_inferno.png",
+      "emotion": "action",
+      "action": "walking",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.51,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        768,
+        1265
+      ]
+    },
+    {
+      "id": "stickman_wall_running_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_wall_running_in_hoodie_be551fa3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_wall_running_in_hoodie.png",
+      "emotion": "action",
+      "action": "running",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.72,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        644,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_watching_hourglass_with",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_watching_hourglass_with\u2026_1d2cde73.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_watching_hourglass_with.png",
+      "emotion": "neutral",
+      "action": "watching_hourglass_with",
+      "hoodie_color": "teal",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.605,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        488,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_waving_in_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_waving_in_hoodie_e275e120.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_waving_in_hoodie.png",
+      "emotion": "confident",
+      "action": "waving",
+      "hoodie_color": "cyan",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.6,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        482,
+        1187
+      ]
+    },
+    {
+      "id": "stickman_wearing_hoodie_smirking",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_wearing_hoodie_smirking_b9db6b8d.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_wearing_hoodie_smirking.png",
+      "emotion": "confident",
+      "action": "smirking",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_wearing_hoodie_standing",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_wearing_hoodie_standing_eb8078ca.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_wearing_hoodie_standing.png",
+      "emotion": "neutral",
+      "action": "standing",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.591,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        521,
+        1129
+      ]
+    },
+    {
+      "id": "stickman_wearing_red_hoodie_grin",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_wearing_red_hoodie_grin\u2026_6016b8fc.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_wearing_red_hoodie_grin.png",
+      "emotion": "happy",
+      "action": "wearing_red_hoodie",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.605,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        473,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_wearing_sunglasses_and",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_wearing_sunglasses_and_\u2026_54a07dd7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_wearing_sunglasses_and.png",
+      "emotion": "confident",
+      "action": "wearing_sunglasses_and",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_wearing_terracotta_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_wearing_terracotta_hoodie_e39b0fc7.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_wearing_terracotta_hoodie.png",
+      "emotion": "neutral",
+      "action": "wearing_terracotta_hoodie",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.59,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_wearing_yellow_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_wearing_yellow_hoodie_b141d1d5.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_wearing_yellow_hoodie.png",
+      "emotion": "neutral",
+      "action": "wearing_yellow_hoodie",
+      "hoodie_color": "yellow",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.601,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        486,
+        1133
+      ]
+    },
+    {
+      "id": "stickman_whispering_a_secret",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_whispering_a_secret_060704d1.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_whispering_a_secret.png",
+      "emotion": "neutral",
+      "action": "whispering",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.592,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1235
+      ]
+    },
+    {
+      "id": "stickman_whispering_gossip_illus",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_whispering_gossip_illus\u2026_c6f2cbae.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_whispering_gossip_illus.png",
+      "emotion": "neutral",
+      "action": "whispering",
+      "hoodie_color": "maroon",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.56,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        579,
+        1164
+      ]
+    },
+    {
+      "id": "stickman_with_fiery_aura",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_with_fiery_aura_8c242ec1.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_with_fiery_aura.png",
+      "emotion": "neutral",
+      "action": "with_fiery_aura",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.524,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        694,
+        1216
+      ]
+    },
+    {
+      "id": "stickman_with_surprising_cartoon",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_with_surprising_cartoon\u2026_b8a21726.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_with_surprising_cartoon.png",
+      "emotion": "neutral",
+      "action": "with_surprising_cartoon",
+      "hoodie_color": "red",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.541,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        615,
+        1077
+      ]
+    },
+    {
+      "id": "stickman_writing_on_notepad",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_writing_on_notepad_86dd3ad3.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_writing_on_notepad.png",
+      "emotion": "thinking",
+      "action": "writing",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.588,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        471,
+        1132
+      ]
+    },
+    {
+      "id": "stickman_yawning_and_stretching",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Stickman_yawning_and_stretching_fe388a64.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/stickman_yawning_and_stretching.png",
+      "emotion": "bored",
+      "action": "yawning_and_stretching",
+      "hoodie_color": "amber",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.504,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        565,
+        1140
+      ]
+    },
+    {
+      "id": "terrified_stickman_in_neon_hoodie",
+      "role": "narrator",
+      "mouthless": false,
+      "src_path": "Sep 30 - 13_12/Terrified_stickman_in_neon_hoodie_63a55450.png",
+      "keyed_path": "global_assets/narrator_poses/keyed/terrified_stickman_in_neon_hoodie.png",
+      "emotion": "shocked",
+      "action": "in_neon_hoodie",
+      "hoodie_color": "olive",
+      "has_baked_shadow": false,
+      "anchor": [
+        0.587,
+        0.99
+      ],
+      "facing": "unverified",
+      "world_h": 0.38,
+      "size": [
+        482,
+        1133
+      ]
+    }
+  ]
+}
