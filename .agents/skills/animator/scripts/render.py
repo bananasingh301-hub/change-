@@ -4,8 +4,9 @@ render.py - 2.5D programmatic video renderer for the Honey Badger Stickman pipel
 
 Reads animation_blueprint.json, validates it via validate_blueprint.lint(), keys #FF00FF
 sprites (including Google Flow PNG/JPG exports), composites Layer 0 / Layer 1 / Layer 2 +
-Honey Badger + Rhubarb Lip Sync + PIL kinetic stamps + transitions, pipes raw RGB frames
-directly to FFmpeg (zero temp PNGs), and exports frame-snapped events.json for audio-designer.
+Honey Badger + Rhubarb Lip Sync + crisp dark-outlined word-synced subtitles + transitions,
+pipes raw RGB frames directly to FFmpeg (zero temp PNGs), and exports frame-snapped
+events.json for audio-designer.
 
 Usage:
   # Full production render + audio events export:
@@ -49,7 +50,6 @@ from animlib import (
     draw_rain,
     draw_shadow,
     draw_trail,
-    draw_widget,
     eval_actor,
     hex2rgb,
     iter_subtitles,
@@ -277,7 +277,7 @@ def has_active_legacy_stamp(scene, local_t):
 
 
 def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subtitles, sub_cache, font_path, W, H):
-    """Render unified word-synced subtitles[] (zero black box, halo stroke, inline highlight_words only)."""
+    """Render crisp, zero-fade word-synced subtitles[] with thick solid dark outline."""
     if not subtitles:
         return
     from animlib import blit
@@ -329,13 +329,13 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
         cache_key = (idx, active_word_idx, is_full_art, scene_mood)
         if cache_key not in sub_cache:
             px = max(12, int(round(H * sub.get("size_frac", normal_frac))))
-            # High-contrast white text + thick dark ink outline on every scene (readable on light & dark washes)
-            sw_stroke = max(3, int(px * 0.14))
+            # High-contrast white text + thick solid dark ink outline on every word (normal, active, and highlighted)
+            sw_stroke = max(4, int(px * 0.16))
             color = sub.get("color") or (255, 255, 255, 255)
-            stroke_fill = (20, 20, 20, 245)
+            stroke_fill = (16, 16, 16, 255)
             accent = sub.get("accent") or scene_mood or "#C62828"
             active_color = "#FFD166"
-            active_stroke_fill = (20, 20, 20, 250)
+            active_stroke_fill = (16, 16, 16, 255)
             sub_cache[cache_key] = render_text(
                 sub["text"],
                 sub.get("font") or font_path,
@@ -345,7 +345,7 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
                 accent=accent,
                 active_color=active_color,
                 active_stroke_fill=active_stroke_fill,
-                highlight_stroke_fill=(244, 239, 230, 235),
+                highlight_stroke_fill=(16, 16, 16, 255),
                 chip=hex2rgb(sub["chip"]) + (225,) if isinstance(sub.get("chip"), str) else sub.get("chip"),
                 active_idx=active_word_idx,
                 highlight_words=sub.get("highlight_words"),
@@ -519,11 +519,6 @@ def render_scene_frame(
     # Growing bar charts
     for ch in scene.get("charts", []):
         draw_bars(canvas, ch, local_t)
-
-    # Procedural animated widgets (gauges / meters) on Layer 2
-    eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
-    for wg in scene.get("widgets", []):
-        draw_widget(canvas, wg, local_t, eff_font, W, H)
 
     # PIL kinetic stamps
     for st, simg in zip(scene.get("stamps", []), stamp_imgs.get(scene["id"], [])):

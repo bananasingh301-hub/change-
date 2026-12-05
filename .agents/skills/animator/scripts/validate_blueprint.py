@@ -162,6 +162,7 @@ def lint(bp, assets_dir=None, font_path=None):
     mode_time = dict(narr_time)
     narr_total = 0.0
     prev_narr = None
+    prev_narr_vmode = False
     total_formation_actors = 0
     drop_in_actors = 0
     fallback_font = font_path or meta.get("font") or "Inter-ExtraBold.ttf"
@@ -197,12 +198,17 @@ def lint(bp, assets_dir=None, font_path=None):
         present = bool(narr.get("present"))
 
         # ---- visual_mode rules (FULL_ART warning-only)
+        is_narr_vmode = vmode in ("NARRATOR_CUT", "NARRATOR_BEAT")
+        if is_narr_vmode and prev_narr_vmode:
+            err(sid, f"consecutive {vmode} scenes are forbidden (never chain 2+ narrator-only scenes in a row)")
+        prev_narr_vmode = is_narr_vmode
+
         if vmode == "FULL_ART":
             if actors:
                 warn(sid, f"visual_mode='FULL_ART' normally uses actors=[] (found {len(actors)} actors)")
             if present:
                 warn(sid, "visual_mode='FULL_ART' normally uses narrator.present=false")
-        elif vmode in ("NARRATOR_CUT", "NARRATOR_BEAT"):
+        elif is_narr_vmode:
             if not present:
                 err(sid, f"visual_mode='{vmode}' requires narrator.present=true")
 
@@ -591,7 +597,7 @@ def lint(bp, assets_dir=None, font_path=None):
                     prop_boxes.append((a["id"], box))
                 continue
             if sp_m.get("facing") == "unverified":
-                warn(sid, f"actor '{a['id']}' sprite '{sname}' has facing='unverified': spatial-planner must confirm facing from keyed PNG pixels")
+                warn(sid, f"actor '{a['id']}' sprite '{sname}' has facing='unverified': confirm facing from keyed PNG pixels")
             char_boxes.append((a["id"], st["wx"], sp_m.get("facing"), st["flip"], box))
 
         for i_c in range(len(char_boxes)):
@@ -668,44 +674,21 @@ def lint(bp, assets_dir=None, font_path=None):
         charts = s.get("charts", [])
         widgets = s.get("widgets", [])
         if overlays:
-            err(sid, f"overlays[] is banned (found {len(overlays)} top banner/overlay entries; use procedural widgets[] or kinetic sprites instead)")
+            err(sid, f"overlays[] is banned (found {len(overlays)} top banner/overlay entries; use kinetic sprites instead)")
         if stamps:
-            err(sid, f"stamps[] is banned (found {len(stamps)} top banner/stamp entries; use inline subtitle highlight_words[] or widgets[] instead)")
+            err(sid, f"stamps[] is banned (found {len(stamps)} top banner/stamp entries; use inline subtitle highlight_words[] instead)")
+        if widgets:
+            err(sid, f"widgets[] is banned (found {len(widgets)} procedural gauge/meter entries; depict the story action with real sprites instead)")
 
-        for wi, wg in enumerate(widgets):
-            wkind = wg.get("kind")
-            if wkind not in ("gauge", "meter"):
-                err(sid, f"widgets[{wi}] invalid kind '{wkind}' (must be 'gauge' or 'meter')")
-            wat = float(wg.get("at", 0.0))
-            wdur = float(wg.get("dur", 1.2))
-            if not (0.0 <= wat <= dur + 0.05):
-                err(sid, f"widgets[{wi}] 'at'={wat:.2f} outside scene (0..{dur:.2f})")
-            if wdur <= 0.0 or wat + wdur > dur + 0.15:
-                err(sid, f"widgets[{wi}] 'at + dur' ({wat + wdur:.2f}s) exceeds scene duration {dur:.2f}s")
-            wpos = wg.get("pos", [0.5, 0.35])
-            if not isinstance(wpos, (list, tuple)) or len(wpos) != 2:
-                err(sid, f"widgets[{wi}] pos must be [x, y]")
-            else:
-                wx_w, wy_w = float(wpos[0]), float(wpos[1])
-                sub_zone_y = 0.68 if portrait else 0.80
-                if wy_w >= sub_zone_y:
-                    err(sid, f"widgets[{wi}] pos y={wy_w:.2f} overlaps bottom subtitle zone (>= {sub_zone_y:.2f})")
-                if not (0.08 <= wx_w <= 0.92 and 0.08 <= wy_w < sub_zone_y):
-                    err(sid, f"widgets[{wi}] pos [{wx_w:.2f}, {wy_w:.2f}] outside safe margins")
-            for wcol_k in ("color", "danger_color", "accent"):
-                if wg.get(wcol_k):
-                    color_ok(sid, wg[wcol_k], f"widgets[{wi}] {wcol_k}")
-
-        if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 1.5 and not has_stage_actor_motion and not widgets and not (solo > 2.0 and single_pose_seqs):
-            err(sid, f"{vmode} scene > 1.5s has zero animated actors (camera drift alone is forbidden; use KEYFRAME_TRACK, POSE_SEQUENCE, STEP_WALK, PROP_REACT, PATH_MOVE, FORMATION_ENTER, or widgets[])")
+        if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 1.5 and not has_stage_actor_motion and not (solo > 2.0 and single_pose_seqs):
+            err(sid, f"{vmode} scene > 1.5s has zero animated actors (camera drift alone is forbidden; use KEYFRAME_TRACK, POSE_SEQUENCE, STEP_WALK, PROP_REACT, PATH_MOVE, or FORMATION_ENTER)")
         cam_counts_as_motion = moving_cam and (vmode not in ("STAGE", "INTERACTIVE_SCENE"))
-        narr_counts_as_motion = present and (vmode not in ("STAGE", "INTERACTIVE_SCENE") or has_stage_actor_motion or bool(widgets))
+        narr_counts_as_motion = present and (vmode not in ("STAGE", "INTERACTIVE_SCENE") or has_stage_actor_motion)
         run, longest, t = 0.0, 0.0, 0.0
         while t < solo:
             active = cam_counts_as_motion or narr_counts_as_motion or any(a0 <= t <= a1 for a0, a1, _ in anim_windows) or any(
                 f0 <= t <= f1 for f0, f1 in formation_windows) or any(
                 f.get("start", 0) <= t <= f.get("end", dur) for f in fx) or any(
-                wg.get("at", 0.0) <= t <= wg.get("at", 0.0) + wg.get("dur", 1.2) + 0.15 for wg in widgets) or any(
                 c["at"] <= t <= c["at"] + c.get("dur", 1) + c.get("hold", 2) for c in charts)
             run = 0.0 if active else run + 0.25
             longest = max(longest, run)
@@ -841,8 +824,8 @@ def lint(bp, assets_dir=None, font_path=None):
             accent=sub.get("accent") or "#C62828",
             chip=hex2rgb(sub["chip"]) + (225,) if isinstance(sub.get("chip"), str) else sub.get("chip"),
             highlight_words=sub.get("highlight_words"),
-            stroke_fill=(20, 20, 20, 245),
-            stroke_width=max(3, int(px_sub * 0.14)),
+            stroke_fill=(16, 16, 16, 255),
+            stroke_width=max(4, int(px_sub * 0.16)),
             highlight_scale=1.10,
         )
         sh_s, sw_s = simg.shape[:2]
@@ -860,7 +843,7 @@ def lint(bp, assets_dir=None, font_path=None):
         if drop_ratio > 0.40:
             warn("meta", f"formation uses 'drop_in' for {drop_ratio:.0%} of formation actors ({drop_in_actors}/{total_formation_actors}, max 40%): mix rise_up, paper_unfold, slide_in, pop_scale")
 
-    # ---- global runtime shares (no sprite count caps; relaxed to WARN when FULL_ART scenes are present)
+    # ---- global runtime shares (no sprite count caps; Format A <= 10% narrator, Format B/C <= 30% narrator)
     has_full_art = any(s.get("visual_mode") == "FULL_ART" for s in scenes)
     nonnarr = {u for u in used_sprites if sprites.get(u, {}).get("type") not in ("narrator_pose", "mouth_set", "fx_overlay")}
     total = max(sum(mode_time.values()), 1e-6)
@@ -872,13 +855,14 @@ def lint(bp, assets_dir=None, font_path=None):
             note = " (relaxed for FULL_ART)" if has_full_art else ""
             warn("meta", f"{k} is {share[k]:.0%} of runtime (target {target:.0%} +/- 3%){note}")
     pres = narr_total / total
-    if pres < 0.25 or pres > 0.70:
-        if has_full_art:
-            warn("meta", f"narrator on screen {pres:.0%} of runtime (target 35-55%, relaxed to WARN because FULL_ART scenes forbid narrator overlays)")
-        else:
-            err("meta", f"narrator on screen {pres:.0%} of runtime (required 25-70%, target 35-55%)")
-    elif not 0.35 <= pres <= 0.55:
-        warn("meta", f"narrator presence {pres:.0%} (target 35-55%)")
+    if fmt == "A":
+        if pres > 0.10 + 1e-6:
+            err("meta", f"Format A narrator presence {pres:.0%} exceeds 10% max (target 0-10%, story cast must carry 90%+ of Shorts)")
+    else:
+        if pres > 0.30 + 1e-6:
+            err("meta", f"Format {fmt} narrator presence {pres:.0%} exceeds 30% max (target 0-30%)")
+        elif pres > 0.25:
+            warn("meta", f"Format {fmt} narrator presence {pres:.0%} is near the 30% ceiling (target 10-25%)")
     stats = {"mode_share": {k: round(v, 3) for k, v in share.items()}, "narrator_presence": round(pres, 3),
              "unique_sprites": len(nonnarr), "scenes": len(scenes),
              "drop_in_share": round(drop_in_actors / max(total_formation_actors, 1), 3),
