@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
-watermark_remover.py - Remove the 4-pointed Gemini star watermark from plates and #FF00FF sprites.
+watermark_remover.py - Remove Gemini star watermarks and Flow 'AI' corner badges from plates and #FF00FF sprites.
 
 Fixes:
   - Restricts detection to the bottom-right corner zone and masks out dark ink (gray < 175)
     so line-art edge props never hijack star detection.
   - Uses clean dilated star-mask Telea inpainting on plates (eliminates reverse-alpha ghosting
     on bright warm-paper/colored-pencil plates).
+  - Orientation-aware bottom-right 'AI' badge detector (merges 'A'+'I' glyphs via morphological close
+    and scales size bounds to image resolution so grey/white corner badges are reliably inpainted).
   - Reliably overwrites corner watermarks on #FF00FF sprites with solid flat (255, 0, 255)
     without brittle score cutoffs.
 """
@@ -125,8 +127,8 @@ def clean_magenta_corner(roi_rgb: np.ndarray, force: bool = False) -> tuple[np.n
     r, g, b = roi_u8[..., 0].astype(np.int16), roi_u8[..., 1].astype(np.int16), roi_u8[..., 2].astype(np.int16)
     mag_score = np.minimum(r, b) - g
     bg_mag = float(np.median(mag_score))
-    # Adaptive cutoff catches translucent white stars (e.g. score ~171-225 on compressed Flow magenta)
-    non_mag = (mag_score < min(230.0, bg_mag - 14.0)).astype(np.uint8)
+    # Adaptive cutoff catches translucent white stars and grey 'AI' badges on compressed Flow magenta
+    non_mag = (mag_score < min(230.0, bg_mag - 12.0)).astype(np.uint8)
 
     # Only clear components that do NOT touch the top or left edges of the corner ROI (so main sprite is safe)
     n_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(non_mag, connectivity=8)
@@ -139,7 +141,7 @@ def clean_magenta_corner(roi_rgb: np.ndarray, force: bool = False) -> tuple[np.n
         # Ignore 1-2px edge JPEG compression slivers hugging the outer frame edge
         if (x + bw >= rw - 1 and bw <= 2) or (y + bh >= rh - 1 and bh <= 2):
             continue
-        if area >= 16:
+        if area >= 12:
             x0, y0 = max(0, x - 4), max(0, y - 4)
             x1, y1 = min(rw, x + bw + 4), min(rh, y + bh + 4)
             roi_u8[y0:y1, x0:x1] = (255, 0, 255)
@@ -164,14 +166,14 @@ def clean_magenta_corner(roi_rgb: np.ndarray, force: bool = False) -> tuple[np.n
     return roi_u8, "chroma-magenta already clean"
 
 
-def detect_ai_badge(corner_rgb: np.ndarray) -> np.ndarray:
-    """Detect isolated low-saturation grey/white rectangular/pill 'AI' badge in the outermost bottom-right corner."""
+def detect_ai_badge(corner_rgb: np.ndarray, full_min_dim: int = 1080) -> np.ndarray:
+    """Detect isolated low-saturation grey/white 'AI' corner badge across portrait/landscape resolutions."""
     ch, cw = corner_rgb.shape[:2]
     rgb_f = corner_rgb.astype(np.float32)
     gray = rgb_f.mean(axis=2)
     chroma = rgb_f.max(axis=2) - rgb_f.min(axis=2)
 
-    # Estimate background at 0.5x scale with a large median kernel so 22..90x16..55px badges never dominate the window
+    # Estimate background at 0.5x scale with a large median kernel so 'AI' badges never dominate the window
     small_h, small_w = max(8, ch // 2), max(8, cw // 2)
     g_small = cv2.resize(np.clip(gray, 0, 255).astype(np.uint8), (small_w, small_h), interpolation=cv2.INTER_AREA)
     k_bg = 65 if min(small_h, small_w) >= 48 else max(15, (min(small_h, small_w) | 1))
@@ -180,19 +182,24 @@ def detect_ai_badge(corner_rgb: np.ndarray) -> np.ndarray:
     med_small = cv2.medianBlur(g_pad, k_bg)[pad:-pad, pad:-pad]
     med = cv2.resize(med_small, (cw, ch), interpolation=cv2.INTER_LINEAR).astype(np.float32)
 
-    # Translucent grey/white badge differs from local background while remaining low-saturation
-    cand = ((np.abs(gray - med) >= 8.0) & (chroma <= 42.0)).astype(np.uint8) * 255
-    cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    # Translucent grey/white 'AI' pill or letter glyphs differ from local background while remaining low-saturation
+    cand = ((np.abs(gray - med) >= 5.0) & (chroma <= 48.0)).astype(np.uint8) * 255
+    cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+
+    scale = max(0.7, full_min_dim / 1080.0)
+    min_bw, max_bw = int(round(14 * scale)), int(round(145 * scale))
+    min_bh, max_bh = int(round(10 * scale)), int(round(88 * scale))
 
     n_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
     badge_mask = np.zeros((ch, cw), dtype=np.uint8)
     for i in range(1, n_lbl):
         x, y, bw, bh, area = stats[i]
+        # Skip large background art touching the inner (top/left) border of the corner ROI
         if x <= 0 or y <= 0:
             continue
         aspect = bw / max(bh, 1)
-        if 22 <= bw <= 90 and 16 <= bh <= 55 and 1.0 <= aspect <= 2.6:
-            if area >= 0.25 * bw * bh:
+        if min_bw <= bw <= max_bw and min_bh <= bh <= max_bh and 0.8 <= aspect <= 3.2:
+            if area >= 0.20 * bw * bh:
                 badge_mask[labels == i] = 255
     return badge_mask
 
@@ -214,11 +221,11 @@ def clean_image(
     # Orientation-aware bottom-right corner ROI
     is_portrait = h > w
     if is_portrait:
-        roi_w = min(max(160, int(w * 0.28)), 300, w)
-        roi_h = min(max(160, int(h * 0.18)), 300, h)
+        roi_w = min(max(160, int(w * 0.28)), 340, w)
+        roi_h = min(max(160, int(h * 0.18)), 340, h)
     else:
-        roi_w = min(max(180, int(w * 0.20)), 320, w)
-        roi_h = min(max(180, int(h * 0.24)), 320, h)
+        roi_w = min(max(180, int(w * 0.20)), 360, w)
+        roi_h = min(max(180, int(h * 0.24)), 360, h)
     x0, y0 = w - roi_w, h - roi_h
     roi = rgb[y0:h, x0:w]
 
@@ -237,10 +244,10 @@ def clean_image(
         out_arr[y0:h, x0:w, :3] = roi_clean
         cx, cy, radius = roi_w * 0.75, roi_h * 0.75, 24.0
     else:
+        min_dim = min(w, h)
         if radius_override is not None:
             radii = np.array([radius_override])
         else:
-            min_dim = min(w, h)
             min_r = max(10.0, 0.018 * min_dim)
             max_r = max(min_r + 4.0, 0.055 * min_dim)
             radii = np.linspace(min_r, max_r, 16)
@@ -259,14 +266,14 @@ def clean_image(
             tags.append(f"no star (score={score:.1f})")
 
         # Second pass: outermost bottom-right corner 'AI' badge detector
-        bw_box = max(32, int(round(w * (0.14 if is_portrait else 0.10))))
-        bh_box = max(32, int(round(h * (0.10 if is_portrait else 0.14))))
+        bw_box = max(48, int(round(w * (0.16 if is_portrait else 0.12))))
+        bh_box = max(48, int(round(h * (0.12 if is_portrait else 0.16))))
         bx0, by0 = max(0, w - bw_box), max(0, h - bh_box)
         corner_u8 = out_arr[by0:h, bx0:w, :3].astype(np.uint8)
-        badge_mask = detect_ai_badge(corner_u8)
+        badge_mask = detect_ai_badge(corner_u8, full_min_dim=min_dim)
         if badge_mask.any():
-            badge_mask = cv2.dilate(badge_mask, np.ones((5, 5), np.uint8), iterations=1)
-            out_arr[by0:h, bx0:w, :3] = cv2.inpaint(corner_u8, badge_mask, 4, cv2.INPAINT_TELEA)
+            badge_mask = cv2.dilate(badge_mask, np.ones((7, 7), np.uint8), iterations=1)
+            out_arr[by0:h, bx0:w, :3] = cv2.inpaint(corner_u8, badge_mask, 5, cv2.INPAINT_TELEA)
             tags.append("AI badge inpainted")
         mode_tag = "plate " + ", ".join(tags)
 
@@ -277,7 +284,7 @@ def clean_image(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Remove Gemini watermark from plates and #FF00FF chroma-key sprites."
+        description="Remove Gemini watermark and Flow AI badge from plates and #FF00FF chroma-key sprites."
     )
     parser.add_argument("target", type=Path, help="Input image file or directory")
     parser.add_argument("--out", type=Path, default=None, help="Output file or directory")

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-prepare_mouthless_narrator.py - Erase baked-in mouths from cartoon narrator poses
-and measure exact head {x, y, w} anchors for Rhubarb Lip Sync (A-H, X).
+prepare_mouthless_narrator.py - Erase baked-in mouths from cartoon narrator poses,
+strip baked horizontal floor scribbles beneath shoes, and measure exact head {x, y, w}
+anchors for Rhubarb Lip Sync (A-H, X).
 
 Skips any pose where hands, props, or masks intrude into the lower face.
 
@@ -80,6 +81,69 @@ def remove_alpha_specks(rgba: np.ndarray) -> np.ndarray:
         if stats[i, cv2.CC_STAT_AREA] < min_area:
             out[labels == i] = 0
     return out
+
+
+def strip_floor_scribbles_and_crop(rgba: np.ndarray, head_dict: dict) -> tuple[np.ndarray, dict]:
+    """Strip thin horizontal dark ink floor scribbles in the bottom 5% strip, tight-crop, and recompute head anchor."""
+    out = rgba.copy()
+    orig_h, orig_w = out.shape[:2]
+    opaque_ys, opaque_xs = np.where(out[..., 3] > 127)
+    if len(opaque_ys) == 0:
+        return out, head_dict
+
+    y_top, y_bot = int(opaque_ys.min()), int(opaque_ys.max())
+    bbox_h = max(1, y_bot - y_top + 1)
+    strip_h = max(6, int(round(0.05 * bbox_h)))
+    y_strip = max(0, y_bot - strip_h + 1)
+
+    strip = out[y_strip:y_bot + 1, :]
+    s_opaque = strip[..., 3] > 30
+    s_gray = strip[..., :3].mean(axis=-1)
+    dark_ink = (s_opaque & (s_gray < 145)).astype(np.uint8)
+
+    # Remove disconnected thin horizontal floor lines in the bottom 5% strip
+    n_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(dark_ink, connectivity=8)
+    max_stroke_h = max(6, int(round(0.014 * bbox_h)))
+    for i in range(1, n_lbl):
+        lx, ly, bw, bh, area = stats[i]
+        # Skip tall components attached to shoe bodies touching the top of the strip
+        if ly == 0 and bh > max_stroke_h:
+            continue
+        if bh <= max_stroke_h and bw >= 2.2 * bh:
+            out[y_strip:y_bot + 1, :][labels == i] = 0
+        elif ly > 0 and bh <= max_stroke_h + 2 and area < 0.002 * orig_h * orig_w:
+            out[y_strip:y_bot + 1, :][labels == i] = 0
+
+    # Also zero isolated 1-4px tall horizontal floor-line tails extending outside the shoe sole width
+    rem_strip = out[y_strip:y_bot + 1, :, 3] > 30
+    col_counts = rem_strip.sum(axis=0)
+    thin_cols = (col_counts > 0) & (col_counts <= max(4, int(round(0.008 * bbox_h))))
+    if thin_cols.any():
+        # Only wipe thin columns in the bottom-most 3% below shoe soles
+        sub_h = max(4, int(round(0.03 * bbox_h)))
+        y_sub = max(y_strip, y_bot - sub_h + 1)
+        out[y_sub:y_bot + 1, thin_cols] = 0
+
+    # Tight-crop to remaining opaque pixels (pad=1) and remap head {x, y, w}
+    ys, xs = np.where(out[..., 3] > 20)
+    if len(ys) == 0:
+        return out, head_dict
+    cy0 = max(0, int(ys.min()) - 1)
+    cy1 = min(orig_h, int(ys.max()) + 2)
+    cx0 = max(0, int(xs.min()) - 1)
+    cx1 = min(orig_w, int(xs.max()) + 2)
+    cropped = out[cy0:cy1, cx0:cx1].copy()
+    nh, nw = cropped.shape[:2]
+
+    hx_px = head_dict["x"] * orig_w
+    hy_px = head_dict["y"] * orig_h
+    hw_px = head_dict["w"] * orig_w
+    new_head = {
+        "x": round((hx_px - cx0) / max(nw, 1), 3),
+        "y": round((hy_px - cy0) / max(nh, 1), 3),
+        "w": round(hw_px / max(nw, 1), 3),
+    }
+    return cropped, new_head
 
 
 def erase_mouth(rgba: np.ndarray, head_info):
@@ -196,13 +260,14 @@ def main():
         if lock_rgb is not None:
             clean = normalize_hoodie_color(clean, lock_rgb)
         clean = remove_alpha_specks(clean)
+        clean, res = strip_floor_scribbles_and_crop(clean, res)
 
         out_path = poses_out / p.name
         ok, enc = cv2.imencode(".png", cv2.cvtColor(clean, cv2.COLOR_RGBA2BGRA))
         if ok:
             enc.tofile(str(out_path))
 
-        # Measure feet anchor
+        # Measure feet anchor on final tight-cropped sprite
         h, w = clean.shape[:2]
         mask_bot = clean[int(h * 0.92):, :, 3] > 127
         ax = float(np.median(np.where(mask_bot)[1])) / max(w, 1) if mask_bot.any() else 0.5

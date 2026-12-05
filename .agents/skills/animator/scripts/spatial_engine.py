@@ -3,7 +3,7 @@
 spatial_engine.py - Deterministic zero-token spatial layout solver for scene_blueprint.json.
 
 Reads scene_blueprint.json + actual plate/sprite PNGs and computes:
-  - Plate ground_y via horizontal gradient/line detection.
+  - Plate ground_y via horizontal gradient/line detection restricted to the foreground ground band.
   - Low-clutter open-space coordinates via Canny + Gaussian saliency maps.
   - Semantic slot resolution ('left_third', 'center', 'right_third', 'far_left', 'far_right', 'top_center').
   - Automatic bounding-box collision resolution between narrator, characters, and props.
@@ -37,11 +37,13 @@ SLOT_X = {
 }
 
 
-def detect_ground_y(plate_rgb: np.ndarray, default_y: float = 0.80) -> float:
-    """Detect dominant horizontal ground/horizon line in the lower half of a plate."""
+def detect_ground_y(plate_rgb: np.ndarray, default_y: float = 0.80, portrait: bool = False) -> float:
+    """Detect dominant horizontal foreground ground line (restricted to lower floor band so hills/horizons never float actors)."""
     h, w = plate_rgb.shape[:2]
     gray = cv2.cvtColor(plate_rgb, cv2.COLOR_RGB2GRAY)
-    y_lo, y_hi = int(h * 0.52), int(h * 0.90)
+    y_lo_frac = 0.70 if portrait else 0.74
+    y_hi_frac = 0.88 if portrait else 0.90
+    y_lo, y_hi = int(h * y_lo_frac), int(h * y_hi_frac)
     if y_hi <= y_lo:
         return default_y
     band = gray[y_lo:y_hi, :]
@@ -50,7 +52,8 @@ def detect_ground_y(plate_rgb: np.ndarray, default_y: float = 0.80) -> float:
     if row_energy.max() < 6.0:
         return default_y
     best_row = int(np.argmax(row_energy))
-    return round(float(y_lo + best_row) / h, 3)
+    detected = float(y_lo + best_row) / h
+    return round(min(y_hi_frac, max(y_lo_frac, detected)), 3)
 
 
 def open_space_point(plate_rgb: np.ndarray, x_range=(0.18, 0.82), y_range=(0.25, 0.78)) -> tuple[float, float]:
@@ -94,12 +97,13 @@ def measure_sprite_meta(path: str, hinge_edge: str | None = None, is_center: boo
 def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
     plate_id = scene.get("plate", "")
     plate_path = os.path.join(assets_dir, "plates", f"{plate_id}.png")
+    default_gy = 0.78 if portrait else 0.82
     if os.path.exists(plate_path):
         plate_rgb = read_rgb(plate_path)
-        ground_y = detect_ground_y(plate_rgb, default_y=0.76 if portrait else 0.80)
+        ground_y = detect_ground_y(plate_rgb, default_y=default_gy, portrait=portrait)
     else:
         plate_rgb = None
-        ground_y = 0.76 if portrait else 0.80
+        ground_y = default_gy
 
     narr = scene.get("narrator") or {}
     narr_present = bool(narr.get("present"))
