@@ -417,7 +417,7 @@ def render_text(
     stroke_width=None,
     highlight_scale=1.10,
 ):
-    """Pre-render once: bold text with thin outer halo stroke, separate active_color vs highlight_words (<=1.10x). Returns premultiplied RGBA."""
+    """Pre-render once: bold text with thick outer outline, separate active_color vs highlight_words (<=1.10x). Returns premultiplied RGBA."""
     font = get_font(font_path, px)
     hl_scale = min(1.10, max(1.0, float(highlight_scale or 1.0)))
     hl_px = max(px, int(round(px * hl_scale)))
@@ -468,9 +468,9 @@ def render_text(
     color_rgba = _to_rgba(color, 255)
     accent_rgba = _to_rgba(accent, 255)
     active_rgba = _to_rgba(active_color, 255) if active_color is not None else accent_rgba
-    sf_rgba = _to_rgba(stroke_fill, 210) if stroke_fill is not None else None
-    act_sf_rgba = _to_rgba(active_stroke_fill, 235) if active_stroke_fill is not None else sf_rgba
-    hl_sf_rgba = _to_rgba(highlight_stroke_fill, 235) if highlight_stroke_fill is not None else sf_rgba
+    sf_rgba = _to_rgba(stroke_fill, 255) if stroke_fill is not None else None
+    act_sf_rgba = _to_rgba(active_stroke_fill, 255) if active_stroke_fill is not None else sf_rgba
+    hl_sf_rgba = _to_rgba(highlight_stroke_fill, 255) if highlight_stroke_fill is not None else sf_rgba
 
     x = float(pad)
     for idx, (w, wd, (f_use, is_hl)) in enumerate(zip(words, widths, word_fonts)):
@@ -514,22 +514,16 @@ def stamp_pose(t_since, hold, pop=0.16, fade=0.15):
 
 
 def subtitle_pose(t_since, dur, style="normal"):
-    """(scale, alpha) for unified subtitles: 0.08s pop for 'normal', 0.16s ease_out_back for 'big'."""
+    """(scale, alpha) for unified subtitles: crisp zero-fade alpha=1.0 with snappy 0.06s pop for 'normal'."""
     if t_since < 0 or t_since > dur:
         return None
     if style == "big":
-        p = ease_out_back(t_since / 0.16)
-        scale = 0.62 + 0.38 * p
-        a = c01(t_since / 0.05)
-        if dur - t_since < 0.10:
-            a *= c01((dur - t_since) / 0.10)
-        return scale, a
-    p = ease_out_back(t_since / 0.08)
-    scale = 0.88 + 0.12 * p
-    a = c01(t_since / 0.04)
-    if dur - t_since < 0.06:
-        a *= c01((dur - t_since) / 0.06)
-    return scale, a
+        p = ease_out_back(t_since / 0.14)
+        scale = 0.68 + 0.32 * p
+        return scale, 1.0
+    p = ease_out_back(t_since / 0.06)
+    scale = 0.92 + 0.08 * p
+    return scale, 1.0
 
 
 _overlay_cache = {}
@@ -537,174 +531,8 @@ _widget_cache = {}
 
 
 def draw_widget(canvas, wg, local_t, font_path, W, H):
-    """Render procedural Colored Pencil & Ink Wash animated widgets: 'gauge' or 'meter'."""
-    t0 = float(wg.get("at", 0.0))
-    if local_t < t0:
-        return
-    dur = max(0.05, float(wg.get("dur", 1.2)))
-    hold = wg.get("hold")
-    if hold is not None and local_t > t0 + dur + float(hold) + 0.14:
-        return
-
-    kind = wg.get("kind", "gauge")
-    tau = local_t - t0
-    alpha = c01(tau / 0.10)
-    if hold is not None and local_t > t0 + dur + float(hold):
-        alpha *= 1.0 - c01((local_t - (t0 + dur + float(hold))) / 0.14)
-    if alpha <= 0.01:
-        return
-
-    ease_fn = EASES.get(wg.get("ease", "ease_in_out_cubic"), ease_in_out_cubic)
-    u = ease_fn(c01(tau / dur))
-    from_v = float(wg.get("from_val", 0.0))
-    to_v = float(wg.get("to_val", 1.0))
-    min_v = float(wg.get("min_val", 0.0))
-    max_v = float(wg.get("max_val", 1.0))
-    val = lerp(from_v, to_v, u)
-    norm_v = c01((val - min_v) / max(max_v - min_v, 1e-6))
-
-    size_spec = wg.get("size")
-    if isinstance(size_spec, (list, tuple)) and len(size_spec) == 2:
-        w_px = max(80, int(round(float(size_spec[0]) * W)))
-        h_px = max(60, int(round(float(size_spec[1]) * H)))
-    else:
-        sf = float(wg.get("size_frac", 0.28 if H > W else 0.22))
-        if kind == "gauge":
-            w_px = max(120, int(round(sf * min(W, H) * 1.15)))
-            h_px = max(90, int(round(w_px * 0.78)))
-        else:
-            orient = wg.get("orientation", "vertical")
-            if orient == "horizontal":
-                w_px = max(140, int(round(sf * W * 1.15)))
-                h_px = max(64, int(round(w_px * 0.34)))
-            else:
-                h_px = max(140, int(round(sf * H * 1.05)))
-                w_px = max(72, int(round(h_px * 0.48)))
-
-    label = str(wg.get("label") or "")
-    low_label = str(wg.get("low_label") or "")
-    high_label = str(wg.get("high_label") or "")
-    orient = wg.get("orientation", "vertical")
-    base_col = wg.get("color", "#1E5A8A" if kind == "meter" else "#2E7D32")
-    danger_col = wg.get("danger_color", "#C62828")
-    thresh = float(wg.get("threshold", wg.get("danger_from", 0.75)))
-
-    ckey = (kind, w_px, h_px, label, low_label, high_label, orient, base_col, danger_col, round(thresh, 2), font_path)
-    if ckey not in _widget_cache:
-        cream = (245, 239, 228, 245)  # #F5EFE4
-        ink = (34, 34, 34, 255)       # #222222
-        sw_line = max(2, int(round(min(w_px, h_px) * 0.025)))
-        pil_im = Image.new("RGBA", (w_px, h_px), (0, 0, 0, 0))
-        d = ImageDraw.Draw(pil_im, "RGBA")
-        rad_box = max(10, int(round(min(w_px, h_px) * 0.12)))
-        d.rounded_rectangle([2, 2, w_px - 3, h_px - 3], radius=rad_box, fill=cream, outline=ink, width=sw_line)
-
-        if kind == "gauge":
-            gcx = w_px // 2
-            gcy = int(h_px * 0.74)
-            gr = int(min(w_px * 0.38, h_px * 0.54))
-            # Outer dial arc + danger zone arc
-            bbox = [gcx - gr, gcy - gr, gcx + gr, gcy + gr]
-            d.arc(bbox, start=180, end=360, fill=ink, width=max(3, sw_line + 1))
-            d_ang = int(round(180 + 180 * thresh))
-            d.arc(bbox, start=d_ang, end=360, fill=hex2rgb(danger_col) + (255,), width=max(4, sw_line + 2))
-            # Tick marks
-            for ti in range(9):
-                ang = math.pi * (1.0 - ti / 8.0)
-                r0 = gr * (0.80 if ti % 2 == 0 else 0.86)
-                r1 = gr * 0.97
-                p0 = (gcx + r0 * math.cos(ang), gcy - r0 * math.sin(ang))
-                p1 = (gcx + r1 * math.cos(ang), gcy - r1 * math.sin(ang))
-                d.line([p0, p1], fill=ink, width=max(2, sw_line if ti % 2 == 0 else 1))
-            if label:
-                f_px = max(12, int(round(h_px * 0.12)))
-                fnt = get_font(font_path, f_px)
-                tw = fnt.getlength(label)
-                d.text((gcx - tw / 2, int(h_px * 0.07)), label, font=fnt, fill=ink)
-        else:
-            pad_x = max(12, int(w_px * 0.14))
-            pad_y = max(12, int(h_px * 0.16))
-            f_px = max(11, int(round(min(w_px, h_px) * 0.13)))
-            fnt = get_font(font_path, f_px)
-            if orient == "horizontal":
-                bx0, bx1 = pad_x, w_px - pad_x
-                by0, by1 = int(h_px * 0.40), int(h_px * 0.68)
-                d.rounded_rectangle([bx0, by0, bx1, by1], radius=6, fill=(230, 222, 208, 255), outline=ink, width=sw_line)
-                if label:
-                    tw = fnt.getlength(label)
-                    d.text(((w_px - tw) / 2, int(h_px * 0.10)), label, font=fnt, fill=ink)
-                if low_label:
-                    d.text((bx0, int(h_px * 0.72)), low_label, font=fnt, fill=ink)
-                if high_label:
-                    hw = fnt.getlength(high_label)
-                    d.text((bx1 - hw, int(h_px * 0.72)), high_label, font=fnt, fill=hex2rgb(danger_col) + (255,))
-            else:
-                bx0, bx1 = int(w_px * 0.28), int(w_px * 0.58)
-                by0, by1 = pad_y + (f_px + 4 if label else 0), h_px - pad_y
-                d.rounded_rectangle([bx0, by0, bx1, by1], radius=6, fill=(230, 222, 208, 255), outline=ink, width=sw_line)
-                if label:
-                    tw = fnt.getlength(label)
-                    d.text(((w_px - tw) / 2, 6), label, font=fnt, fill=ink)
-                if high_label:
-                    d.text((bx1 + 6, by0), high_label, font=fnt, fill=hex2rgb(danger_col) + (255,))
-                if low_label:
-                    d.text((bx1 + 6, by1 - f_px - 2), low_label, font=fnt, fill=ink)
-
-        _widget_cache[ckey] = np.array(pil_im)
-
-    base_rgba = _widget_cache[ckey].copy()
-    ink_bgr = (34, 34, 34, 255)
-    fill_rgb = hex2rgb(danger_col if norm_v >= thresh else base_col)
-    fill_rgba = fill_rgb + (240,)
-
-    if kind == "gauge":
-        gcx = w_px // 2
-        gcy = int(h_px * 0.74)
-        gr = int(min(w_px * 0.38, h_px * 0.54))
-        ang = math.pi * (1.0 - norm_v)
-        n_len = gr * 0.84
-        tip = (int(round(gcx + n_len * math.cos(ang))), int(round(gcy - n_len * math.sin(ang))))
-        perp_x = -math.sin(ang) * max(3.0, gr * 0.055)
-        perp_y = -math.cos(ang) * max(3.0, gr * 0.055)
-        poly = np.array([
-            [int(round(gcx + perp_x)), int(round(gcy + perp_y))],
-            [tip[0], tip[1]],
-            [int(round(gcx - perp_x)), int(round(gcy - perp_y))],
-        ], dtype=np.int32)
-        cv2.fillPoly(base_rgba, [poly], fill_rgba, cv2.LINE_AA)
-        cv2.polylines(base_rgba, [poly], True, ink_bgr, max(1, w_px // 90), cv2.LINE_AA)
-        cv2.circle(base_rgba, (gcx, gcy), max(4, int(gr * 0.09)), ink_bgr, -1, cv2.LINE_AA)
-        unit = str(wg.get("unit") or "")
-        if wg.get("show_value", bool(unit)):
-            v_str = f"{int(round(val))}{unit}" if abs(max_v - min_v) >= 5 else f"{val:.1f}{unit}"
-            cv2.putText(base_rgba, v_str, (gcx - len(v_str) * 5, min(h_px - 8, gcy + max(14, int(h_px * 0.16)))),
-                        cv2.FONT_HERSHEY_SIMPLEX, max(0.42, h_px / 220.0), ink_bgr, max(1, h_px // 90), cv2.LINE_AA)
-    else:
-        pad_x = max(12, int(w_px * 0.14))
-        pad_y = max(12, int(h_px * 0.16))
-        f_px = max(11, int(round(min(w_px, h_px) * 0.13)))
-        if orient == "horizontal":
-            bx0, bx1 = pad_x + 3, w_px - pad_x - 3
-            by0, by1 = int(h_px * 0.40) + 3, int(h_px * 0.68) - 3
-            fx = int(round(bx0 + (bx1 - bx0) * norm_v))
-            if fx > bx0:
-                cv2.rectangle(base_rgba, (bx0, by0), (fx, by1), fill_rgba, -1)
-            # Indicator triangle above bar
-            tri = np.array([[fx, by0 - 2], [fx - 5, by0 - 10], [fx + 5, by0 - 10]], dtype=np.int32)
-            cv2.fillPoly(base_rgba, [tri], ink_bgr, cv2.LINE_AA)
-        else:
-            bx0, bx1 = int(w_px * 0.28) + 3, int(w_px * 0.58) - 3
-            by0, by1 = pad_y + (f_px + 4 if label else 0) + 3, h_px - pad_y - 3
-            fy = int(round(by1 - (by1 - by0) * norm_v))
-            if fy < by1:
-                cv2.rectangle(base_rgba, (bx0, fy), (bx1, by1), fill_rgba, -1)
-            # Indicator triangle to the left of bar
-            tri = np.array([[bx0 - 2, fy], [bx0 - 10, fy - 5], [bx0 - 10, fy + 5]], dtype=np.int32)
-            cv2.fillPoly(base_rgba, [tri], ink_bgr, cv2.LINE_AA)
-
-    pm = premult(base_rgba)
-    cx, cy = wg.get("pos", [0.5, 0.35])
-    blit(canvas, pm, cx * W - w_px / 2.0, cy * H - h_px / 2.0, alpha=alpha)
+    """Deprecated no-op (widgets[] are banned in favor of real animated sprites)."""
+    return
 
 
 def draw_overlay(canvas, ov, local_t, font_path, W, H):
@@ -1795,12 +1623,6 @@ def derive_events(bp):
         for ch in s.get("charts", []):
             add(v0 + ch["at"], "chart_tick", s["id"], intensity=1, note="start")
             add(v0 + ch["at"] + ch.get("dur", 1.0), "chart_tick", s["id"], intensity=1, note="end")
-        for wi, wg in enumerate(s.get("widgets", [])):
-            wat = float(wg.get("at", 0.0))
-            wdur = float(wg.get("dur", 1.2))
-            wref = wg.get("id") or wg.get("label") or f"{s['id']}_widget_{wi}"
-            add(v0 + wat, "prop_react", wref, intensity=2, note=wg.get("kind", "gauge"))
-            add(v0 + wat + wdur, "chart_tick", wref, intensity=1, note=f"{wg.get('kind', 'gauge')}_end")
 
         if w["type"] != "end":
             tc = w["trans_start"] + w["trans_dur"] / 2
