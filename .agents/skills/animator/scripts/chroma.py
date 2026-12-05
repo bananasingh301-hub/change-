@@ -3,7 +3,7 @@
 chroma.py - #FF00FF and warm-paper keying for 2D sprites.
 
   magenta_score = min(R, B) - G          (255 on pure magenta, ~0 on ink, cream, white)
-  key_magenta   = smoothstep alpha + magenta despill + speck cleanup
+  key_magenta   = smoothstep alpha + soft pink/smoke despill + speck cleanup
   key_paper     = border-connected flood-fill against sampled corner paper RGB
                   (preserves interior white eyes/teeth inside closed ink outlines)
   slice         = horizontal sheet -> N tight RGBA frames on a shared baseline
@@ -50,26 +50,36 @@ def _crop_rgba(rgba, alpha, h, w, pad=1):
     return rgba[y0:y1, x0:x1]
 
 
-def key_magenta(rgb, lo=40, hi=200, min_area=None, crop=True, pad=1):
+def key_magenta(rgb, lo=32, hi=185, min_area=None, crop=True, pad=1):
     """rgb uint8 HxWx3 -> RGBA uint8 (straight alpha), tight-cropped if crop."""
     h, w = rgb.shape[:2]
     s = magenta_score(rgb).astype(np.float32)
     t = np.clip((s - lo) / float(hi - lo), 0, 1)
     alpha = 1.0 - t * t * (3 - 2 * t)  # smoothstep, 1 = subject
+
+    # Suppress soft pink/magenta tinted smoke/exhaust fringes adjacent to keyed background
+    bg_zero = (alpha <= 0.15).astype(np.uint8)
+    near_bg = cv2.dilate(bg_zero, np.ones((7, 7), np.uint8)) > 0
+    soft_pink = near_bg & (s > 18.0) & (alpha < 0.96)
+    if soft_pink.any():
+        t_soft = np.clip((s[soft_pink] - 18.0) / float(max(lo - 18.0, 1.0)), 0.0, 1.0)
+        alpha[soft_pink] = np.minimum(alpha[soft_pink], 1.0 - t_soft)
+
     alpha = _strip_specks(alpha, h, w, min_area=min_area)
 
-    # despill: un-mix the magenta from partially transparent pixels
+    # despill: un-mix the magenta from partially transparent pixels & soft rim spillover
     c = rgb.astype(np.float32)
     edge = (alpha > 0.0) & (alpha < 0.98)
     a3 = np.maximum(alpha, 0.1)[..., None]
     unmixed = (c - (1 - a3) * MAGENTA) / a3
     out = c.copy()
     out[edge] = np.clip(unmixed[edge], 0, 255)
-    # safety clamp inside the edge band: no channel pair may re-introduce magenta
+    # safety clamp inside edge + soft near-bg pink spill (protects warm rust/skin where R >> B)
     g = out[..., 1]
-    cap = g + 12
+    cap = g + 10
+    spill_zone = edge | (near_bg & (s > 18.0) & (out[..., 2] >= out[..., 0] - 25.0))
     for ch in (0, 2):
-        band = edge & (out[..., ch] > cap)
+        band = spill_zone & (out[..., ch] > cap)
         out[..., ch][band] = cap[band]
     rgba = np.dstack([np.clip(out, 0, 255), alpha * 255.0]).astype(np.uint8)
     rgba[alpha <= 0.0, :3] = 0

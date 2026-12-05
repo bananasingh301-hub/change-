@@ -1,80 +1,63 @@
 ---
 name: topic-selector
-description: Research, validate, and select high-demand, low-competition video topics for stickman explainer videos across 5 Curiosity, Science & Nostalgia Pillars using YouTube curiosity-gap arbitrage, viral public curiosity threads, and real-time trend scoring. Use whenever the user asks to find a video topic, pick what video to make next, research viral YouTube ideas, check YouTube format gaps (Shorts vs Long), or generate a topic brief for script-writer. Does NOT write the full script or design scenes.
+description: Research, validate, and select high-demand, low-competition video topics for stickman explainer videos prioritized around Unhinged True Blunders, Bureaucratic Absurdity, and Bizarre Real-World Incidents using live YouTube Data API v3 research (youtube_research.py) and strict anti-cliche filtering. Use whenever the user asks to find a video topic, pick what video to make next, research viral YouTube ideas, check YouTube format gaps (Shorts vs Long), or generate a topic brief for script-writer. Does NOT write the full script or design scenes.
 ---
 # Topic Selector
 
-Finds high-demand, low-competition curiosity, science, and nostalgia topics and turns the best candidate into a research-backed brief for `script-writer`. Pipeline position: `topic-selector` -> `script-writer` -> TTS voiceover -> `designer` -> `animator` -> `audio-designer` mux.
+Finds under-covered, high-retention topics using live YouTube Data API v3 data (`youtube_research.py`) and turns the best candidate into a verified brief for `script-writer`. Pipeline position: `topic-selector` -> `script-writer` -> TTS voiceover -> `designer` -> Stage 5 Gatekeeper -> `animator` -> `audio-designer` mux.
 
-## When to Use
+## Step 1 - Prioritize Unhinged True Blunders (Anti-Cliche Channel Pillars)
 
-- The user asks for video ideas, viral topics, niche research, or what video to make next.
-- The user wants to check YouTube competition and format gaps (Short vs. Mid-Form vs. Long-Form) around a curiosity, science, survival, or universal human-habit topic.
-- The user wants a research-backed topic brief with real-world physics, biology, or psychology mechanisms for `script-writer`.
+Prioritize **Pillar 1 (Primary Lane)** for 70%+ of uploads. Only pick Pillars 2–4 when they pass the strict Anti-Cliche Filter below:
 
-## Step 1 - Filter by the 5 Stickman Curiosity, Science & Nostalgia Pillars
+1. **Unhinged True Blunders, Bureaucratic Absurdity & Bizarre Real-World Incidents (PRIMARY LANE):** Real historical, engineering, corporate, or everyday disasters where human logic or bureaucracy spiraled out of control (e.g., an athlete mailing himself across the world in a wooden crate, a charity releasing 1.5 million balloons that shut down an airport, a guy buying Google.com for $12, a town where it is literally illegal to die, a bank accidentally wiring $900M).
+2. **Weird, Testable Brain & Perception Glitches:** Specific, lesser-known psychological experiments or sensory misfires viewers can test themselves (e.g., the Strange-Face Illusion, Choice Blindness, Upside-Down Goggles experiment).
+3. **Absurd Survival Math:** Specific extreme survival edge cases driven by real engineering/physics math (e.g., surviving overnight locked inside a bank vault, living undetected inside a giant store, 60-day clockless cave isolation).
+4. **Surreal Everyday Design Traps:** Hidden laws or psychological traps built into everyday spaces (e.g., the Gruen Transfer, fake elevator close-door buttons, why plane cabin lights dim before landing).
 
-Restrict topic discovery **strictly** to these **5 high-retention Stickman Curiosity, Science & Nostalgia Pillars**:
+### Hard Anti-Cliche Ban (The Zack D. Films Filter)
+- **REJECT** recycled "Top 100 Fun Facts" trivia that 3D medical/science Shorts channels have already squeezed dry (e.g., holding in a sneeze, cracking knuckles, swallowing gum, brain freeze, why we yawn, generic "time slows down when falling").
+- If a candidate is a well-known trivia question, **kill it** unless it is rebuilt around a specific, obscure real-world incident with verifiable names, numbers, and absurd consequences.
 
-1. **Absurd Survival ("Could You?"):** Wild survival hypotheticals tested with real biomechanics, physics, and math (e.g., outrunning a T-Rex, surviving bizarre falls, absurd animal matchups).
-2. **Awkward 3 AM Brain & Body Glitches:** Hyper-relatable weird mental or physical sensations explained with real neuroscience and biology (e.g., sudden urges on high ledges, cringing at a 7-year-old memory at 2 AM, holding in a sneeze).
-3. **Impossible Physics Escalations:** Breaking one rule of reality and simulating the real chain-reaction math (e.g., gravity flipping sideways for 3 seconds, everyone jumping at once, extreme speed/scale thought experiments).
-4. **Everyday Paranoia & Myths (Scientifically Tested):** Childhood fears, weird "what if I never..." questions, and urban legends put through real numbers and physics.
-5. **Universal Nostalgia & Unspoken Human Habits ("Things Everybody Does, Nobody Explains Why"):** Shared nostalgic quirks and weird unspoken behaviors everyone secretly does (e.g., racing raindrops on car windows, turning down the radio to see better while parking, childhood perception illusions, awkward universal social reflexes) explained through real psychology, perception science, or evolutionary biology.
+## Step 2 - Live YouTube Data API v3 Validation (`youtube_research.py`)
 
-Reject topics outside these 5 pillars (such as dry political commentary, celebrity gossip, or pure news recaps without a testable scientific, biomechanical, or psychological mechanism) unless the user explicitly requests another niche.
+Never guess view counts or Shorts saturation. Run the local YouTube Data API v3 tool on every candidate topic (it automatically reads `YOUTUBE_API_KEY_shivansh` from `E:\google vids`, repo root, or environment variables):
 
-## Step 2 - Run Curiosity-Gap Demand & Format-Gap Validation
+```bash
+python .agents/skills/topic-selector/scripts/youtube_research.py "<candidate query>" --max 10
+```
 
-Use YouTube search and web search (including viral public curiosity threads on `r/AskScience`, `r/NoStupidQuestions`, `r/Showerthoughts`, and `r/DoesAnybodyElse`) to test every candidate topic under one of two tracks. Never guess view counts or invent social metrics.
+Evaluate every candidate against the **Format-Gap Matrix**:
 
-### Track 1 - Evergreen Curiosity & Format-Gap Arbitrage
+| What `youtube_research.py` Shows | Decision & Target Format |
+| :--- | :--- |
+| Long video (8+ min) has 200K–5M+ views, `shorts_saturated: false` (no dominant <60s Short) | **GREENLIGHT Format A (Short, 45–60s)** |
+| Viral Short exists, but NO deep 2D/storyteller Long breakdown (5–15 min) | **GREENLIGHT Format B (3–5 min) or Format C (10–15 min)** |
+| `shorts_saturated: true` (2+ Shorts already >= 500K views from 3D trivia/explainer channels) | **REJECT for Format A** (either pivot to Format B/C deep story or pick a fresher topic) |
+| Zero demand across YouTube AND web/Reddit threads | **REJECT** |
 
-1. **Demand Proof (YouTube + Public Curiosity Threads):**
-   - Search YouTube for the topic (target **1,000,000+ views** on at least one existing video OR strong multi-hundred-thousand-view demand paired with high-upvote viral public curiosity threads on `r/AskScience`, `r/NoStupidQuestions`, `r/Showerthoughts`, or `r/DoesAnybodyElse`).
-   - Look specifically for **execution gaps** where existing videos are dry textbook lectures, stock-footage slideshows, or shallow 10-second memes with **zero scientific stickman breakdown**.
-2. **Apply the Format-Gap Matrix:**
+## Step 3 - Build the Verified Incident & Fact Bank
 
-| What Exists on YouTube | What Is Missing / Weak | Selected Format |
-| :--- | :--- | :--- |
-| Long video (8+ min) or dry lecture exists, but NO punchy Short (<60s) | Tight 45-second second-person simulation + scientific twist | **Format A** (Short, 35-60s) |
-| Viral Short (<60s) or 10-second meme exists, but NO deep Long explainer (10-15 min) | Escalating stickman simulation + full physics/neuroscience breakdown | **Format C** (Long, 10-15 min) |
-| Both Long and Short exist with 1M+ views | Check for a **stickman-simulation gap** (existing videos are >2 years old, dry talking-head lectures, or stock-footage slideshows with zero visual math or deadpan banter) | **Format B** (Mid-Form, 3-5 min) ONLY if a clear gap exists; otherwise **REJECT** |
-
-### Track 2 - Rising Viral Curiosity / Trend (0-14 Days Old)
-
-Use Track 2 for fresh viral questions, viral challenges, or newly trending scientific findings that have not had time to reach 1M YouTube views:
-
-1. **Check Public Velocity Signals:** Search recent YouTube upload spikes (smaller channels getting 5x-10x normal views), viral `r/AskScience` / `r/NoStupidQuestions` / `r/Showerthoughts` / `r/DoesAnybodyElse` threads, and mainstream science/news coverage. Report only verifiable public signals without fabricating private API counts.
-2. **Score Momentum and Hook (1-10 Scale):**
-   - **Trend Velocity (1-10):** Breadth of public curiosity + rapid view/thread growth.
-   - **Hook Strength (1-10):** Presence of an instant second-person dilemma, counterintuitive scientific verdict, or universal habit call-out in sentence 1.
-   - **Threshold:** Greenlight only if **both scores are 7/10 or higher**. Assign **Format A** for fast single-mechanism questions or **Format B (3-5 min)** for multi-step escalations.
-
-## Step 3 - Build the Verified Science / Psychology Fact Bank
-
-Before outputting the winning topic, run a focused research pass on the winner to collect **4 to 6 concrete, verifiable scientific or psychological facts** so `script-writer` never relies on made-up pop-science myths:
-
-- Exact real-world mechanisms (neuroscience, biomechanics, physics, perception science, or evolutionary biology).
-- Concrete numbers (forces, speeds, pressures, neural delays, probabilities, or thresholds).
-- Relatable visual scale comparisons (so `script-writer` and `designer` can translate abstract units into stickman visuals).
-- The final scientific twist, survival loophole, or evolutionary payoff.
+Run a focused research pass on the winning topic to collect **4 to 6 concrete, verifiable facts** so `script-writer` never relies on pop-science myths or vague filler ("doctors have documented cases"):
+- Exact real-world people, organizations, locations, and mechanisms (never invent dialogue or fake stats).
+- Concrete numbers (dollars, feet, minutes, PSI, temperatures, probabilities).
+- Vivid visual scale comparisons and 4–5 concrete physical props/cutaways the 2D pipeline can animate.
+- The final deadpan twist, loophole, or ironic aftermath.
 
 ## Step 4 - Output Format
 
 Deliver two clear sections in every response:
 
-1. **Candidate Evaluation Table:** Compare the top 3 searched candidates side-by-side (`Topic`, `Pillar`, `Track`, `YouTube & Thread Proof`, `Format Gap`, `Hook Score`, `Decision`).
-2. **Winning `script-writer` Brief:** Provide a structured handoff block for the #1 greenlit topic containing:
+1. **Candidate Evaluation Table:** Compare the top 3 API-checked candidates (`Topic`, `Pillar`, `API View Proof`, `Shorts Saturated?`, `Format Gap`, `Decision`).
+2. **Winning `script-writer` Brief:**
    - **Topic Title and Pillar**
-   - **Validation Proof:** Exact YouTube gap found (with top video title, view count, upload age, and/or viral public curiosity thread signals).
-   - **Target Format:** `Format A (35-60s)`, `Format B (3-5 min)`, or `Format C (10-15 min)` and why this length wins.
-   - **Recommended Hook Type:** Pick the best fit from `script-writer` (`Hook Type A: Mid-Scenario Drop-In`, `Hook Type B: Absurd Scientific Verdict`, `Hook Type C: Universal Habit Call-Out`, or `Hook Type D: Impossible Premise`) plus a 1-sentence opening angle.
-   - **Verified Science / Psychology Fact Bank:** 4 to 6 bulleted concrete mechanisms, numbers, relatable scale comparisons, and the final scientific twist or survival loophole.
+   - **YouTube API Validation Proof:** Exact top video title, channel, view count, duration, and format gap returned by `youtube_research.py`.
+   - **Target Format:** `Format A (45–60s)`, `Format B (3–5 min)`, or `Format C (10–15 min)`.
+   - **Opening Hook Angle (Zero Leading Date, Second-Person `"you"`):** A <= 3-second consequence/action hook using `"you"` — **NEVER** opening with a year or date.
+   - **Verified Fact Bank:** 4 to 6 concrete verifiable facts, numbers, physical props/gags, and the final deadpan payoff.
 
 ## Gotchas
 
-- Never fabricate YouTube view counts, Reddit upvotes, or social metrics. Only cite metrics visible in search results.
-- Never approve a topic outside the **5 Stickman Curiosity, Science & Nostalgia Pillars** unless the user explicitly requests another niche.
-- Never approve pop-science myths without verifying the real underlying physics, biology, or psychology mechanism.
-- Never write the full spoken script inside `topic-selector`; hand off the structured brief so `script-writer` handles prose and TTS formatting.
+- Never fabricate YouTube view counts or skip running `youtube_research.py`.
+- Never greenlight recycled 3D-trivia clichés when `shorts_saturated: true`.
+- Never write the full spoken script inside `topic-selector`; hand off the structured brief to `script-writer`.

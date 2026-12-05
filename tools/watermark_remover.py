@@ -3,8 +3,8 @@
 watermark_remover.py - Remove Gemini star watermarks and Flow 'AI' corner badges from plates and #FF00FF sprites.
 
 Fixes:
-  - Restricts detection to the bottom-right corner zone and masks out dark ink (gray < 175)
-    so line-art edge props never hijack star detection.
+  - Restricts detection to the bottom-right corner zone and adapts to medium-tone textured
+    backgrounds (wood grain, colored pencil washes) so faint 4-pointed stars are reliably caught.
   - Uses clean dilated star-mask Telea inpainting on plates (eliminates reverse-alpha ghosting
     on bright warm-paper/colored-pencil plates).
   - Orientation-aware bottom-right 'AI' badge detector (merges 'A'+'I' glyphs via morphological close
@@ -57,7 +57,7 @@ def detect_watermark(
     gray = roi_rgb.mean(axis=2).astype(np.float32)
     rh, rw = roi_rgb.shape[:2]
 
-    # Local median background suppresses dark ink lines AND adapts to both cream paper and dark washes
+    # Local median background suppresses dark ink lines AND adapts to textured wood, cream paper, and dark washes
     k_bg = min(65, max(15, (min(rh, rw) // 2) | 1))
     pad = k_bg // 2
     g_u8 = np.clip(gray, 0, 255).astype(np.uint8)
@@ -106,7 +106,7 @@ def detect_watermark(
         _, max_wncc, _, ncc_loc = cv2.minMaxLoc(weighted_ncc)
         raw_at_ncc = float(raw_map[ncc_loc[1], ncc_loc[0]])
         ncc_at_loc = float(ncc_map[ncc_loc[1], ncc_loc[0]])
-        if raw_at_ncc > 20.0 and ncc_at_loc >= 0.16:
+        if raw_at_ncc > 14.0 and ncc_at_loc >= 0.13:
             if best is None or max_wncc > best[0]:
                 best = (float(max_wncc), raw_at_ncc, ncc_loc[0] + half, ncc_loc[1] + half, float(r))
         _, max_raw, _, raw_loc = cv2.minMaxLoc(raw_map)
@@ -116,7 +116,7 @@ def detect_watermark(
     if best is not None:
         return best[2], best[3], best[4], best[1]
     if best_raw is not None:
-        return best_raw[1], best_raw[2], best_raw[3], min(best_raw[0], 20.0)
+        return best_raw[1], best_raw[2], best_raw[3], min(best_raw[0], 14.0)
     return rw * 0.72, rh * 0.72, min(rh, rw) * 0.16, 0.0
 
 
@@ -152,8 +152,8 @@ def clean_magenta_corner(roi_rgb: np.ndarray, force: bool = False) -> tuple[np.n
 
     if force:
         cx, cy, radius, score = detect_watermark(roi_rgb)
-        if score > 25.0:
-            star_m = make_superstar_mask((rh, rw), cx, cy, radius * 1.12, ss=4)
+        if score > 16.0:
+            star_m = make_superstar_mask((rh, rw), cx, cy, radius * 1.15, ss=4)
             mask = cv2.dilate((star_m > 0.05).astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1)
             mag_bg = (mask > 0) & (mag_score >= 120)
             fg_hit = (mask > 0) & (mag_score < 120)
@@ -254,12 +254,12 @@ def clean_image(
         prior_center = (0.76 * roi_w, 0.72 * roi_h) if is_portrait else (0.74 * roi_w, 0.68 * roi_h)
         cx, cy, radius, score = detect_watermark(roi, radii=radii, prior_center=prior_center)
         tags = []
-        if score > 25.0 or radius_override is not None:
-            star_m = make_superstar_mask((roi_h, roi_w), cx, cy, radius * 1.12, ss=4)
+        if score > 16.0 or radius_override is not None:
+            star_m = make_superstar_mask((roi_h, roi_w), cx, cy, radius * 1.16, ss=4)
             mask = (star_m > 0.05).astype(np.uint8) * 255
-            mask = cv2.dilate(mask, np.ones((5, 5), np.uint8), iterations=1)
+            mask = cv2.dilate(mask, np.ones((7, 7), np.uint8), iterations=1)
             roi_u8 = roi.astype(np.uint8)
-            final_roi = cv2.inpaint(roi_u8, mask, 4, cv2.INPAINT_TELEA)
+            final_roi = cv2.inpaint(roi_u8, mask, 5, cv2.INPAINT_TELEA)
             out_arr[y0:h, x0:w, :3] = final_roi
             tags.append(f"star inpaint score={score:.1f}")
         else:

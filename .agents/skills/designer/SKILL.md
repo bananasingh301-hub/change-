@@ -4,7 +4,7 @@ description: Design complete, eye-soothing Colored Pencil & Ink Wash visual blue
 ---
 # Designer
 
-Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a render-ready **`scene_blueprint.json`** (semantic slots + motion primitives) and **`image_prompts.md`** sheet.
+Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a render-ready **`scene_blueprint.json`** (semantic slots + motion primitives + explicit physical contact links) and **`image_prompts.md`** sheet.
 
 ## Core Visual Style Lock — Colored Pencil & Ink Wash (Eye-Soothing)
 
@@ -25,31 +25,36 @@ Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a re
 
 For every scene, ask one question: **"What is the fixed world, and what physically changes during these 2–4 seconds?"**
 
-1. **Fixed World (`INTERACTIVE_SCENE` Plate):** Prompt the full, rich Colored Pencil & Ink Wash environment—and explicitly keep the **functional action zone empty** of the moving object so the animated layer has clean room to move (e.g., if a character crosses a space, keep that path clear; if an architectural barrier opens, draw the surrounding structure with the opening clear so only the moving leaf sits on Layer 1/2).
+1. **Fixed World (`INTERACTIVE_SCENE` Plate):** Prompt the full, rich Colored Pencil & Ink Wash environment—and explicitly keep the **functional action zone empty** of the moving object so the animated layer has clean room to move.
 2. **Moving / Changing Parts (`#FF00FF` Sprites):** Break every moving object into separate sprites and assign one of **5 Universal Motion Primitives**:
    - **`TRAVEL` (`KEYFRAME_TRACK` / `PATH_MOVE`):** Object translates across space (`p0 -> p1`) with optional arc, scale, and bounce.
    - **`HINGE` (`KEYFRAME_TRACK` + `hinge_edge: "left"|"right"|"bottom"|"top"`):** Object swings, opens, tilts, or flips around a locked edge anchor (using `rot` and/or `sx`/`sy` perspective squash).
    - **`STATE_SWAP` (`POSE_SEQUENCE`):** 2–3 matched sprites swap **in place** on a word beat with a squash/stretch pop. **Never** spawn multiple separate floating copies elsewhere in the frame when an object/display/part is changing state on a host—pin a single `POSE_SEQUENCE` onto the host's exact location (`attach_to` or matched `(wx, wy)`).
    - **`REACT` (`PROP_REACT` / `ROTATE_CENTER`):** Anchored object shakes, bobs, pops, or spins continuously.
    - **`ENTER_EXIT` (`FORMATION_ENTER` / `DISINTEGRATE`):** Staggered assembly (`rise_up`, `paper_unfold`, `slide_in`, `pop_scale`) or collapse (`shatter_fall`, `collapse_fold`, `scatter_out`).
-   - *(BANNED: Never use `widgets[]` speedometers/meters, `OVERLAY_UI` / `overlays[]`, or `stamps[]` — never put procedural gauge boxes, top text banners, floating label cards, or slam stamps on screen. Depict every concept through real physical story props and characters.)*
-3. **2D Realism Boundary:** Decompose planar 2D movement into layers; keep tangled overlapping physical contact baked into a single `STATE_SWAP` sprite or illustrated beat.
-4. **Strict Script-to-Visual Lock & Bespoke Action Rule:** Every scene must literally depict the exact physical subject, object, and action in that sentence. **NEVER** recycle a generic crouching/jumping stickman pose onto an unrelated line. Ban generic filler backgrounds and ban disembodied floating anatomy clipart hovering in empty rooms.
-5. **No Freestanding Architectural Props:** Never generate a floating doorframe, window frame, or wall as a `#FF00FF` sprite on top of a room plate that already has walls or doors. Architectural openings belong **in the plate**; only a moving leaf/panel (if needed) goes on `#FF00FF`, aligned to the plate's opening.
-6. **No Blank Metaphor Props:** Any metaphor prop (browser tab, phone screen, file folder, chalkboard, sticky note) MUST contain recognizable visual content depicting what is being acted on — never an empty white box — and must visibly animate (shrink, close, crack, wipe, or react) in sync with the narration.
-7. **Mandatory Story Cast, Grounding & Proportional Scale:** Whenever the narration involves `"you"`, a person, or an animal, generate a Template W2 cartoon story character (`character_id`) performing the exact action. Grounded characters and ground-level structures (spectators, furniture, barriers, nets, vehicles) MUST be marked `airborne: false`, stand on `ground_y`, and scale proportionally to each other. Any sprite framed inside a visual container (window, screen, filmstrip, mirror, panel) MUST be centered inside the container's open interior (`anchor: [0.5, 0.5]`), never pasted across its outer border.
-8. **Reveal Decomposition Rule:** Whenever one sprite lifts, opens, or moves away to uncover something underneath, the underlying plate or base sprite MUST depict the *uncovered/revealed* state (never duplicate the covering layer underneath itself).
-9. **Narrator Emotion Match Rule:** Select narrator poses from `global_assets/narrator/manifest.json` whose facial/body emotion strictly matches the sentence's tone (never use angry/scowling poses on upbeat or neutral lines, and never snap between clashing emotions in < 1s).
+   - *(BANNED: Never use `widgets[]` speedometers/meters, `OVERLAY_UI` / `overlays[]`, or `stamps[]`.)*
+3. **Physical Contact, Situational Awareness & Relative Scale Rule:**
+   - Whenever Object B acts directly on Object A (plugging a nozzle, locking a latch, hitting a switch, entering a container, touching a character), you MUST declare `"interact_with": {"target": "object_a_id", "relation": "at_nozzle|on_top|inside|facing_contact", "offset": [dx, dy]}` (or `"attach_to"`) so `spatial_engine.py` places Object B directly against Object A instead of pushing them apart into opposite corners of the yard.
+   - Match realistic **relative scale** and **orientation/angle** between interacting props (e.g., a cork plugging a blower nozzle must be nozzle-sized and tilted to the nozzle angle—never a 4-foot-tall cork standing upright across the screen).
+   - **2D Realism Boundary:** When two objects require tight angled physical contact (such as jamming a stopper into an angled pipe/nozzle or a hand gripping a tool), prefer baking the unplugged -> plugged states into a single **`STATE_SWAP` (`POSE_SEQUENCE`)** sprite so the contact geometry is 100% physically accurate.
+4. **Close-Up Anatomy & Style Cohesion Rule:**
+   - **NEVER** paste cartoon stickman body parts (cartoon eyes, mouths, or hands) onto a realistic human close-up plate. Every close-up reaction (face, eyes, hands) must keep the consistent cartoon story character style end-to-end.
+5. **Strict Script-to-Visual Lock & Bespoke Action Rule:** Every scene must literally depict the exact physical subject, object, and action in that sentence. **NEVER** recycle a generic crouching/jumping stickman pose onto an unrelated line. Ban generic filler backgrounds and ban disembodied floating anatomy clipart hovering in empty rooms.
+6. **No Freestanding Architectural Props:** Never generate a floating doorframe, window frame, or wall as a `#FF00FF` sprite on top of a room plate that already has walls or doors. Architectural openings belong **in the plate**; only a moving leaf/panel (if needed) goes on `#FF00FF`, aligned to the plate's opening.
+7. **No Blank Metaphor Props:** Any metaphor prop (browser tab, phone screen, file folder, chalkboard, sticky note) MUST contain recognizable visual content depicting what is being acted on — never an empty white box — and must visibly animate in sync with the narration.
+8. **Mandatory Story Cast, Grounding & Proportional Scale:** Whenever the narration involves `"you"`, a person, or an animal, generate a Template W2 cartoon story character (`character_id`) performing the exact action. Grounded characters and ground-level structures (spectators, furniture, barriers, nets, vehicles) MUST be marked `airborne: false`, stand on `ground_y`, and scale proportionally to each other. Any sprite framed inside a visual container (window, screen, filmstrip, mirror, panel) MUST be centered inside the container's open interior (`anchor: [0.5, 0.5]`), never pasted across its outer border.
+9. **Reveal Decomposition Rule:** Whenever one sprite lifts, opens, or moves away to uncover something underneath, the underlying plate or base sprite MUST depict the *uncovered/revealed* state (never duplicate the covering layer underneath itself).
+10. **Narrator Emotion Match Rule:** Select narrator poses from `global_assets/narrator/manifest.json` whose facial/body emotion strictly matches the sentence's tone.
 
 ## Scene Modes & Semantic Placement (Zero Guessed Coordinates)
 
-Declare `"visual_mode": "INTERACTIVE_SCENE" | "NARRATOR_BEAT"` on every scene. Output **semantic slots only** (`"slot": "far_left" | "left_third" | "center" | "right_third" | "far_right"`, `"airborne": true/false`, `"hinge_edge": ...`, `"attach_to": ...`); `spatial_engine.py` computes exact `(wx, wy)` coordinates locally from the generated PNGs.
+Declare `"visual_mode": "INTERACTIVE_SCENE" | "NARRATOR_BEAT"` on every scene. Output **semantic slots only** (`"slot": "far_left" | "left_third" | "center" | "right_third" | "far_right"`, `"airborne": true/false`, `"hinge_edge": ...`, `"attach_to": ...`, `"interact_with": ...`); `spatial_engine.py` computes exact `(wx, wy)` coordinates locally from the generated PNGs.
 
 ## Anti-Spam Reuse & Cooldown Rules
 
 - **Visual Gags & Props:** Never reuse the same prop/gag in consecutive scenes. Max **2 scenes** total in Format A Shorts. In Format B/C (5–15 min), a gag may return as a callback only after a **>= 60 second cooldown**.
 - **Background Plates:** Up to **2 scenes** in Format A and **4 scenes** in Format B/C—never identical back-to-back without changing framing (`camera` zoom/pan) or atmosphere (`plate_fx: {"blur": 12}` or `{"tint": "dusk"|"night"|"warm"}`).
-- **Transitions:** Prefer snappy hard cuts (`cut`), directional wipes (`wipe`, `0.12s`), and horizontal motion-blur whip-pans (`whip_pan`, `0.12s`). Avoid sluggish crossfades between illustrated scenes.
+- **Transitions:** Prefer snappy hard cuts (`cut`), directional wipes (`wipe`, `0.12s`), and horizontal motion-blur whip-pans (`whip_pan`, `0.12s`).
 
 ## Positive Prompt Templates (Zero Negative-Word Reliance)
 
@@ -59,6 +64,6 @@ Declare `"visual_mode": "INTERACTIVE_SCENE" | "NARRATOR_BEAT"` on every scene. O
 **Template W2 — Interactive Sprite / Architectural Piece / Story Character (`#FF00FF` Chroma Key):**
 `Solid flat uniform chroma-key magenta (#FF00FF) filling every background pixel edge to edge. Hand-drawn cartoon colored pencil and soft ink wash illustration of [exact object, hinged leaf, or story character with exact pose, clothing in warm earthy/olive/ochre/navy/rust/charcoal tones, and facing direction], matte charcoal ink (#222222) crisp opaque outer contour meeting solid #FF00FF cleanly, soft colored pencil shading strictly inside the outlines, perspective strictly matching [Layer 1 plate camera angle].`
 
-## Pre-Delivery Audit & Human Shot-List Gate
+## Pre-Delivery Audit & Stage 5 Gatekeeper Handoff
 
-Verify before saving: (1) Aspect ratio matches Format A (`9:16`, `1.8–3.5s` per scene, **<= 10% narrator**) vs B/C (`16:9`, **<= 30% narrator**); (2) Every scene > 1.5s has genuine actor/object motion and **zero** `widgets[]`, `overlays[]`, or `stamps[]`; (3) Zero consecutive `NARRATOR_BEAT` scenes and every `NARRATOR_BEAT` reuses the active story plate with `plate_fx: {"blur": 12}`; (4) Zero freestanding doorframe/wall props, zero blank metaphor boxes, zero duplicate floating state-swap copies, and zero recycled generic poses on unrelated lines; (5) Zero pink/purple/magenta/grey-violet shadows inside `#FF00FF` sprites. Then output the 1-line-per-scene plain-English shot list for user approval before Stage 6 Google Flow runs.
+Verify before saving: (1) Aspect ratio matches Format A (`9:16`, `1.8–3.5s` per scene, **<= 10% narrator**) vs B/C (`16:9`, **<= 30% narrator**); (2) Every scene > 1.5s has genuine actor/object motion and **zero** `widgets[]`, `overlays[]`, or `stamps[]`; (3) Zero consecutive `NARRATOR_BEAT` scenes and every `NARRATOR_BEAT` reuses the active story plate with `plate_fx: {"blur": 12}`; (4) All interacting props use `interact_with` / `attach_to` or baked `STATE_SWAP` sprites with realistic relative scale; (5) Zero realistic-vs-cartoon close-up mismatches, zero freestanding doorframes, zero blank metaphor boxes, and zero pink/purple/magenta/grey-violet shadows inside `#FF00FF` sprites. Then output the 1-line-per-scene shot list for the Stage 5 `@shot-list-gatekeeper` check before Stage 6 Google Flow runs.

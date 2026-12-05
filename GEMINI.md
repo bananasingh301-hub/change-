@@ -1,20 +1,20 @@
 # The Honey Badger Pipeline — Master Orchestrator Rules (`GEMINI.md`)
 
-Whenever the user says **"make a video"** (with or without a topic or format override), create `projects/<YYYY-MM-DD_slug>/` with a `state.json` checkpoint tracker and execute **Stages 1 through 9** sequentially (pausing at the mandatory **Stage 5 Human Approval Gate** before Google Flow runs). Always resume from the last completed stage in `state.json` if interrupted.
+Whenever the user says **"make a video"** (with or without a topic or format override), create `projects/<YYYY-MM-DD_slug>/` with a `state.json` checkpoint tracker and execute **Stages 1 through 9** sequentially (running the automated **Stage 5 `@shot-list-gatekeeper` Browser Review** before Google Flow runs). Always resume from the last completed stage in `state.json` if interrupted.
 
 ---
 
 ## Cost & Thinking-Effort Routing
 
 - **Low Effort (Mechanical Stages — Stages 3, 4, 6 `/browser`, 7, 9):** Voiceover chunking/merging, Whisper + Rhubarb + script alignment, Google Flow `/browser` prompt submission & ZIP unpacking, watermark removal/asset copying, and local audio mixing.
-- **Medium Effort (Creative & QA Stages — Stages 1, 2, 5, 8):** Topic research, script writing, decomposed interactive scene/prompt design, and Stage 8 `spatial_engine.py` / `animation_blueprint.json` / `visual-qa-director`.
+- **Medium Effort (Creative & QA Stages — Stages 1, 2, 5, 8):** Topic research, script writing, decomposed interactive scene/prompt design, and Stage 8 `spatial_engine.py` / `build_subtitles.py` / `animation_blueprint.json` / `visual-qa-director`.
 - **High / Extra High Effort:** Reserved strictly for debugging pipeline Python code.
 
 ---
 
 ## Execution Mode Setting
 
-- **DEFAULT (`BROWSER_GEMINI = false`)**: Execute `@topic-selector`, `@script-writer`, and `@designer` directly inside Antigravity using the local `.agents/skills/*/SKILL.md` skills (and `search_web` for Stage 1 research). Do NOT open `gemini.google.com` in the browser unless explicitly requested.
+- **DEFAULT (`BROWSER_GEMINI = false`)**: Execute `@topic-selector`, `@script-writer`, and `@designer` directly inside Antigravity/Hydrogen using the local `.agents/skills/*/SKILL.md` skills (plus `youtube_research.py` for Stage 1). **Exception:** Stage 5 always uses the built-in `/browser` subagent to submit the shot list to `@shot-list-gatekeeper` in `https://gemini.google.com` for automated pre-Flow approval.
 - **OPTIONAL OVERRIDE (`BROWSER_GEMINI = true`)**: Only if the user explicitly requests browser Gemini mode, run `@topic-selector`, `@script-writer`, and `@designer` via `/browser` on `https://gemini.google.com` (**Task Mode -> Model: Neon**).
 
 ---
@@ -22,10 +22,12 @@ Whenever the user says **"make a video"** (with or without a topic or format ove
 ## Workspace Map & Shared Assets
 
 - `global_assets/narrator/` — Mouthless consistent cartoon narrator poses (`poses/*.png`, stripped of baked floor scribbles), `manifest.json` (generated via `tools/prepare_mouthless_narrator.py` with calibrated `head: {x, y, w}` anchors), and Rhubarb mouth cutouts (`A–H`, `X`).
-- `.agents/skills/animator/scripts/spatial_engine.py` — Zero-token local OpenCV spatial layout solver (replaces LLM `spatial-planner` calls).
+- `.agents/skills/topic-selector/scripts/youtube_research.py` — Live YouTube Data API v3 demand & format-gap checker (reads `YOUTUBE_API_KEY_shivansh` from `E:\google vids`, repo root, or env var).
+- `.agents/skills/animator/scripts/spatial_engine.py` — Zero-token local OpenCV spatial layout solver (with `interact_with` physical contact placement & universal frame-boundary clamping).
+- `.agents/skills/animator/scripts/build_subtitles.py` — Zero-token deterministic 100%-coverage subtitle compiler from `words.json`.
 - `honey_badger_brand/` — Brand identity, `style_lock.md`, and `animation_pipeline.md`.
 - `audio_library/` & `sound_design/` — Local SFX (`sfx/`), music (`music/`), ambience (`ambience/`), and `audio_library/manifest.json` (indexed via `index_library.py`).
-- `tools/watermark_remover.py` — Auto-detects Gemini star watermarks and Flow `"AI"` corner badges on plates (dilated Telea inpainting) and overwrites corner watermarks with solid flat `#FF00FF` on sprites (`--chroma-magenta`).
+- `tools/watermark_remover.py` — Auto-detects Gemini star watermarks (including faint stars on textured wood/paper) and Flow `"AI"` corner badges on plates, and overwrites corner watermarks with solid flat `#FF00FF` on sprites (`--chroma-magenta`).
 - `tools/merge_vo.py` — FFmpeg WAV stitcher that trims >0.25s silence gaps between chunks and normalizes to 48 kHz PCM.
 - `scraper/` — Playwright browser automation & Google Vids voiceover recipe (`scraper_agent.py`, `recipes/google_vids_voiceover.json`). Google Flow uses Antigravity's native built-in `/browser` subagent instead.
 - `.agents/skills/` — Local skill definitions and scripts (`topic-selector`, `script-writer`, `designer`, `animator`, `audio-designer`).
@@ -58,22 +60,20 @@ Initialize and update `state.json` after every stage:
 
 ## Stage 1 — Topic Selection (`topic-selector`)
 
-1. By default (`BROWSER_GEMINI = false`), read and follow `.agents/skills/topic-selector/SKILL.md` directly inside Antigravity (using `search_web` for demand/trend validation). *(Only if `BROWSER_GEMINI = true` was explicitly requested: open `/browser` -> `https://gemini.google.com` -> **Task Mode** -> **Neon** -> invoke `@topic-selector`.)*
-2. Research high-demand, low-competition topics per the skill rules.
-3. From the ranked candidate table, select the `#1` greenlit topic with the highest demand/format-gap probability.
+1. Follow `.agents/skills/topic-selector/SKILL.md` (prioritizing **Unhinged True Blunders, Bureaucratic Absurdity & Bizarre Real-World Incidents**; strictly rejecting recycled 3D-trivia clichés).
+2. Run `python .agents/skills/topic-selector/scripts/youtube_research.py "<query>" --max 10` on every candidate topic to verify real YouTube view counts and Shorts/Long format gaps using `YOUTUBE_API_KEY_shivansh`.
+3. Select the `#1` greenlit topic with strong demand and `shorts_saturated: false` (for Format A) or clear Long gap (for Format B/C).
 4. Save the full Winning Brief to `projects/<slug>/topic_brief.md` and mark `stage_1_done: true`.
 
 ---
 
 ## Stage 2 — Script Writing (`script-writer`)
 
-1. By default (`BROWSER_GEMINI = false`), read and follow `.agents/skills/script-writer/SKILL.md` directly inside Antigravity using `projects/<slug>/topic_brief.md`. *(Only if `BROWSER_GEMINI = true`: invoke `@script-writer` in the `gemini.google.com` **Task Mode / Neon** session.)*
+1. Follow `.agents/skills/script-writer/SKILL.md` using `projects/<slug>/topic_brief.md`.
 2. Verify the returned narration is **100% raw TTS-safe text**:
-   - Zero headers, chapter titles, bold labels, or JSON
-   - Zero digits (`0-9`)
-   - Zero symbols (`$ % & @ / #`)
-   - Zero em-dashes or en-dashes
-   If any violations exist, prompt `@script-writer` to scrub them before continuing.
+   - NEVER starts with a spoken date/year; keeps second-person `"you"` immersion; lands the bizarre consequence in <= 3 seconds.
+   - Zero headers, chapter titles, bold labels, JSON, digits (`0-9`), symbols (`$ % & @ / #`), or em/en-dashes.
+   - Zero debunked pop-science myths, zero vague filler (*"doctors have documented cases"*), and zero school-nurse/PSA endings.
 3. Save the clean script to `projects/<slug>/script.txt` and mark `stage_2_done: true`.
 
 ---
@@ -105,16 +105,21 @@ Initialize and update `state.json` after every stage:
 
 ---
 
-## Stage 5 — Visual Design (`designer`) & MANDATORY Human Approval Gate
+## Stage 5 — Visual Design (`designer`) & Automated `@shot-list-gatekeeper` Browser Gate
 
 1. Follow `.agents/skills/designer/SKILL.md` using `projects/<slug>/script.txt`, `projects/<slug>/words.json`, and `global_assets/narrator/manifest.json`.
 2. Enforce:
    - Format A = `9:16` portrait (`1080x1920`, **<= 10% narrator**, `1.8–3.5s` scenes); Format B/C = `16:9` landscape (`1920x1080`, **<= 30% narrator**).
    - Zero `widgets[]`, `overlays[]`, or `stamps[]`.
-   - Colored Pencil & Ink Wash style, bespoke per-beat story acting, in-location blurred narrator plates only (`plate_fx: {"blur": 12}`), and anti-spam gag/plate cooldowns.
+   - Explicit `interact_with` / `attach_to` (or baked `STATE_SWAP`) for all physically interacting props, zero realistic-vs-cartoon close-up mismatches, in-location blurred narrator plates only (`plate_fx: {"blur": 12}`), and anti-spam gag/plate cooldowns.
 3. Save `projects/<slug>/scene_blueprint.json` (semantic slots only — no guessed pixel coords) and `projects/<slug>/image_prompts.md`.
 4. Mark `stage_5_done: true` (leave `stage_5_approved: false`).
-5. **MANDATORY HUMAN APPROVAL PAUSE (STOP BEFORE FLOW):** Print a compact plain-English shot list (1 line per scene: `sXX | 0:00-0:03 | Spoken Line | Plate | Moving Actors & Action`) plus the narrator runtime % and unique asset count, then **STOP and wait for user approval**. Do **NOT** launch Stage 6 Google Flow until the user explicitly approves (at which point set `stage_5_approved: true`). If the user rejects any scene, revise `scene_blueprint.json` and `image_prompts.md` first.
+5. **AUTOMATED GEMINI BROWSER GATE (DO NOT PAUSE FOR HUMAN — RUN VIA `/browser`):**
+   - Build the compact 1-line-per-scene shot list (`sXX | 0:00-0:03 | Spoken Line | Plate | Moving Actors & Action`) plus narrator runtime % and unique asset count.
+   - Open `https://gemini.google.com` using the built-in `/browser` subagent, type `@shot-list-gatekeeper` followed by the pasted shot list, and submit it.
+   - Wait for Gemini's response:
+     - If **`VERDICT: APPROVED`**: set `stage_5_approved: true` in `state.json` and immediately proceed to Stage 6 Google Flow.
+     - If **`VERDICT: REVISE`**: apply every listed fix to `scene_blueprint.json` and `image_prompts.md` (and `script.txt` only if a script flaw was flagged prior to VO lock), then re-submit the updated shot list with `@shot-list-gatekeeper` (max **2 revision loops**). Once `VERDICT: APPROVED` is returned, set `stage_5_approved: true` and proceed to Stage 6.
 
 ---
 
@@ -143,12 +148,13 @@ Initialize and update `state.json` after every stage:
 
 ## Stage 8 — 2.5D Animation & Silent Render (`animator`)
 
-1. Run the zero-token local spatial solver (do NOT invoke LLM `spatial-planner`):
+1. Run BOTH zero-token local solvers (never hand-type `subtitles[]` or guess coordinates):
    ```bash
    python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
+   python .agents/skills/animator/scripts/build_subtitles.py projects/<slug>/words.json --format A --out projects/<slug>/subtitles_seed.json
    ```
-2. Compile `projects/<slug>/animation_blueprint.json` with `"lipsync": true`, `"rhubarb_json": "mouths.json"`, real `words[]` inside `subtitles[]`, `KEYFRAME_TRACK` / `attach_to` / `plate_fx`, and `whip_pan` transitions (strictly zero `widgets[]`, `overlays[]`, or `stamps[]`).
-3. Run `validate_blueprint.py`, half-res preview + `qa_sheets.py --batch` QA check (max 2 retries), then full render `silent.mp4` + `events.json`.
+2. Compile `projects/<slug>/animation_blueprint.json` with `"lipsync": true`, `"rhubarb_json": "mouths.json"`, 100% of cues from `subtitles_seed.json`, `KEYFRAME_TRACK` / `attach_to` / `plate_fx`, and `whip_pan` transitions (strictly zero `widgets[]`, `overlays[]`, or `stamps[]`).
+3. Run `validate_blueprint.py` (must pass with `0 error(s)` — NEVER pass `--force`), half-res preview + `qa_sheets.py --batch` QA check (max 2 retries), then full render `silent.mp4` + `events.json`.
 4. Mark `stage_8_done: true`.
 
 ---

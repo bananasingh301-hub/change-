@@ -6,7 +6,8 @@ Reads scene_blueprint.json + actual plate/sprite PNGs and computes:
   - Plate ground_y via horizontal gradient/line detection restricted to the foreground ground band.
   - Low-clutter open-space coordinates via Canny + Gaussian saliency maps.
   - Semantic slot resolution ('left_third', 'center', 'right_third', 'far_left', 'far_right', 'top_center').
-  - Automatic bounding-box collision resolution between narrator, characters, and props.
+  - Automatic bounding-box collision resolution between narrator, characters, and props
+    (respecting explicit physical-contact 'interact_with' and 'attach_to' targets).
   - Auto-anchor calibration (feet, hinge_left, hinge_right, center) + universal frame-boundary clamping.
 
 Usage:
@@ -114,12 +115,15 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
     aspect_ratio_wh = (16.0 / 9.0) if portrait else (9.0 / 16.0)
     narr_half_w = 0.5 * 0.38 * 0.65 * aspect_ratio_wh
     placed = [(narr_wx, narr_half_w)] if narr_present else []
+    solved_by_id: dict[str, dict] = {}
     actors_out = []
     for idx, a in enumerate(scene.get("actors", [])):
         role = a.get("role", "prop")
         slot = a.get("slot")
         airborne = bool(a.get("airborne", False))
         hinge = a.get("hinge_edge")
+        interact = a.get("interact_with") if isinstance(a.get("interact_with"), dict) else None
+        interact_target = solved_by_id.get(interact.get("target")) if interact else None
 
         spr_name = (
             a.get("sprite")
@@ -133,13 +137,30 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
         smeta = measure_sprite_meta(
             spr_path,
             hinge_edge=hinge,
-            is_center=(airborne or a.get("motion") == "ROTATE_CENTER" or a.get("class") == "ROTATE_CENTER"),
+            is_center=(
+                airborne
+                or (interact_target is not None)
+                or a.get("motion") == "ROTATE_CENTER"
+                or a.get("class") == "ROTATE_CENTER"
+            ),
         )
         est_wh = float(a.get("world_h", 0.34)) * float(a.get("scale", 1.0))
         half_w = min(0.45, max(0.06, 0.5 * est_wh * smeta["aspect"] * aspect_ratio_wh))
 
         if "wx" in a:
             wx = float(a["wx"])
+        elif interact_target is not None:
+            rel = str(interact.get("relation", "facing_contact"))
+            off = interact.get("offset")
+            if isinstance(off, (list, tuple)) and len(off) == 2:
+                wx = interact_target["wx"] + float(off[0])
+            elif rel == "at_nozzle":
+                wx = interact_target["wx"] + 0.85 * interact_target["half_w"] + 0.35 * half_w
+            elif rel in ("on_top", "inside"):
+                wx = interact_target["wx"]
+            else:
+                wx = interact_target["wx"] + 0.75 * (interact_target["half_w"] + half_w)
+            wx = min(0.90, max(0.10, wx))
         elif slot in SLOT_X:
             wx = SLOT_X[slot]
         elif plate_rgb is not None and airborne:
@@ -150,8 +171,8 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
             base_slots = [0.62, 0.36, 0.78, 0.24] if (narr_present and narr_wx < 0.45) else [0.50, 0.28, 0.72, 0.84]
             wx = base_slots[idx % len(base_slots)]
 
-        # Bounding-box horizontal separation pass using measured sprite half-widths
-        if not a.get("attach_to") and not hinge and "wx" not in a:
+        # Bounding-box horizontal separation pass (skipped for attach_to, hinge, explicit wx, and interact_with contact props)
+        if not a.get("attach_to") and not hinge and "wx" not in a and interact_target is None:
             def _overlaps(cx):
                 return any(abs(cx - px) < max(0.14, 0.95 * (half_w + phw)) for px, phw in placed)
             if _overlaps(wx):
@@ -162,12 +183,24 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
                     wx = clear[0]
                 elif placed:
                     wx = max(valid, key=lambda c: min(abs(c - px) - 0.95 * (half_w + phw) for px, phw in placed))
-        if not a.get("attach_to"):
+        if not a.get("attach_to") and interact_target is None:
             placed.append((wx, half_w))
 
         anchor = a.get("anchor") or smeta["anchor"]
         if "wy" in a:
             wy = float(a["wy"])
+        elif interact_target is not None:
+            rel = str(interact.get("relation", "facing_contact"))
+            off = interact.get("offset")
+            t_cy = interact_target["wy"] - (interact_target["anchor"][1] - 0.5) * interact_target["est_wh"]
+            if isinstance(off, (list, tuple)) and len(off) == 2:
+                wy = interact_target["wy"] + float(off[1])
+            elif rel == "on_top":
+                wy = interact_target["wy"] - interact_target["anchor"][1] * interact_target["est_wh"]
+            elif rel in ("at_nozzle", "inside", "facing_contact"):
+                wy = t_cy
+            else:
+                wy = interact_target["wy"]
         elif airborne:
             wy = 0.44 if portrait else 0.42
         elif hinge in ("left", "right"):
@@ -176,7 +209,7 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
             wy = ground_y
 
         # Universal vertical frame-boundary clamping (prevents top-edge clipping & subtitle collision across all motions)
-        if not a.get("attach_to") and "wy" not in a:
+        if not a.get("attach_to") and "wy" not in a and interact_target is None:
             ay = float(anchor[1])
             top_margin = 0.04
             sub_safe_y = 0.68 if portrait else 0.79
@@ -192,14 +225,20 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
                 if wy < min_wy:
                     wy = min(0.92, min_wy)
 
-        actors_out.append({
+        solved_entry = {
             "id": a["id"],
             "wx": round(wx, 3),
             "wy": round(wy, 3),
             "anchor": anchor,
             "airborne": airborne,
-            "layer": a.get("layer", 2 if (airborne or role == "character") else 1),
-        })
+            "layer": a.get("layer", 2 if (airborne or role == "character" or interact_target is not None) else 1),
+        }
+        actors_out.append(solved_entry)
+        solved_by_id[a["id"]] = {
+            **solved_entry,
+            "half_w": half_w,
+            "est_wh": est_wh,
+        }
 
     # Safe overlay / speech-bubble anchor from saliency map
     if plate_rgb is not None:

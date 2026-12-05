@@ -553,7 +553,7 @@ def lint(bp, assets_dir=None, font_path=None):
         if onscreen > 12:
             warn(sid, f"{onscreen} sprites in one scene (visual clutter)")
 
-        # ---- zero-token geometry checks (multi-frame top-edge clipping, grounded levitation, detached shadows, narrator overlap, cast consistency, facing vectors)
+        # ---- zero-token geometry checks (multi-frame top-edge clipping, grounded levitation <=0.07, detached shadows, narrator overlap, cast consistency, facing vectors)
         t_sample = min(solo * 0.5, max(0.0, dur * 0.5))
         char_boxes = []
         prop_boxes = []
@@ -649,7 +649,7 @@ def lint(bp, assets_dir=None, font_path=None):
             anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
             box = _bbox_norm(st["wx"], st["wy"], sp_m["world_h"], st["scale"], anc, aspects.get(sname, 0.55), Wpx, Hpx)
 
-            # Universal grounded-actor levitation & detached-shadow gates (using actual rendered bottom y_bot)
+            # Universal grounded-actor levitation (tight 0.07 tolerance) & detached-shadow gates
             is_airborne = bool(a.get("airborne", False))
             _, _, _, by1_box = box
             elevated_off_ground = abs(by1_box - plate_ground_y) > 0.10
@@ -666,15 +666,15 @@ def lint(bp, assets_dir=None, font_path=None):
                 and not a.get("hinge_edge")
                 and a.get("class") not in ("ROTATE_CENTER", "SWAY_BOTTOM")
                 and anc[1] >= 0.85
-                and by1_box < plate_ground_y - 0.16
+                and by1_box < plate_ground_y - 0.07
             ):
                 if is_char:
                     err(
                         sid,
-                        f"grounded character '{a['id']}' floats mid-air at y_bot={by1_box:.2f} (plate ground_y={plate_ground_y:.2f}); "
+                        f"grounded character '{a['id']}' floats above floor at y_bot={by1_box:.2f} (plate ground_y={plate_ground_y:.2f}, max 0.07 offset); "
                         f"set wy near ground_y or explicitly mark airborne=true with anchor=[0.5, 0.5]",
                     )
-                else:
+                elif by1_box < plate_ground_y - 0.14:
                     warn(
                         sid,
                         f"non-airborne prop '{a['id']}' sits at y_bot={by1_box:.2f} far above ground_y={plate_ground_y:.2f} "
