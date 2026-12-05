@@ -1,6 +1,6 @@
 # The Honey Badger Pipeline — Master Orchestrator Rules (`GEMINI.md`)
 
-Whenever the user says **"make a video"** (with or without a topic or format override), create `projects/<YYYY-MM-DD_slug>/` with a `state.json` checkpoint tracker and execute **Stages 1 through 9** sequentially. Always resume from the last completed stage in `state.json` if interrupted.
+Whenever the user says **"make a video"** (with or without a topic or format override), create `projects/<YYYY-MM-DD_slug>/` with a `state.json` checkpoint tracker and execute **Stages 1 through 9** sequentially (pausing at the mandatory **Stage 5 Human Approval Gate** before Google Flow runs). Always resume from the last completed stage in `state.json` if interrupted.
 
 ---
 
@@ -21,11 +21,11 @@ Whenever the user says **"make a video"** (with or without a topic or format ove
 
 ## Workspace Map & Shared Assets
 
-- `global_assets/narrator/` — Mouthless consistent cartoon narrator poses (`poses/*.png`), `manifest.json` (generated via `tools/prepare_mouthless_narrator.py` with calibrated `head: {x, y, w}` anchors), and Rhubarb mouth cutouts (`A–H`, `X`).
+- `global_assets/narrator/` — Mouthless consistent cartoon narrator poses (`poses/*.png`, stripped of baked floor scribbles), `manifest.json` (generated via `tools/prepare_mouthless_narrator.py` with calibrated `head: {x, y, w}` anchors), and Rhubarb mouth cutouts (`A–H`, `X`).
 - `.agents/skills/animator/scripts/spatial_engine.py` — Zero-token local OpenCV spatial layout solver (replaces LLM `spatial-planner` calls).
 - `honey_badger_brand/` — Brand identity, `style_lock.md`, and `animation_pipeline.md`.
 - `audio_library/` & `sound_design/` — Local SFX (`sfx/`), music (`music/`), ambience (`ambience/`), and `audio_library/manifest.json` (indexed via `index_library.py`).
-- `tools/watermark_remover.py` — Auto-detects Gemini watermarks on plates (dilated star-mask Telea inpainting) and overwrites corner watermarks with solid flat `#FF00FF` on sprites (`--chroma-magenta`).
+- `tools/watermark_remover.py` — Auto-detects Gemini star watermarks and Flow `"AI"` corner badges on plates (dilated Telea inpainting) and overwrites corner watermarks with solid flat `#FF00FF` on sprites (`--chroma-magenta`).
 - `tools/merge_vo.py` — FFmpeg WAV stitcher that trims >0.25s silence gaps between chunks and normalizes to 48 kHz PCM.
 - `scraper/` — Playwright browser automation & Google Vids voiceover recipe (`scraper_agent.py`, `recipes/google_vids_voiceover.json`). Google Flow uses Antigravity's native built-in `/browser` subagent instead.
 - `.agents/skills/` — Local skill definitions and scripts (`topic-selector`, `script-writer`, `designer`, `animator`, `audio-designer`).
@@ -46,6 +46,7 @@ Initialize and update `state.json` after every stage:
   "stage_3_done": false,
   "stage_4_done": false,
   "stage_5_done": false,
+  "stage_5_approved": false,
   "stage_6_done": false,
   "stage_7_done": false,
   "stage_8_done": false,
@@ -104,16 +105,22 @@ Initialize and update `state.json` after every stage:
 
 ---
 
-## Stage 5 — Visual Design (`designer`)
+## Stage 5 — Visual Design (`designer`) & MANDATORY Human Approval Gate
 
 1. Follow `.agents/skills/designer/SKILL.md` using `projects/<slug>/script.txt`, `projects/<slug>/words.json`, and `global_assets/narrator/manifest.json`.
-2. Enforce Format A = `9:16` portrait (`1080x1920`) and Format B/C = `16:9` landscape (`1920x1080`), Colored Pencil & Ink Wash style, decomposed interactive scenes, and anti-spam gag/plate cooldowns.
+2. Enforce:
+   - Format A = `9:16` portrait (`1080x1920`, **<= 10% narrator**, `1.8–3.5s` scenes); Format B/C = `16:9` landscape (`1920x1080`, **<= 30% narrator**).
+   - Zero `widgets[]`, `overlays[]`, or `stamps[]`.
+   - Colored Pencil & Ink Wash style, bespoke per-beat story acting, in-location blurred narrator plates only (`plate_fx: {"blur": 12}`), and anti-spam gag/plate cooldowns.
 3. Save `projects/<slug>/scene_blueprint.json` (semantic slots only — no guessed pixel coords) and `projects/<slug>/image_prompts.md`.
-4. Mark `stage_5_done: true`.
+4. Mark `stage_5_done: true` (leave `stage_5_approved: false`).
+5. **MANDATORY HUMAN APPROVAL PAUSE (STOP BEFORE FLOW):** Print a compact plain-English shot list (1 line per scene: `sXX | 0:00-0:03 | Spoken Line | Plate | Moving Actors & Action`) plus the narrator runtime % and unique asset count, then **STOP and wait for user approval**. Do **NOT** launch Stage 6 Google Flow until the user explicitly approves (at which point set `stage_5_approved: true`). If the user rejects any scene, revise `scene_blueprint.json` and `image_prompts.md` first.
 
 ---
 
 ## Stage 6 — Image Generation (Google Flow)
+
+*(Prerequisite: `stage_5_approved: true` in `state.json`.)*
 
 1. Run the **entire workflow using Antigravity's native built-in `/browser` subagent** (do NOT use `scraper/` Playwright scripts for Flow): navigate to Google Flow, open a fresh Flow project, and configure generation settings once (matching aspect ratio and 2K resolution where available).
 2. **Skip Narrator Prompts — Generate Everything Else in Flow:** Skip all narrator poses (`global_assets/narrator/`). Queue every `INTERACTIVE_SCENE` Colored Pencil & Ink Wash plate (Template W1) and `#FF00FF` interactive sprite/character/prop sheet (Template W2) listed in `image_prompts.md`.
@@ -140,7 +147,7 @@ Initialize and update `state.json` after every stage:
    ```bash
    python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
    ```
-2. Compile `projects/<slug>/animation_blueprint.json` with `"lipsync": true`, `"rhubarb_json": "mouths.json"`, real `words[]` inside `subtitles[]`, `KEYFRAME_TRACK` / `attach_to` / `widgets[]` / `plate_fx`, and `whip_pan` transitions (never use `overlays[]` or `stamps[]`).
+2. Compile `projects/<slug>/animation_blueprint.json` with `"lipsync": true`, `"rhubarb_json": "mouths.json"`, real `words[]` inside `subtitles[]`, `KEYFRAME_TRACK` / `attach_to` / `plate_fx`, and `whip_pan` transitions (strictly zero `widgets[]`, `overlays[]`, or `stamps[]`).
 3. Run `validate_blueprint.py`, half-res preview + `qa_sheets.py --batch` QA check (max 2 retries), then full render `silent.mp4` + `events.json`.
 4. Mark `stage_8_done: true`.
 

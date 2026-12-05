@@ -13,12 +13,12 @@ STYLE LOCK (WORLD): Soft, eye-soothing hand-drawn colored pencil and gentle ink 
 ## 2. Narrator + Interactive Cast Style Lock
 
 ```text
-STYLE LOCK (NARRATOR): The main cartoon host narrator is sourced strictly from `global_assets/narrator/manifest.json` (`poses/*.png`, `mouthless: true`, calibrated `head: {x, y, w}` anchors for active Rhubarb Lip Sync `A–H`, `X`), normalized to a single consistent outfit/hoodie color (`55,62,72`). Never write image prompts for the narrator. Keep narrator presence intentional (~35–55% of runtime, concentrated on hooks, reactions, and pivots).
+STYLE LOCK (NARRATOR): The main cartoon host narrator is sourced strictly from `global_assets/narrator/manifest.json` (`poses/*.png`, `mouthless: true`, stripped of baked floor scribbles, calibrated `head: {x, y, w}` anchors for active Rhubarb Lip Sync `A–H`, `X`), normalized to a single consistent outfit/hoodie color (`55,62,72`). Never write image prompts for the narrator. Keep narrator presence <= 10% on Format A Shorts and <= 30% on Format B/C Long-form, always in-location over the active story plate with `plate_fx: {"blur": 12}` (never random generic rooms).
 ```
 
 ---
 
 ## Chroma-Key Sprites (`#FF00FF`)
 
-- **Interactive Props, Hinged Architectural Pieces & Story Characters:** Generated fresh in Google Flow on solid uniform `#FF00FF` using Template W2 (matte charcoal `#222222` outer ink contour meeting `#FF00FF` cleanly, colored pencil & soft ink wash strictly inside outlines).
-- **Zero Magenta Inside Sprites:** Never include pink, purple, violet, magenta, or salmon anywhere inside a `#FF00FF` sprite (`min(R, B) - G` keying safety).
+- **Interactive Props, Hinged Leaves & Story Characters:** Generated fresh in Google Flow on solid uniform `#FF00FF` using Template W2 (matte charcoal `#222222` outer ink contour meeting `#FF00FF` cleanly, warm colored pencil & soft ink wash strictly inside outlines).
+- **Chroma-Safe Tones Only:** Never include pink, purple, violet, magenta, salmon, or cool grey-violet/lavender shadows inside a `#FF00FF` sprite (`min(R, B) - G` keying safety — use warm earthy, olive, ochre, muted navy, rust, or neutral charcoal tones).

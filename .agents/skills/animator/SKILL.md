@@ -1,6 +1,6 @@
 ---
 name: animator
-description: Compile frame-accurate 2.5D animation blueprints (animation_blueprint.json), motion class assignments, 3-layer camera keyframes, optional Rhubarb lip-sync anchors, procedural FX, two-color word-synced subtitles, and FFmpeg render commands for stickman explainer videos built on OpenCV, NumPy, PIL, and FFmpeg. Use whenever the user wants to animate a scene blueprint, map motion curves for pre-generated or Google Flow images, key #FF00FF sprites, generate animation_blueprint.json, export events.json for audio-designer, or render silent.mp4. Does NOT write scripts, generate audio, or write image generation prompts.
+description: Compile frame-accurate 2.5D animation blueprints (animation_blueprint.json), motion class assignments, 3-layer camera keyframes, optional Rhubarb lip-sync anchors, procedural FX, crisp dark-outlined word-synced subtitles, and FFmpeg render commands for stickman explainer videos built on OpenCV, NumPy, PIL, and FFmpeg. Use whenever the user wants to animate a scene blueprint, map motion curves for pre-generated or Google Flow images, key #FF00FF sprites, generate animation_blueprint.json, export events.json for audio-designer, or render silent.mp4. Does NOT write scripts, generate audio, or write image generation prompts.
 ---
 # Animator
 
@@ -8,14 +8,14 @@ Turns `designer`'s storyboard (`scene_blueprint.json`) and pre-keyed/Google Flow
 
 ## Scope
 
-- **In scope:** Assigning per-actor motion classes, calculating normalized world coordinates `(wx, wy)` and trajectories, setting 3-layer parallax camera keyframes, configuring Rhubarb mouth anchors and idle motion, parameterizing procedural FX and PIL stamps, running pre-render validation, and generating `render.py` / `chroma.py` execution commands.
+- **In scope:** Assigning per-actor motion classes, calculating normalized world coordinates `(wx, wy)` and trajectories, setting 3-layer parallax camera keyframes, configuring Rhubarb mouth anchors and idle motion, parameterizing procedural FX and crisp word-synced subtitles, running pre-render validation, and generating `render.py` / `chroma.py` execution commands.
 - **Out of scope:** Writing spoken scripts, designing new visual concepts or image prompts, generating TTS voiceovers, or mixing audio.
 
 ## Inputs and Outputs
 
 | Input | Notes |
 | :--- | :--- |
-| `scene_blueprint.json` | Visual storyboard, scene timings, modes (`formation`, `simple`, `disintegration`), transitions, and stamps from `designer`. |
+| `scene_blueprint.json` | Approved visual storyboard, scene timings, modes (`formation`, `simple`, `disintegration`), and transitions from `designer`. |
 | Asset folder (`plates/` and `sprites/`) | Pre-generated plates and `#FF00FF` sprites (including Google Flow exports). |
 | `mouths.json` | Rhubarb Lip Sync JSON (`A–H`, `X`) — enabled by default (`"lipsync": true`) with mouthless narrator poses (`"mouthless": true`). |
 
@@ -28,9 +28,9 @@ Turns `designer`'s storyboard (`scene_blueprint.json`) and pre-keyed/Google Flow
    ```bash
    python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
    ```
-3. **Animator** -> Aligns `words.json` via `align_words_to_script()` (if not already aligned) and compiles `animation_blueprint.json` from `scene_blueprint.json`, `spatial_seed.json`, `words.json`, `"lipsync": true` + `"rhubarb_json": "mouths.json"` (referencing mouthless poses from `global_assets/narrator/manifest.json` with `mouthless: true` and calibrated `head: {x, y, w}`), `KEYFRAME_TRACK`/`attach_to`/`plate_fx`/`camera.shakes`/`whip_pan`/`widgets[]`, and unified two-color `subtitles[]` (`"style": "normal"`, required `words[]`, inline `highlight_words[]`).
-4. `validate_blueprint.py` -> Hard deterministic gate (exit code `0`: enforces Format A `9:16` / Format B-C `16:9` aspect lock, `INTERACTIVE_SCENE`/`STAGE` non-frozen actor motion, `narrator/` ban in `actors[]`, `character_id` consistency lock, narrator overlap `<= 35%` characters / `<= 25%` props, facing vectors, `size_frac <= 0.062` on `9:16`, anti-spam plate/prop cooldowns, and subtitle bounds).
-5. `render.py --scene sXX --scale 0.5` + `qa_sheets.py --batch` -> Generates 4x3 mega-contact-sheets (up to 4 scenes per PNG, start/mid/end) + selective `_onion.png` ONLY for scenes containing `PATH_MOVE`, `STEP_WALK`, or `DISINTEGRATE`.
+3. **Animator** -> Aligns `words.json` via `align_words_to_script()` (if not already aligned) and compiles `animation_blueprint.json` from `scene_blueprint.json`, `spatial_seed.json`, `words.json`, `"lipsync": true` + `"rhubarb_json": "mouths.json"` (referencing mouthless poses from `global_assets/narrator/manifest.json` with `mouthless: true` and calibrated `head: {x, y, w}`), `KEYFRAME_TRACK`/`attach_to`/`plate_fx`/`camera.shakes`/`whip_pan` (strictly zero `widgets[]`/`overlays[]`/`stamps[]`), and unified two-color `subtitles[]` (`"style": "normal"`, required `words[]`, inline `highlight_words[]`).
+4. `validate_blueprint.py` -> Hard deterministic gate (exit code `0`: enforces Format A `9:16` <= 10% narrator / Format B-C `16:9` <= 30% narrator, zero consecutive `NARRATOR_BEAT` scenes, `widgets[]`/`overlays[]`/`stamps[]` ban, `INTERACTIVE_SCENE`/`STAGE` non-frozen actor motion, `narrator/` ban in `actors[]`, `character_id` consistency lock, narrator overlap `<= 35%` characters / `<= 25%` props, facing vectors, `size_frac <= 0.062` on `9:16`, anti-spam plate/prop cooldowns, and subtitle bounds).
+5. `render.py --scene sXX --scale 0.5` + `qa_sheets.py --batch` -> Generates 4x3 mega-contact-sheets (up to 4 scenes per PNG, start/mid/end) + selective `_onion.png` ONLY for scenes containing `PATH_MOVE`, `STEP_WALK`, `DISINTEGRATE`, or `KEYFRAME_TRACK`.
 6. **QA Sub-Agent (Batched)** -> Evaluates each 4-scene batch (`QAVerdict[]`). If any scenes `FAIL`, apply `patches[]`, re-validate, re-render ONLY the failed scenes into 1 fresh batch, and run 1 fresh QA check (max **2 retries**). Once all pass, render `silent.mp4` + `events.json`.
 
 ## Step 1 - Pre-Key and Audit Sprites
@@ -50,11 +50,11 @@ python .agents/skills/animator/scripts/chroma.py slice assets/sprites/bird_sheet
 ## Step 2 - Scene Modes & Actor Motion Classes
 
 Every scene declares `"visual_mode": "INTERACTIVE_SCENE" | "NARRATOR_BEAT" | "STAGE" | "FULL_ART" | "NARRATOR_CUT"`:
-- **`INTERACTIVE_SCENE` / `STAGE`:** Scenes > 1.5s MUST have at least one genuine actor/world motion or animated `widgets[]` (camera drift alone fails `validate_blueprint.py`). Format A scenes must not exceed `3.5s`.
-- **`NARRATOR_BEAT` / `NARRATOR_CUT`:** Dedicated narrator spotlight (`narrator.present: true`).
+- **`INTERACTIVE_SCENE` / `STAGE`:** Scenes > 1.5s MUST have at least one genuine animated actor/prop (camera drift alone fails `validate_blueprint.py`). Format A scenes must not exceed `3.5s`.
+- **`NARRATOR_BEAT` / `NARRATOR_CUT`:** Dedicated narrator spotlight (`narrator.present: true`) using the active story plate with `plate_fx: {"blur": 12}`. Never chain 2+ consecutive narrator-only scenes.
 - **`FULL_ART`:** Standalone illustrated plate (`actors` and `narrator.present` are warning-only).
 
-Assign every actor in `STAGE` / `NARRATOR_CUT` scenes to one motion class from `animlib.py`:
+Assign every actor in `INTERACTIVE_SCENE` / `STAGE` / `NARRATOR_BEAT` scenes to one motion class from `animlib.py`:
 
 | Motion Class | Use For | Parameters & Restraint Rules |
 | :--- | :--- | :--- |
@@ -73,31 +73,29 @@ Assign every actor in `STAGE` / `NARRATOR_CUT` scenes to one motion class from `
 ### Anti-Clutter and Narrator Rules
 
 - **Foreground Motion Cap:** Allow at most **2** simultaneous foreground animations in `simple` scenes and **3** in `formation` scenes. Secondary background loops marked `"ambient": true` are excluded from the cap.
-- **Overlap, Shadows & Facing Guardrails:** Narrator must never overlap >35% of a story character's bounding box OR >25% of a non-ambient prop's bounding box. Interacting characters on the same scene must face each other (`validate_blueprint.py` blocks back-to-back placements). Use `spatial_engine.py` for deterministic placement and verify facing before setting `flip`. `render.py` only draws contact shadows on grounded actors near `plate.ground_y` (`abs(wy - plate.ground_y) <= 0.08`) and skips `draw_shadow()` when `has_baked_shadow: true`, `airborne: true`, `ROTATE_CENTER`, or `orient_to_path: true`.
-- **Narrator Rig & Active Rhubarb Lip Sync:** Keep narrator presence intentional (~35–55% of runtime, relaxed to `WARN` when `FULL_ART` scenes are present). Never exceed a **5s** continuous hold (<= 5 min) or **6s** hold (> 5 min) without a cut, `pose_changes` (every 1.5–3.0s), or camera reset. Set `"lipsync": true` and `"rhubarb_json": "mouths.json"` in `animation_blueprint.json`, referencing mouthless poses from `global_assets/narrator/manifest.json` (`mouthless: true`, calibrated `head: {x, y, w}`).
+- **Overlap, Shadows & Facing Guardrails:** Narrator must never overlap >35% of a story character's bounding box OR >25% of a non-ambient prop's bounding box. Interacting characters on the same scene must face each other (`validate_blueprint.py` blocks back-to-back placements). Use `spatial_engine.py` for deterministic placement (clamped to foreground ground band) and verify facing before setting `flip`. `render.py` only draws contact shadows on grounded actors near `plate.ground_y` (`abs(wy - plate.ground_y) <= 0.08`) and skips `draw_shadow()` when `has_baked_shadow: true`, `airborne: true`, `ROTATE_CENTER`, or `orient_to_path: true`.
+- **Narrator Rig & Active Rhubarb Lip Sync:** Keep narrator runtime **<= 10% on Format A Shorts** (0–10%) and **<= 30% on Format B–C** (0–30%, target 10–25%), with zero consecutive `NARRATOR_BEAT` scenes. Never exceed a **5s** continuous hold (<= 5 min) or **6s** hold (> 5 min) without a cut, `pose_changes` (every 1.5–3.0s), or camera reset. Set `"lipsync": true` and `"rhubarb_json": "mouths.json"` in `animation_blueprint.json`, referencing mouthless poses from `global_assets/narrator/manifest.json` (`mouthless: true`, calibrated `head: {x, y, w}`).
 - **Cast Consistency Lock & Anti-Spam Cooldowns:** Assign `"character_id"` to recurring Flow-generated story characters; never change their outfit or accent color mid-video or inside a `POSE_SEQUENCE`. Enforce anti-spam plate caps (max 2 in Format A / 4 in Format B–C, never identical back-to-back without `plate_fx` or camera reframe) and prop cooldowns (max 2 scenes in Format A, zero consecutive reuse, `>= 60s` callback cooldown in Format B–C).
 
 ## Step 2A - Zero-Token Local Spatial Solver (`spatial_engine.py`)
 
-Before writing `animation_blueprint.json`, run `spatial_engine.py` locally (zero LLM tokens) to measure plate `ground_y`, saliency open spaces, and sprite anchors into `spatial_seed.json`:
+Before writing `animation_blueprint.json`, run `spatial_engine.py` locally (zero LLM tokens) to measure foreground plate `ground_y`, saliency open spaces, and sprite anchors into `spatial_seed.json`:
 
 ```bash
 python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
 ```
 
-## Step 3 - 3-Layer Camera, New Primitives, Unified Subtitles & Transitions
+## Step 3 - 3-Layer Camera, Primitives, Crisp Subtitles & Transitions
 
 - **3-Layer Parallax:** Layer 0 (`0.2x`), Layer 1 (`1.0x` clamped), Layer 2 (`1.4x`). Keep `zoom` in `1.0-1.6` (<= `1.4` recommended).
-- **New Primitives Available in `animation_blueprint.json`:**
+- **Primitives Available in `animation_blueprint.json`:**
   - `KEYFRAME_TRACK`: `{"class": "KEYFRAME_TRACK", "anchor": [0.0, 0.5], "idle_bob": 2.5, "keys": [{"t": 0.0, "wx": 0.4, "wy": 0.6, "sx": 1.0, "rot": 0}, {"t": 0.6, "wx": 0.4, "wy": 0.6, "sx": 0.15, "rot": -6, "ease": "ease_out_cubic"}]}`.
   - `attach_to`: `{"id": "target_actor_id", "offset": [0.0, -0.18]}`.
-  - `plate_fx`: `{"blur": 15, "tint": "dusk"}` (`"dusk"`, `"night"`, `"warm"`, `"cool"`, or `#RRGGBB`).
+  - `plate_fx`: `{"blur": 12, "tint": "dusk"}` (`"dusk"`, `"night"`, `"warm"`, `"cool"`, or `#RRGGBB`).
   - `camera.shakes`: `[{"at": 1.2, "dur": 0.22, "amp_px": 7}]`.
   - `transition_out`: `{"type": "whip_pan", "dur": 0.12}`.
-  - `widgets[]` (replaces banned `overlays[]`/`stamps[]`): Procedural 30 fps Colored Pencil & Ink Wash gauges and meters rendered on Layer 2 above the bottom subtitle zone (`y < 0.68` on `9:16`, `y < 0.80` on `16:9`):
-    - Gauge: `{"kind": "gauge", "at": 0.2, "dur": 1.4, "from_val": 0.2, "to_val": 0.9, "min_val": 0.0, "max_val": 1.0, "label": "PRESSURE", "unit": "%", "pos": [0.5, 0.30], "threshold": 0.75, "danger_color": "#C62828"}`
-    - Meter: `{"kind": "meter", "orientation": "vertical"|"horizontal", "at": 0.2, "dur": 1.4, "from_val": 0.1, "to_val": 0.85, "low_label": "LOW", "high_label": "HIGH", "pos": [0.76, 0.36], "color": "#1E5A8A", "danger_color": "#C62828"}`
-- **Unified Two-Color Subtitles (`subtitles[]`):** Render 2-to-4-word rhythmic phrases from `0:00` synced to script-aligned `words.json` (`align_words_to_script()`). Every entry in `subtitles[]` MUST include a non-empty `words[]` array. Use `"style": "normal"` (`size_frac: 0.050` on `9:16` Shorts with max `0.062`, `0.048` on `16:9`; `y = 0.74` on `9:16`, `y = 0.87` on `16:9`). High-contrast white text (`#FFFFFF`) with a thick dark ink outline (`(20, 20, 20, 245)`) on every scene; active spoken words highlight in `#FFD166`; and `highlight_words[]` light up in the scene's mood accent (`1.10x` scale). `derive_events()` emits `"stamp"` and `"key_number"` from `highlight_words[]`, and `"prop_react"` / `"chart_tick"` from `widgets[]`.
+  - *(Strictly Banned: `widgets[]`, `overlays[]`, and `stamps[]` all fail `validate_blueprint.py` with `ERROR`.)*
+- **Crisp Zero-Fade Subtitles (`subtitles[]`):** Render 2-to-4-word rhythmic phrases from `0:00` synced to script-aligned `words.json` (`align_words_to_script()`). Every entry in `subtitles[]` MUST include a non-empty `words[]` array. `subtitle_pose()` holds solid `alpha = 1.0` for the entire `[0, dur]` window (zero fade-in/fade-out ghosting) with a snappy `0.06s` pop-in. Use `"style": "normal"` (`size_frac: 0.050` on `9:16` Shorts with max `0.062`, `0.048` on `16:9`; `y = 0.74` on `9:16`, `y = 0.87` on `16:9`). High-contrast white text (`#FFFFFF`), `#FFD166` active spoken words, and mood-accent `highlight_words[]` (`1.10x` scale) all render with a thick solid dark ink outline (`(16, 16, 16, 255)`).
 
 ## Step 4 - Validate, Batched Visual QA Loop, and Render
 
@@ -105,7 +103,7 @@ python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_b
    ```bash
    python .agents/skills/animator/scripts/validate_blueprint.py animation_blueprint.json --assets-dir assets
    ```
-2. Render half-res previews (`--scene sXX --scale 0.5`) and build batched 4x3 mega-contact-sheets + selective `_onion.png` (only for scenes with `PATH_MOVE`, `STEP_WALK`, or `DISINTEGRATE`):
+2. Render half-res previews (`--scene sXX --scale 0.5`) and build batched 4x3 mega-contact-sheets + selective `_onion.png` (only for scenes with `PATH_MOVE`, `STEP_WALK`, `DISINTEGRATE`, or `KEYFRAME_TRACK`):
    ```bash
    python .agents/skills/animator/scripts/qa_sheets.py preview_s01.mp4 preview_s02.mp4 preview_s03.mp4 preview_s04.mp4 --batch --blueprint animation_blueprint.json --out-prefix qa_batch_01
    ```
@@ -117,6 +115,7 @@ python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_b
 
 ## Gotchas
 
+- Never include `widgets[]`, `overlays[]`, or `stamps[]` in `animation_blueprint.json`.
 - Never use negative phrasing or magenta/pink/purple tones (`min(R, B) - G > 40`) in any sprite or subtitle accent color.
 - Never scale a `PATH_MOVE` actor (`s0 != s1`) on a `side` perspective plate or move more than 15 degrees off `plate.vanishing`.
 - Never place a subtitle whose `render_text()` width overflows `meta.size[0]` (especially on `1080x1920` vertical Shorts — keep 2–4 words per cue and `size_frac <= 0.062`).
