@@ -7,7 +7,7 @@ Reads scene_blueprint.json + actual plate/sprite PNGs and computes:
   - Low-clutter open-space coordinates via Canny + Gaussian saliency maps.
   - Semantic slot resolution ('left_third', 'center', 'right_third', 'far_left', 'far_right', 'top_center').
   - Automatic bounding-box collision resolution between narrator, characters, and props.
-  - Auto-anchor calibration (feet, hinge_left, hinge_right, center).
+  - Auto-anchor calibration (feet, hinge_left, hinge_right, center) + universal frame-boundary clamping.
 
 Usage:
   python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json \
@@ -133,7 +133,7 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
         smeta = measure_sprite_meta(
             spr_path,
             hinge_edge=hinge,
-            is_center=(a.get("motion") == "ROTATE_CENTER" or a.get("class") == "ROTATE_CENTER"),
+            is_center=(airborne or a.get("motion") == "ROTATE_CENTER" or a.get("class") == "ROTATE_CENTER"),
         )
         est_wh = float(a.get("world_h", 0.34)) * float(a.get("scale", 1.0))
         half_w = min(0.45, max(0.06, 0.5 * est_wh * smeta["aspect"] * aspect_ratio_wh))
@@ -165,20 +165,38 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
         if not a.get("attach_to"):
             placed.append((wx, half_w))
 
+        anchor = a.get("anchor") or smeta["anchor"]
         if "wy" in a:
             wy = float(a["wy"])
         elif airborne:
-            wy = 0.36 if not portrait else 0.34
+            wy = 0.44 if portrait else 0.42
         elif hinge in ("left", "right"):
             wy = round(ground_y - 0.20, 3)
         else:
             wy = ground_y
 
+        # Universal vertical frame-boundary clamping (prevents top-edge clipping & subtitle collision across all motions)
+        if not a.get("attach_to") and "wy" not in a:
+            ay = float(anchor[1])
+            top_margin = 0.04
+            sub_safe_y = 0.68 if portrait else 0.79
+            if airborne:
+                min_wy = top_margin + ay * est_wh
+                max_wy = sub_safe_y - (1.0 - ay) * est_wh
+                if max_wy >= min_wy:
+                    wy = min(max_wy, max(min_wy, wy))
+                else:
+                    wy = 0.5 * (top_margin + sub_safe_y) + (ay - 0.5) * est_wh
+            elif est_wh < 0.85:
+                min_wy = top_margin + ay * est_wh
+                if wy < min_wy:
+                    wy = min(0.92, min_wy)
+
         actors_out.append({
             "id": a["id"],
             "wx": round(wx, 3),
             "wy": round(wy, 3),
-            "anchor": a.get("anchor") or smeta["anchor"],
+            "anchor": anchor,
             "airborne": airborne,
             "layer": a.get("layer", 2 if (airborne or role == "character") else 1),
         })

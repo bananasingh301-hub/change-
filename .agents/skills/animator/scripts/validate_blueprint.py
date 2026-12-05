@@ -524,7 +524,7 @@ def lint(bp, assets_dir=None, font_path=None):
         if onscreen > 12:
             warn(sid, f"{onscreen} sprites in one scene (visual clutter)")
 
-        # ---- zero-token geometry checks (narrator-character/prop overlap, cast consistency, interacting facing vectors)
+        # ---- zero-token geometry checks (narrator-character/prop overlap, top-edge clipping, cast consistency, interacting facing vectors)
         t_sample = min(solo * 0.5, max(0.0, dur * 0.5))
         char_boxes = []
         prop_boxes = []
@@ -592,6 +592,23 @@ def lint(bp, assets_dir=None, font_path=None):
             )
             anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
             box = _bbox_norm(st["wx"], st["wy"], sp_m["world_h"], st["scale"], anc, aspects.get(sname, 0.55), Wpx, Hpx)
+
+            # Universal top-edge clipping check across ALL motion classes (excluding full-height architectural overlays >= 0.85h)
+            if not a.get("ambient") and not a.get("attach_to"):
+                _, by0, _, by1 = box
+                bh_norm = by1 - by0
+                cls_clip = a.get("class")
+                in_entry_flight = (
+                    cls_clip in ("FORMATION_ENTER", "FORMATION_DROP")
+                    and t_eval < a.get("enter_at", 0.0) + a.get("drop_dur", a.get("enter_dur", 0.35))
+                )
+                if not in_entry_flight and bh_norm < 0.85 and by0 < -0.03:
+                    err(
+                        sid,
+                        f"actor '{a['id']}' clips off top edge (y_top={by0:.2f}, wy={st['wy']:.2f}, anchor={anc}, world_h={sp_m['world_h']:.2f}); "
+                        f"for airborne/mid-frame sprites use anchor=[0.5, 0.5] and wy around 0.42-0.46",
+                    )
+
             if not is_char:
                 if not a.get("ambient"):
                     prop_boxes.append((a["id"], box))
@@ -784,14 +801,36 @@ def lint(bp, assets_dir=None, font_path=None):
             elif fmt in ("B", "C") and (t2 - t1) < 60.0 and len(uses) > 2:
                 err(s2, f"prop/gag '{sp_id}' reused after only {t2 - t1:.0f}s (need >= 60s cooldown for callbacks in Format {fmt})")
 
-    # ---- unified subtitles[] validation (size_frac <= 0.062 on 9:16, no style='big', bounds at 1.05x pop)
+    # ---- unified subtitles[] validation (universal coverage, zero gaps > 2s, size_frac <= 0.062 on 9:16, bounds at 1.05x pop)
     normal_frac = 0.050 if portrait else 0.048
     default_y = 0.74 if portrait else 0.87
+    if not all_subs and runtime > 2.0:
+        err("subtitles", f"no subtitles[] cues found for {runtime:.1f}s video")
+    elif all_subs:
+        tail_s = float(meta.get("tail_s", 0.45 if fmt == "A" else 0.0))
+        spoken_end = max(0.0, float(runtime) - tail_s)
+        last_sub_end = max(float(sub["end"]) for sub in all_subs)
+        tail_gap = spoken_end - last_sub_end
+        if tail_gap > 1.5:
+            err(
+                "subtitles",
+                f"subtitles end early at {last_sub_end:.2f}s ({tail_gap:.2f}s uncaptioned before spoken end {spoken_end:.2f}s / runtime {runtime:.2f}s)",
+            )
+        first_sub_start = min(float(sub["start"]) for sub in all_subs)
+        if first_sub_start > 2.5:
+            warn("subtitles", f"first subtitle starts late at {first_sub_start:.2f}s (expected near 0.0s)")
+
     for prev_sub, curr_sub in zip(all_subs[:-1], all_subs[1:]):
         if prev_sub["end"] > curr_sub["start"] + 0.02:
             err(
                 curr_sub.get("scene_id", "subtitles"),
                 f"subtitles overlap: '{prev_sub.get('text', '')}' ({prev_sub['start']:.2f}..{prev_sub['end']:.2f}s) overlaps '{curr_sub.get('text', '')}' ({curr_sub['start']:.2f}..{curr_sub['end']:.2f}s)",
+            )
+        gap_s = float(curr_sub["start"]) - float(prev_sub["end"])
+        if gap_s > 2.0:
+            err(
+                curr_sub.get("scene_id", "subtitles"),
+                f"subtitle gap of {gap_s:.2f}s between {prev_sub['end']:.2f}s and {curr_sub['start']:.2f}s (max 2.0s; missing captions for spoken audio)",
             )
 
     for sub in all_subs:
