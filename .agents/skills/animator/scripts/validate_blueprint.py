@@ -68,6 +68,28 @@ def _overlap_frac(box_a, box_b):
     return inter / area_b
 
 
+def _sample_times_for_actor(a, dur, solo):
+    """Return sorted sample timestamps covering an actor's full active window (not just midpoint)."""
+    cls_a = a.get("class")
+    t_start, t_end = 0.0, max(0.0, min(dur, solo))
+    if cls_a in ("FORMATION_ENTER", "FORMATION_DROP"):
+        edur_a = a.get("drop_dur", a.get("enter_dur", 0.35))
+        t_start = min(dur, a.get("enter_at", 0.0) + edur_a + 0.05)
+    elif cls_a in ("PATH_MOVE", "STEP_WALK", "SPRITE_SHEET_4") and "t0" in a and "t1" in a:
+        t_start, t_end = max(0.0, float(a["t0"])), min(dur, float(a["t1"]))
+    elif cls_a == "DISINTEGRATE":
+        t_end = max(0.0, float(a.get("start_at", 0.0)) - 0.05)
+    pts = {round(t_start, 3), round(t_end, 3), round(0.5 * (t_start + t_end), 3)}
+    if t_end > t_start:
+        pts.add(round(t_start + 0.25 * (t_end - t_start), 3))
+        pts.add(round(t_start + 0.75 * (t_end - t_start), 3))
+    if cls_a == "KEYFRAME_TRACK" and a.get("keys"):
+        for kobj in a["keys"]:
+            if "t" in kobj:
+                pts.add(round(min(dur, max(0.0, float(kobj["t"]))), 3))
+    return sorted(pts)
+
+
 def lint(bp, assets_dir=None, font_path=None):
     E, W = [], []
     err = lambda sid, m: E.append(f"[{sid}] {m}")
@@ -190,6 +212,7 @@ def lint(bp, assets_dir=None, font_path=None):
         if not plate:
             err(sid, f"unknown plate '{s.get('plate')}'")
             plate = {}
+        plate_ground_y = float(plate.get("ground_y", 0.78 if portrait else 0.82))
         actors = s.get("actors", [])
         aid = {a["id"]: a for a in actors}
         if len(aid) != len(actors):
@@ -524,7 +547,7 @@ def lint(bp, assets_dir=None, font_path=None):
         if onscreen > 12:
             warn(sid, f"{onscreen} sprites in one scene (visual clutter)")
 
-        # ---- zero-token geometry checks (narrator-character/prop overlap, top-edge clipping, cast consistency, interacting facing vectors)
+        # ---- zero-token geometry checks (multi-frame top-edge clipping, grounded levitation, detached shadows, narrator overlap, cast consistency, facing vectors)
         t_sample = min(solo * 0.5, max(0.0, dur * 0.5))
         char_boxes = []
         prop_boxes = []
@@ -565,6 +588,33 @@ def lint(bp, assets_dir=None, font_path=None):
                 norm_aid = re.sub(r"^s\d+_", "", str(a["id"]))
                 untagged_char_scenes.setdefault(norm_aid, set()).add(sid)
 
+            # Universal multi-timestamp top-edge clipping check across ALL motion classes & keyframes
+            if not a.get("ambient") and not a.get("attach_to"):
+                worst_clip = None
+                for t_chk in _sample_times_for_actor(a, dur, solo):
+                    st_chk = eval_actor(a, t_chk, aid, sprites, Hpx, W=Wpx)
+                    if not st_chk["visible"]:
+                        continue
+                    sn_chk = st_chk.get("sprite_override") or base_sname
+                    spm_chk = sprites.get(sn_chk)
+                    if not spm_chk:
+                        continue
+                    anc_chk = st_chk.get("anchor_override") or a.get("anchor") or spm_chk.get("anchor") or [0.5, 1.0]
+                    _, by0, _, by1 = _bbox_norm(
+                        st_chk["wx"], st_chk["wy"], spm_chk["world_h"], st_chk["scale"],
+                        anc_chk, aspects.get(sn_chk, 0.55), Wpx, Hpx,
+                    )
+                    if (by1 - by0) < 0.85 and by0 < -0.03:
+                        if worst_clip is None or by0 < worst_clip[0]:
+                            worst_clip = (by0, t_chk, st_chk["wy"], anc_chk, spm_chk["world_h"])
+                if worst_clip is not None:
+                    by0, t_chk, wy_chk, anc_chk, wh_chk = worst_clip
+                    err(
+                        sid,
+                        f"actor '{a['id']}' clips off top edge at t={t_chk:.2f}s (y_top={by0:.2f}, wy={wy_chk:.2f}, anchor={anc_chk}, world_h={wh_chk:.2f}); "
+                        f"for airborne/mid-frame sprites use anchor=[0.5, 0.5] and wy around 0.42-0.46",
+                    )
+
             # Evaluate at t_sample; if not yet visible (e.g. late FORMATION_ENTER or PATH_MOVE), also sample its active/settled time
             t_eval = t_sample
             st = eval_actor(a, t_eval, aid, sprites, Hpx, W=Wpx)
@@ -593,20 +643,34 @@ def lint(bp, assets_dir=None, font_path=None):
             anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
             box = _bbox_norm(st["wx"], st["wy"], sp_m["world_h"], st["scale"], anc, aspects.get(sname, 0.55), Wpx, Hpx)
 
-            # Universal top-edge clipping check across ALL motion classes (excluding full-height architectural overlays >= 0.85h)
-            if not a.get("ambient") and not a.get("attach_to"):
-                _, by0, _, by1 = box
-                bh_norm = by1 - by0
-                cls_clip = a.get("class")
-                in_entry_flight = (
-                    cls_clip in ("FORMATION_ENTER", "FORMATION_DROP")
-                    and t_eval < a.get("enter_at", 0.0) + a.get("drop_dur", a.get("enter_dur", 0.35))
+            # Universal grounded-actor levitation & detached-shadow gates
+            is_airborne = bool(a.get("airborne", False))
+            if a.get("shadow") is True and (is_airborne or abs(st["wy"] - plate_ground_y) > 0.10):
+                err(
+                    sid,
+                    f"actor '{a['id']}' sets shadow=true while floating (airborne={is_airborne}, wy={st['wy']:.2f}, ground_y={plate_ground_y:.2f}); "
+                    f"ground it at wy={plate_ground_y:.2f} or set shadow=false",
                 )
-                if not in_entry_flight and bh_norm < 0.85 and by0 < -0.03:
+            if (
+                not is_airborne
+                and not a.get("ambient")
+                and not a.get("attach_to")
+                and not a.get("hinge_edge")
+                and a.get("class") not in ("ROTATE_CENTER", "SWAY_BOTTOM")
+                and anc[1] >= 0.85
+                and st["wy"] < plate_ground_y - 0.16
+            ):
+                if is_char:
                     err(
                         sid,
-                        f"actor '{a['id']}' clips off top edge (y_top={by0:.2f}, wy={st['wy']:.2f}, anchor={anc}, world_h={sp_m['world_h']:.2f}); "
-                        f"for airborne/mid-frame sprites use anchor=[0.5, 0.5] and wy around 0.42-0.46",
+                        f"grounded character '{a['id']}' floats mid-air at wy={st['wy']:.2f} (plate ground_y={plate_ground_y:.2f}); "
+                        f"set wy near ground_y or explicitly mark airborne=true with anchor=[0.5, 0.5]",
+                    )
+                else:
+                    warn(
+                        sid,
+                        f"non-airborne prop '{a['id']}' sits at wy={st['wy']:.2f} far above ground_y={plate_ground_y:.2f} "
+                        f"(ground it at ground_y or mark airborne=true with anchor=[0.5, 0.5])",
                     )
 
             if not is_char:

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
 prepare_mouthless_narrator.py - Erase baked-in mouths from cartoon narrator poses,
-strip baked horizontal floor scribbles beneath shoes, and measure exact head {x, y, w}
-anchors for Rhubarb Lip Sync (A-H, X).
+strip baked dark/faint horizontal floor scribbles beneath shoes, and measure exact
+head {x, y, w} anchors for Rhubarb Lip Sync (A-H, X).
 
 Skips any pose where hands, props, or masks intrude into the lower face.
 
 Usage:
-  python tools/prepare_mouthless_narrator.py --src global_assets/narrator_poses/keyed --out global_assets/narrator
   python tools/prepare_mouthless_narrator.py --src global_assets/narrator_poses/keyed --out global_assets/narrator --lock-hoodie-rgb 55,62,72
+  python tools/prepare_mouthless_narrator.py --clean-existing global_assets/narrator
 """
 import argparse
 import json
@@ -84,44 +84,45 @@ def remove_alpha_specks(rgba: np.ndarray) -> np.ndarray:
 
 
 def strip_floor_scribbles_and_crop(rgba: np.ndarray, head_dict: dict) -> tuple[np.ndarray, dict]:
-    """Strip thin horizontal dark ink floor scribbles in the bottom 5% strip, tight-crop, and recompute head anchor."""
+    """Strip dark or faint grey horizontal floor scribbles in the bottom 8% strip, tight-crop, and recompute head anchor."""
     out = rgba.copy()
     orig_h, orig_w = out.shape[:2]
-    opaque_ys, opaque_xs = np.where(out[..., 3] > 127)
+    opaque_ys, _ = np.where(out[..., 3] > 25)
     if len(opaque_ys) == 0:
         return out, head_dict
 
     y_top, y_bot = int(opaque_ys.min()), int(opaque_ys.max())
     bbox_h = max(1, y_bot - y_top + 1)
-    strip_h = max(6, int(round(0.05 * bbox_h)))
+    strip_h = max(10, int(round(0.08 * bbox_h)))
     y_strip = max(0, y_bot - strip_h + 1)
 
     strip = out[y_strip:y_bot + 1, :]
-    s_opaque = strip[..., 3] > 30
-    s_gray = strip[..., :3].mean(axis=-1)
-    dark_ink = (s_opaque & (s_gray < 145)).astype(np.uint8)
+    s_opaque = strip[..., 3] > 18
+    s_rgb = strip[..., :3].astype(np.int16)
+    s_gray = s_rgb.mean(axis=-1)
+    s_chroma = s_rgb.max(axis=-1) - s_rgb.min(axis=-1)
+    # Catch both dark ink and faint neutral-grey floor lines/shadows beneath shoes
+    ink_or_shadow = (s_opaque & (s_gray < 215) & (s_chroma < 38)).astype(np.uint8)
 
-    # Remove disconnected thin horizontal floor lines in the bottom 5% strip
-    n_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(dark_ink, connectivity=8)
-    max_stroke_h = max(6, int(round(0.014 * bbox_h)))
+    n_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(ink_or_shadow, connectivity=8)
+    max_stroke_h = max(8, int(round(0.022 * bbox_h)))
     for i in range(1, n_lbl):
         lx, ly, bw, bh, area = stats[i]
         # Skip tall components attached to shoe bodies touching the top of the strip
         if ly == 0 and bh > max_stroke_h:
             continue
-        if bh <= max_stroke_h and bw >= 2.2 * bh:
+        if bh <= max_stroke_h and bw >= 2.0 * bh:
             out[y_strip:y_bot + 1, :][labels == i] = 0
-        elif ly > 0 and bh <= max_stroke_h + 2 and area < 0.002 * orig_h * orig_w:
+        elif ly > 0 and bh <= max_stroke_h + 4 and area < 0.004 * orig_h * orig_w:
             out[y_strip:y_bot + 1, :][labels == i] = 0
 
-    # Also zero isolated 1-4px tall horizontal floor-line tails extending outside the shoe sole width
-    rem_strip = out[y_strip:y_bot + 1, :, 3] > 30
-    col_counts = rem_strip.sum(axis=0)
-    thin_cols = (col_counts > 0) & (col_counts <= max(4, int(round(0.008 * bbox_h))))
+    # Zero thin horizontal floor-line tails extending outside the shoe sole width in bottom 5%
+    sub_h = max(6, int(round(0.05 * bbox_h)))
+    y_sub = max(y_strip, y_bot - sub_h + 1)
+    rem_sub = out[y_sub:y_bot + 1, :, 3] > 18
+    col_counts = rem_sub.sum(axis=0)
+    thin_cols = (col_counts > 0) & (col_counts <= max(6, int(round(0.016 * bbox_h))))
     if thin_cols.any():
-        # Only wipe thin columns in the bottom-most 3% below shoe soles
-        sub_h = max(4, int(round(0.03 * bbox_h)))
-        y_sub = max(y_strip, y_bot - sub_h + 1)
         out[y_sub:y_bot + 1, thin_cols] = 0
 
     # Tight-crop to remaining opaque pixels (pad=1) and remap head {x, y, w}
@@ -222,12 +223,57 @@ def erase_mouth(rgba: np.ndarray, head_info):
     return clean, head_dict
 
 
+def clean_existing_library(narrator_dir: Path) -> None:
+    """Re-clean floor scribbles across all existing mouthless poses and update manifest.json in place."""
+    manifest_path = narrator_dir / "manifest.json"
+    poses_dir = narrator_dir / "poses"
+    if not manifest_path.exists():
+        raise FileNotFoundError(f"Missing manifest.json at {manifest_path}")
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        manifest = json.load(f)
+
+    cleaned = 0
+    for entry in manifest.get("poses", []):
+        p = poses_dir / f"{entry['id']}.png"
+        if not p.exists():
+            continue
+        buf = np.fromfile(str(p), dtype=np.uint8)
+        im = cv2.imdecode(buf, cv2.IMREAD_UNCHANGED)
+        if im is None or im.ndim != 3 or im.shape[2] != 4:
+            continue
+        rgba = cv2.cvtColor(im, cv2.COLOR_BGRA2RGBA)
+        rgba = remove_alpha_specks(rgba)
+        rgba, new_head = strip_floor_scribbles_and_crop(rgba, entry["head"])
+        ok, enc = cv2.imencode(".png", cv2.cvtColor(rgba, cv2.COLOR_RGBA2BGRA))
+        if ok:
+            enc.tofile(str(p))
+        h, w = rgba.shape[:2]
+        mask_bot = rgba[int(h * 0.92):, :, 3] > 127
+        ax = float(np.median(np.where(mask_bot)[1])) / max(w, 1) if mask_bot.any() else 0.5
+        entry["head"] = new_head
+        entry["anchor"] = [round(min(0.88, max(0.12, ax)), 3), 0.99]
+        entry["size"] = [int(w), int(h)]
+        cleaned += 1
+
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2)
+    print(f"Re-cleaned floor scribbles across {cleaned} existing narrator poses -> {manifest_path}")
+
+
 def main():
-    ap = argparse.ArgumentParser(description="Create mouthless narrator poses + calibrated Rhubarb head anchors.")
-    ap.add_argument("--src", required=True, help="Directory of keyed narrator PNGs (e.g. global_assets/narrator_poses/keyed)")
+    ap = argparse.ArgumentParser(description="Create or re-clean mouthless narrator poses + calibrated Rhubarb head anchors.")
+    ap.add_argument("--src", default=None, help="Directory of keyed narrator PNGs (e.g. global_assets/narrator_poses/keyed)")
     ap.add_argument("--out", default="global_assets/narrator", help="Output directory for mouthless poses & manifest.json")
     ap.add_argument("--lock-hoodie-rgb", default=None, help="Optional R,G,B to unify hoodie color (e.g. 58,68,78)")
+    ap.add_argument("--clean-existing", default=None, help="Re-clean floor scribbles in place for an existing mouthless narrator directory")
     args = ap.parse_args()
+
+    if args.clean_existing:
+        clean_existing_library(Path(args.clean_existing))
+        return
+
+    if not args.src:
+        ap.error("--src is required unless --clean-existing is provided")
 
     src_dir = Path(args.src)
     out_dir = Path(args.out)
