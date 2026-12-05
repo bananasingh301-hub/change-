@@ -429,6 +429,12 @@ def lint(bp, assets_dir=None, font_path=None):
                 estyle = a.get("enter_style", "drop_in" if cls == "FORMATION_DROP" else "rise_up")
                 if estyle not in ENTER_STYLES:
                     err(sid, f"{cls} '{a['id']}' invalid enter_style '{estyle}'")
+                if estyle == "rise_up" and (bool(a.get("airborne")) or ("wy" in a and abs(float(a["wy"]) - plate_ground_y) > 0.12)):
+                    err(
+                        sid,
+                        f"{cls} '{a['id']}' uses enter_style='rise_up' while airborne/elevated (slices sprite in half mid-air); "
+                        f"use 'pop_scale', 'slide_in', 'drop_in', or 'paper_unfold'",
+                    )
                 total_formation_actors += 1
                 if estyle == "drop_in":
                     drop_in_actors += 1
@@ -643,12 +649,14 @@ def lint(bp, assets_dir=None, font_path=None):
             anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
             box = _bbox_norm(st["wx"], st["wy"], sp_m["world_h"], st["scale"], anc, aspects.get(sname, 0.55), Wpx, Hpx)
 
-            # Universal grounded-actor levitation & detached-shadow gates
+            # Universal grounded-actor levitation & detached-shadow gates (using actual rendered bottom y_bot)
             is_airborne = bool(a.get("airborne", False))
-            if a.get("shadow") is True and (is_airborne or abs(st["wy"] - plate_ground_y) > 0.10):
+            _, _, _, by1_box = box
+            elevated_off_ground = abs(by1_box - plate_ground_y) > 0.10
+            if a.get("shadow") is True and (is_airborne or elevated_off_ground):
                 err(
                     sid,
-                    f"actor '{a['id']}' sets shadow=true while floating (airborne={is_airborne}, wy={st['wy']:.2f}, ground_y={plate_ground_y:.2f}); "
+                    f"actor '{a['id']}' sets shadow=true while floating (airborne={is_airborne}, y_bot={by1_box:.2f}, ground_y={plate_ground_y:.2f}); "
                     f"ground it at wy={plate_ground_y:.2f} or set shadow=false",
                 )
             if (
@@ -658,18 +666,18 @@ def lint(bp, assets_dir=None, font_path=None):
                 and not a.get("hinge_edge")
                 and a.get("class") not in ("ROTATE_CENTER", "SWAY_BOTTOM")
                 and anc[1] >= 0.85
-                and st["wy"] < plate_ground_y - 0.16
+                and by1_box < plate_ground_y - 0.16
             ):
                 if is_char:
                     err(
                         sid,
-                        f"grounded character '{a['id']}' floats mid-air at wy={st['wy']:.2f} (plate ground_y={plate_ground_y:.2f}); "
+                        f"grounded character '{a['id']}' floats mid-air at y_bot={by1_box:.2f} (plate ground_y={plate_ground_y:.2f}); "
                         f"set wy near ground_y or explicitly mark airborne=true with anchor=[0.5, 0.5]",
                     )
                 else:
                     warn(
                         sid,
-                        f"non-airborne prop '{a['id']}' sits at wy={st['wy']:.2f} far above ground_y={plate_ground_y:.2f} "
+                        f"non-airborne prop '{a['id']}' sits at y_bot={by1_box:.2f} far above ground_y={plate_ground_y:.2f} "
                         f"(ground it at ground_y or mark airborne=true with anchor=[0.5, 0.5])",
                     )
 

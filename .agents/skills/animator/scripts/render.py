@@ -423,21 +423,23 @@ def render_scene_frame(
                 src, tw, th, anchor, angle=st["angle"], flip=st["flip"], sx=st["sx"], sy=st["sy"]
             )
 
-            # Contact shadow under grounded sprites only (must be near plate ground_y and not airborne/rotating/baked)
+            # Contact shadow strictly under grounded sprites whose actual rendered bottom sits near plate ground_y
             plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
-            is_grounded = abs(st["wy"] - plate_ground_y) <= 0.08
-            default_shadow = (
+            y_bot_norm = st["wy"] + (1.0 - float(anchor[1])) * sp_meta["world_h"] * st["scale"]
+            is_grounded = abs(y_bot_norm - plate_ground_y) <= 0.08
+            allow_shadow = (
                 is_grounded
                 and not bool(a.get("airborne"))
                 and not bool(sp_meta.get("has_baked_shadow"))
                 and (a["class"] != "ROTATE_CENTER")
                 and not bool(a.get("orient_to_path"))
             )
-            if a.get("shadow", default_shadow) and st["disint"] is None:
+            if a.get("shadow", True) and allow_shadow and st["disint"] is None:
+                by_shadow = by_ground + (1.0 - float(anchor[1])) * th
                 draw_shadow(
                     canvas,
                     bx,
-                    by_ground,
+                    by_shadow,
                     tw * 0.34 * st["shadow_k"],
                     max(2, th * 0.045 * st["shadow_k"]),
                     0.28 * st["alpha"] * st["shadow_k"],
@@ -448,7 +450,7 @@ def render_scene_frame(
                 refl = np.ascontiguousarray(img[::-1])
                 blit(canvas, refl, bx - ax, by_ground - (img.shape[0] - ay), alpha=0.22 * st["alpha"])
 
-            # Main sprite or disintegration chunks
+            # Main sprite or disintegration chunks (never mid-air clip airborne or elevated sprites)
             if st["disint"] is not None and st["disint"]["t_rel"] >= 0:
                 key = (scene["id"], a["id"])
                 if key not in grid_cache:
@@ -469,13 +471,18 @@ def render_scene_frame(
                     seed=zlib.crc32(a["id"].encode()) + seed,
                 )
             else:
+                clip_y = (
+                    by_ground
+                    if (st.get("clip_ground") and not bool(a.get("airborne")) and abs(y_bot_norm - plate_ground_y) <= 0.12)
+                    else None
+                )
                 blit(
                     canvas,
                     img,
                     bx - ax,
                     by - ay,
                     alpha=st["alpha"],
-                    clip_bottom_y=by_ground if st.get("clip_ground") else None,
+                    clip_bottom_y=clip_y,
                 )
 
             # Landing dust puff for FORMATION_ENTER / FORMATION_DROP drop_in
