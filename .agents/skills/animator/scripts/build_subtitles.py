@@ -3,8 +3,8 @@
 build_subtitles.py - Deterministic zero-token subtitle compiler from words.json.
 
 Eliminates LLM subtitle truncation and mid-video caption gaps by grouping 100% of
-aligned spoken words from words.json into crisp, non-overlapping 2-4 word rhythmic
-subtitle cues ready for animation_blueprint.json.
+aligned spoken words from words.json into crisp, non-overlapping rhythmic subtitle cues
+(default 1-2 words for fast-paced Format A Shorts, 3-4 words for Format B/C Long-form).
 
 Usage:
   python .agents/skills/animator/scripts/build_subtitles.py projects/<slug>/words.json \
@@ -14,7 +14,6 @@ import argparse
 import json
 import os
 import re
-import sys
 
 CLAUSE_END_RE = re.compile(r"[.!?…,;:—–-]$")
 
@@ -40,13 +39,13 @@ def load_words(path: str) -> list[dict]:
 def build_cues(
     words: list[dict],
     portrait: bool = True,
-    max_words: int = 4,
-    max_chars: int = 24,
+    max_words: int = 2,
+    max_chars: int = 16,
     pause_break_s: float = 0.45,
 ) -> list[dict]:
     if not words:
         return []
-    size_frac = 0.050 if portrait else 0.048
+    size_frac = 0.052 if portrait else 0.048
     y_pos = 0.74 if portrait else 0.87
 
     chunks: list[list[dict]] = []
@@ -70,7 +69,7 @@ def build_cues(
     if cur:
         chunks.append(cur)
 
-    # Merge orphan 1-word trailing/mid chunks when safe to keep 2-4 word rhythm
+    # Merge orphan 1-word trailing/mid chunks when safe
     merged: list[list[dict]] = []
     for ch in chunks:
         if (
@@ -89,7 +88,6 @@ def build_cues(
     for idx, ch in enumerate(merged):
         start = ch[0]["start"]
         end = ch[-1]["end"]
-        # Prevent overlap with next cue
         if idx + 1 < len(merged):
             next_start = merged[idx + 1][0]["start"]
             if end > next_start - 0.01:
@@ -113,15 +111,16 @@ def main():
     ap = argparse.ArgumentParser(description="Deterministically build 100%-coverage subtitles[] from words.json.")
     ap.add_argument("words_json", help="Path to aligned words.json")
     ap.add_argument("--format", choices=["A", "B", "C"], default="A", help="Video format (A=9:16 portrait, B/C=16:9 landscape)")
-    ap.add_argument("--max-words", type=int, default=4, help="Max words per subtitle cue (default 4)")
-    ap.add_argument("--max-chars", type=int, default=None, help="Max characters per cue (default 22 for 9:16, 36 for 16:9)")
+    ap.add_argument("--max-words", type=int, default=None, help="Max words per cue (default 2 for Format A Shorts, 4 for Format B/C)")
+    ap.add_argument("--max-chars", type=int, default=None, help="Max characters per cue (default 16 for Format A, 36 for Format B/C)")
     ap.add_argument("--out", required=True, help="Output JSON path (or '-' for stdout)")
     args = ap.parse_args()
 
     portrait = args.format == "A"
-    max_chars = args.max_chars if args.max_chars is not None else (22 if portrait else 36)
+    max_words = args.max_words if args.max_words is not None else (2 if portrait else 4)
+    max_chars = args.max_chars if args.max_chars is not None else (16 if portrait else 36)
     words = load_words(args.words_json)
-    cues = build_cues(words, portrait=portrait, max_words=args.max_words, max_chars=max_chars)
+    cues = build_cues(words, portrait=portrait, max_words=max_words, max_chars=max_chars)
 
     if args.out == "-":
         print(json.dumps(cues, indent=2))

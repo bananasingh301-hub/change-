@@ -24,6 +24,8 @@ TRANSITIONS = {"cut", "wipe", "crossfade", "pan", "whip_pan"}
 MODES = {"formation", "simple", "disintegration"}
 VISUAL_MODES = {"INTERACTIVE_SCENE", "NARRATOR_BEAT", "STAGE", "FULL_ART", "NARRATOR_CUT"}
 REACT_STYLES = {"bob", "beat_pop", "shake", "slide_in"}
+CARD_KINDS = {"doc_card", "flip_counter", "comic_bubble"}
+FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile"}
 
 
 def hexn(h):
@@ -161,7 +163,6 @@ def lint(bp, assets_dir=None, font_path=None):
 
     W_ = scene_windows(bp)
     all_subs = sorted(iter_subtitles(bp, W_), key=lambda x: (x["start"], x["end"]))
-    # Load narrator_poses manifest (strictly banned from scenes[].actors[])
     narrator_pose_ids = set()
     for cand in (
         os.path.join(os.getcwd(), "global_assets", "narrator", "manifest.json"),
@@ -178,8 +179,8 @@ def lint(bp, assets_dir=None, font_path=None):
                 pass
 
     used_sprites, formed = set(), {}
-    char_signatures = {}  # character_id -> (hoodie_color, outfit, accent)
-    untagged_char_scenes = {}  # actor_id -> set(scene_id)
+    char_signatures = {}
+    untagged_char_scenes = {}
     narr_time = {"formation": 0.0, "simple": 0.0, "disintegration": 0.0}
     mode_time = dict(narr_time)
     narr_total = 0.0
@@ -220,7 +221,7 @@ def lint(bp, assets_dir=None, font_path=None):
         narr = s.get("narrator") or {}
         present = bool(narr.get("present"))
 
-        # ---- visual_mode rules (FULL_ART warning-only)
+        # ---- visual_mode rules
         is_narr_vmode = vmode in ("NARRATOR_CUT", "NARRATOR_BEAT")
         if is_narr_vmode and prev_narr_vmode:
             err(sid, f"consecutive {vmode} scenes are forbidden (never chain 2+ narrator-only scenes in a row)")
@@ -257,7 +258,6 @@ def lint(bp, assets_dir=None, font_path=None):
             if cls in ANIMATED_CLASSES and cls not in ("POSE_SEQUENCE", "KEYFRAME_TRACK"):
                 has_stage_actor_motion = True
 
-            # Hard ban on narrator_poses/ or type=='narrator_pose' inside scenes[].actors[]
             actor_sprite_refs = []
             if a.get("sprite"):
                 actor_sprite_refs.append(a["sprite"])
@@ -277,7 +277,6 @@ def lint(bp, assets_dir=None, font_path=None):
                 ):
                     err(sid, f"actor '{a.get('id')}' uses narrator pose '{ref_sp}' from narrator_poses/: narrator library is strictly for scene.narrator")
 
-            # Validate base or sequence/walk sprites
             if cls == "POSE_SEQUENCE":
                 poses = a.get("poses") or []
                 if not poses:
@@ -499,6 +498,43 @@ def lint(bp, assets_dir=None, font_path=None):
             if a.get("accent"):
                 color_ok(sid, a["accent"], f"actor {a['id']} accent")
 
+        # ---- procedural story-native motion cards[] validation
+        cards = s.get("cards", [])
+        sub_safe_y = 0.68 if portrait else 0.80
+        for ci, c in enumerate(cards):
+            ckind = c.get("kind")
+            if ckind not in CARD_KINDS:
+                err(sid, f"cards[{ci}] invalid kind '{ckind}' (must be one of {sorted(CARD_KINDS)})")
+                continue
+            cat = float(c.get("at", 0.0))
+            cdur = float(c.get("dur", 1.5))
+            if not (0.0 <= cat <= dur + 0.05):
+                err(sid, f"cards[{ci}] 'at'={cat:.2f} outside scene (0..{dur:.2f})")
+            if cdur <= 0.0:
+                err(sid, f"cards[{ci}] 'dur' must be > 0")
+            cpos = c.get("pos")
+            if cpos is not None:
+                if not isinstance(cpos, (list, tuple)) or len(cpos) != 2:
+                    err(sid, f"cards[{ci}] pos must be [x, y]")
+                elif float(cpos[1]) >= sub_safe_y:
+                    err(sid, f"cards[{ci}] pos y={float(cpos[1]):.2f} overlaps bottom subtitle zone (>= {sub_safe_y:.2f})")
+            if ckind == "comic_bubble":
+                catt = c.get("attach_to")
+                if isinstance(catt, dict) and catt.get("id") and catt["id"] not in aid:
+                    err(sid, f"cards[{ci}] comic_bubble attach_to target '{catt['id']}' not in this scene")
+                for ic in c.get("icons", []):
+                    if ic.get("sprite") and ic["sprite"] not in sprites:
+                        err(sid, f"cards[{ci}] comic_bubble icon sprite '{ic['sprite']}' not in assets.sprites")
+                    elif ic.get("sprite"):
+                        used_sprites.add(ic["sprite"])
+            for ck in ("accent", "bg_color", "text_color"):
+                if c.get(ck):
+                    color_ok(sid, c[ck], f"cards[{ci}] {ck}")
+            for ann in c.get("annotations", []):
+                if ann.get("color"):
+                    color_ok(sid, ann["color"], f"cards[{ci}] annotation")
+            has_stage_actor_motion = True
+
         for ps_id in single_pose_seqs:
             if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 2.0 and not has_stage_actor_motion:
                 err(sid, f"POSE_SEQUENCE '{ps_id}' has < 2 poses on {vmode} scene > 2.0s with no other animated actors (cannot spoof non-frozen gate with a 1-pose sticker)")
@@ -553,12 +589,11 @@ def lint(bp, assets_dir=None, font_path=None):
         if onscreen > 12:
             warn(sid, f"{onscreen} sprites in one scene (visual clutter)")
 
-        # ---- zero-token geometry checks (multi-frame top-edge clipping, grounded levitation <=0.07, detached shadows, narrator overlap, cast consistency, facing vectors)
+        # ---- zero-token geometry checks
         t_sample = min(solo * 0.5, max(0.0, dur * 0.5))
         char_boxes = []
         prop_boxes = []
         for a in actors:
-            # Cast consistency lock applies to every actor regardless of visibility at t_sample
             cid_lock = a.get("character_id")
             base_sname = a.get("sprite") or formed.get(a["id"])
             seq_snames = []
@@ -594,7 +629,6 @@ def lint(bp, assets_dir=None, font_path=None):
                 norm_aid = re.sub(r"^s\d+_", "", str(a["id"]))
                 untagged_char_scenes.setdefault(norm_aid, set()).add(sid)
 
-            # Universal multi-timestamp top-edge clipping check across ALL motion classes & keyframes
             if not a.get("ambient") and not a.get("attach_to"):
                 worst_clip = None
                 for t_chk in _sample_times_for_actor(a, dur, solo):
@@ -621,7 +655,6 @@ def lint(bp, assets_dir=None, font_path=None):
                         f"for airborne/mid-frame sprites use anchor=[0.5, 0.5] and wy around 0.42-0.46",
                     )
 
-            # Evaluate at t_sample; if not yet visible (e.g. late FORMATION_ENTER or PATH_MOVE), also sample its active/settled time
             t_eval = t_sample
             st = eval_actor(a, t_eval, aid, sprites, Hpx, W=Wpx)
             if not st["visible"]:
@@ -649,7 +682,6 @@ def lint(bp, assets_dir=None, font_path=None):
             anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
             box = _bbox_norm(st["wx"], st["wy"], sp_m["world_h"], st["scale"], anc, aspects.get(sname, 0.55), Wpx, Hpx)
 
-            # Universal grounded-actor levitation (tight 0.07 tolerance) & detached-shadow gates
             is_airborne = bool(a.get("airborne", False))
             _, _, _, by1_box = box
             elevated_off_ground = abs(by1_box - plate_ground_y) > 0.10
@@ -754,8 +786,24 @@ def lint(bp, assets_dir=None, font_path=None):
         if mode == "simple" and drift > 0.12:
             warn(sid, f"drift of {drift:.2f} zoom on a simple scene (keep slow pushes <= 0.12, typically 1.00 -> 1.06)")
 
-        # ---- frozen frames (strict STAGE / INTERACTIVE_SCENE non-frozen gate)
+        # ---- frozen frames & FX validation
         fx = s.get("fx", [])
+        for f in fx:
+            fkind = f.get("kind")
+            if fkind not in FX_KINDS:
+                err(sid, f"unknown fx kind '{fkind}' (expected {sorted(FX_KINDS)})")
+            if fkind == "trail" and f.get("actor_id") and f["actor_id"] not in aid:
+                err(sid, f"trail fx actor_id '{f['actor_id']}' not in this scene")
+            if fkind in ("particle_rain", "stack_pile"):
+                fsp = f.get("sprite")
+                if not fsp or fsp not in sprites:
+                    err(sid, f"{fkind} fx requires registered sprite in assets.sprites (got '{fsp}')")
+                else:
+                    used_sprites.add(fsp)
+                    has_stage_actor_motion = True
+            if f.get("color"):
+                color_ok(sid, f["color"], "fx")
+
         moving_cam = any(abs(b["zoom"] - a["zoom"]) > 0.015 or abs(b["pan"][0] - a["pan"][0]) > 0.008 or abs(b["pan"][1] - a["pan"][1]) > 0.008
                          for a, b in zip(keys[:-1], keys[1:]))
         stamps = s.get("stamps", [])
@@ -763,14 +811,14 @@ def lint(bp, assets_dir=None, font_path=None):
         charts = s.get("charts", [])
         widgets = s.get("widgets", [])
         if overlays:
-            err(sid, f"overlays[] is banned (found {len(overlays)} top banner/overlay entries; use kinetic sprites instead)")
+            err(sid, f"overlays[] is banned (found {len(overlays)} top banner/overlay entries; use cards[] or kinetic sprites instead)")
         if stamps:
-            err(sid, f"stamps[] is banned (found {len(stamps)} top banner/stamp entries; use inline subtitle highlight_words[] instead)")
+            err(sid, f"stamps[] is banned (found {len(stamps)} top banner/stamp entries; use cards[] doc_card stamp or inline subtitle highlight_words[] instead)")
         if widgets:
-            err(sid, f"widgets[] is banned (found {len(widgets)} procedural gauge/meter entries; depict the story action with real sprites instead)")
+            err(sid, f"widgets[] is banned (found {len(widgets)} procedural gauge/meter entries; use story-native cards[] or real sprites instead)")
 
         if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 1.5 and not has_stage_actor_motion and not (solo > 2.0 and single_pose_seqs):
-            err(sid, f"{vmode} scene > 1.5s has zero animated actors (camera drift alone is forbidden; use KEYFRAME_TRACK, POSE_SEQUENCE, STEP_WALK, PROP_REACT, PATH_MOVE, or FORMATION_ENTER)")
+            err(sid, f"{vmode} scene > 1.5s has zero animated actors (camera drift alone is forbidden; use KEYFRAME_TRACK, POSE_SEQUENCE, STEP_WALK, PROP_REACT, PATH_MOVE, FORMATION_ENTER, or cards[])")
         cam_counts_as_motion = moving_cam and (vmode not in ("STAGE", "INTERACTIVE_SCENE"))
         narr_counts_as_motion = present and (vmode not in ("STAGE", "INTERACTIVE_SCENE") or has_stage_actor_motion)
         run, longest, t = 0.0, 0.0, 0.0
@@ -778,6 +826,7 @@ def lint(bp, assets_dir=None, font_path=None):
             active = cam_counts_as_motion or narr_counts_as_motion or any(a0 <= t <= a1 for a0, a1, _ in anim_windows) or any(
                 f0 <= t <= f1 for f0, f1 in formation_windows) or any(
                 f.get("start", 0) <= t <= f.get("end", dur) for f in fx) or any(
+                c.get("at", 0.0) <= t <= c.get("at", 0.0) + c.get("dur", 1.5) + c.get("hold", 0.0) for c in cards) or any(
                 c["at"] <= t <= c["at"] + c.get("dur", 1) + c.get("hold", 2) for c in charts)
             run = 0.0 if active else run + 0.25
             longest = max(longest, run)
@@ -814,15 +863,8 @@ def lint(bp, assets_dir=None, font_path=None):
             err(sid, f"{len(accents)} mood accent colors on screen ({sorted(accents)}): one at a time")
         if narr.get("mood_fx") and narr["mood_fx"] not in sprites:
             err(sid, "mood_fx sprite not registered")
-        for f in fx:
-            if f.get("kind") not in ("rain", "glow", "puff", "trail"):
-                err(sid, f"unknown fx kind '{f.get('kind')}'")
-            if f.get("kind") == "trail" and f.get("actor_id") and f["actor_id"] not in aid:
-                err(sid, f"trail fx actor_id '{f['actor_id']}' not in this scene")
-            if f.get("color"):
-                color_ok(sid, f["color"], "fx")
 
-    # ---- cast consistency lock: require character_id on recurring story characters
+    # ---- cast consistency lock
     for aid_untagged, sc_set in untagged_char_scenes.items():
         if len(sc_set) >= 2:
             err("meta", f"recurring story character '{aid_untagged}' appears in {sorted(sc_set)} without 'character_id' lock")
@@ -834,7 +876,6 @@ def lint(bp, assets_dir=None, font_path=None):
         if pid:
             plate_scenes[pid].append((idx, s["id"]))
 
-    # 1. Anti-Spam Plate Rule: max 2 uses in Shorts / 4 in Long-form; never identical back-to-back without reframe/fx
     max_plate_uses = 2 if fmt == "A" else 4
     for pid, occs in plate_scenes.items():
         if len(occs) > max_plate_uses:
@@ -845,7 +886,6 @@ def lint(bp, assets_dir=None, font_path=None):
                 if not s2.get("plate_fx") and not (s2.get("camera") or {}).get("keys"):
                     warn(sid2, f"plate '{pid}' reused back-to-back from {sid1} without plate_fx (blur/tint) or camera reframe")
 
-    # 2. Anti-Spam Gag / Prop Cooldown Rule: max 2 scenes in Shorts; >= 60s cooldown in Format B/C; zero consecutive spam
     prop_times = collections.defaultdict(list)
     for idx, (s, w) in enumerate(zip(scenes, W_)):
         seen_in_scene = set()
@@ -873,7 +913,7 @@ def lint(bp, assets_dir=None, font_path=None):
             elif fmt in ("B", "C") and (t2 - t1) < 60.0 and len(uses) > 2:
                 err(s2, f"prop/gag '{sp_id}' reused after only {t2 - t1:.0f}s (need >= 60s cooldown for callbacks in Format {fmt})")
 
-    # ---- unified subtitles[] validation (universal coverage, zero gaps > 2s, size_frac <= 0.062 on 9:16, bounds at 1.05x pop)
+    # ---- unified subtitles[] validation
     normal_frac = 0.050 if portrait else 0.048
     default_y = 0.74 if portrait else 0.87
     if not all_subs and runtime > 2.0:
@@ -948,13 +988,11 @@ def lint(bp, assets_dir=None, font_path=None):
         if y0_s < 0 or y1_s > Hpx:
             err(sub_id, f"subtitle '{st_txt}' overflows vertical edges at 1.05x pop (y={y0_s:.0f}..{y1_s:.0f}, height={Hpx})")
 
-    # ---- formation drop_in diversity restraint
     if total_formation_actors > 0:
         drop_ratio = drop_in_actors / float(total_formation_actors)
         if drop_ratio > 0.40:
             warn("meta", f"formation uses 'drop_in' for {drop_ratio:.0%} of formation actors ({drop_in_actors}/{total_formation_actors}, max 40%): mix rise_up, paper_unfold, slide_in, pop_scale")
 
-    # ---- global runtime shares (no sprite count caps; Format A <= 10% narrator, Format B/C <= 30% narrator)
     has_full_art = any(s.get("visual_mode") == "FULL_ART" for s in scenes)
     nonnarr = {u for u in used_sprites if sprites.get(u, {}).get("type") not in ("narrator_pose", "mouth_set", "fx_overlay")}
     total = max(sum(mode_time.values()), 1e-6)

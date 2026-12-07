@@ -4,9 +4,10 @@ render.py - 2.5D programmatic video renderer for the Honey Badger Stickman pipel
 
 Reads animation_blueprint.json, validates it via validate_blueprint.lint(), keys #FF00FF
 sprites (including Google Flow PNG/JPG exports), composites Layer 0 / Layer 1 / Layer 2 +
-Honey Badger + Rhubarb Lip Sync + crisp dark-outlined word-synced subtitles + transitions,
-pipes raw RGB frames directly to FFmpeg (zero temp PNGs), and exports frame-snapped
-events.json for audio-designer.
+Honey Badger + Rhubarb Lip Sync + procedural motion cards (doc_card, flip_counter,
+comic_bubble) + particle_rain/stack_pile FX + crisp dark-outlined word-synced subtitles +
+transitions, pipes raw RGB frames directly to FFmpeg (zero temp PNGs), and exports
+frame-snapped events.json for audio-designer.
 
 Usage:
   # Full production render + audio events export:
@@ -66,6 +67,7 @@ from animlib import (
     xform,
 )
 from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
+from motion_cards import derive_card_events, draw_motion_card, draw_particle_rain, draw_stack_pile
 from validate_blueprint import lint
 
 
@@ -232,7 +234,6 @@ def render_narrator(canvas, narr, local_t, global_t, cam2, sprites, mouths, cues
             mh, mw = m_img.shape[:2]
             hx = (1.0 - head["x"]) if flip else head["x"]
             hy = head["y"]
-            # Offset from body anchor in scaled sprite coordinates, rotated by tilt_deg
             dx = (hx - anchor[0]) * tw
             dy = (hy - anchor[1]) * th
             rad = math.radians(tilt_deg)
@@ -289,7 +290,6 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
     if not active_subs:
         return
 
-    # Scene mood accent & visual_mode from first active scene
     scene_mood = None
     vmode = "STAGE"
     if active_scenes:
@@ -329,7 +329,6 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
         cache_key = (idx, active_word_idx, is_full_art, scene_mood)
         if cache_key not in sub_cache:
             px = max(12, int(round(H * sub.get("size_frac", normal_frac))))
-            # High-contrast white text + thick solid dark ink outline on every word (normal, active, and highlighted)
             sw_stroke = max(4, int(px * 0.16))
             color = sub.get("color") or (255, 255, 255, 255)
             stroke_fill = (16, 16, 16, 255)
@@ -357,7 +356,6 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
         simg = sub_cache[cache_key]
         sh, sw = simg.shape[:2]
         out_img, ax, ay = xform(simg, sw * sc, sh * sc, [0.5, 0.5])
-        # Respect explicit "pos" OR "y" (fixes the old ignored "y" bug)
         cx, cy = sub.get("pos") or [0.5, sub.get("y", default_y)]
         blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
@@ -379,7 +377,6 @@ def render_scene_frame(
     cam2 = cam_state(z, px, py, LAYER_FACTOR[2])
 
     plate_entry = plates[scene["plate"]]
-    # Layer 0 (0.2x) + Layer 1 (1.0x)
     if plate_entry["sky"] is not None:
         canvas = sample_plate(plate_entry["sky"], cam0, W, H)
         mid_rgba = sample_plate(plate_entry["mid"], cam1, W, H)
@@ -393,7 +390,6 @@ def render_scene_frame(
     sprites_meta = {k: v["meta"] for k, v in sprites.items()}
     seed = bp["meta"].get("seed", 1)
 
-    # Partition actors into Layer 1 (midground) and Layer 2 (foreground), sorted back-to-front by wy
     l1_actors = sorted([a for a in actors if a.get("layer", 1) == 1], key=lambda a: a.get("wy", 0.5))
     l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=lambda a: a.get("wy", 0.5))
 
@@ -423,7 +419,6 @@ def render_scene_frame(
                 src, tw, th, anchor, angle=st["angle"], flip=st["flip"], sx=st["sx"], sy=st["sy"]
             )
 
-            # Contact shadow strictly under grounded sprites whose actual rendered bottom sits near plate ground_y
             plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
             y_bot_norm = st["wy"] + (1.0 - float(anchor[1])) * sp_meta["world_h"] * st["scale"]
             is_grounded = abs(y_bot_norm - plate_ground_y) <= 0.08
@@ -445,12 +440,10 @@ def render_scene_frame(
                     0.28 * st["alpha"] * st["shadow_k"],
                 )
 
-            # Water / ice / marble reflection
             if a.get("reflect") and st["disint"] is None and not st.get("clip_ground"):
                 refl = np.ascontiguousarray(img[::-1])
                 blit(canvas, refl, bx - ax, by_ground - (img.shape[0] - ay), alpha=0.22 * st["alpha"])
 
-            # Main sprite or disintegration chunks (never mid-air clip airborne or elevated sprites)
             if st["disint"] is not None and st["disint"]["t_rel"] >= 0:
                 key = (scene["id"], a["id"])
                 if key not in grid_cache:
@@ -485,7 +478,6 @@ def render_scene_frame(
                     clip_bottom_y=clip_y,
                 )
 
-            # Landing dust puff for FORMATION_ENTER / FORMATION_DROP drop_in
             if st["land_t"] is not None:
                 tau_puff = local_t - st["land_t"]
                 if 0.0 <= tau_puff <= 0.55:
@@ -495,16 +487,20 @@ def render_scene_frame(
     draw_actor_list(l1_actors, cam1)
     draw_actor_list(l2_actors, cam2)
 
-    # Honey Badger narrator on Layer 2
     render_narrator(canvas, scene.get("narrator"), local_t, global_t, cam2, sprites, mouths, cues, blinks, W, H)
 
-    # Procedural FX
+    # Procedural FX (including particle_rain and stack_pile)
     for idx, f in enumerate(scene.get("fx", [])):
+        kind = f["kind"]
+        if kind == "stack_pile":
+            draw_stack_pile(canvas, f, local_t, sprites, cam2 if f.get("layer", 2) == 2 else cam1, W, H, seed=seed + idx)
+            continue
         if not (f.get("start", 0.0) <= local_t <= f.get("end", dur)):
             continue
-        kind = f["kind"]
         if kind == "rain":
             draw_rain(canvas, global_t, f, seed=seed + idx)
+        elif kind == "particle_rain":
+            draw_particle_rain(canvas, f, local_t, sprites, W, H, seed=seed + idx)
         elif kind == "glow":
             gx, gy = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
             draw_glow(
@@ -526,6 +522,11 @@ def render_scene_frame(
     # Growing bar charts
     for ch in scene.get("charts", []):
         draw_bars(canvas, ch, local_t)
+
+    # Procedural story-native motion cards (doc_card, flip_counter, comic_bubble)
+    eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
+    for card in scene.get("cards", []):
+        draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H)
 
     # PIL kinetic stamps
     for st, simg in zip(scene.get("stamps", []), stamp_imgs.get(scene["id"], [])):
@@ -649,7 +650,6 @@ def main():
         try:
             for f_idx in range(n_frames):
                 global_t = t_start + f_idx / fps
-                # Find active scene(s); single-scene QA preview isolates match_single to avoid incoming/outgoing transition bleed
                 if match_single is not None:
                     active = [match_single]
                 else:
@@ -667,7 +667,6 @@ def main():
                         s0, w0, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font
                     )
                 else:
-                    # Overlapping transition window between outgoing (active[0]) and incoming (active[1])
                     (s_out, w_out), (s_in, w_in) = active[0], active[1]
                     u = (global_t - w_out["trans_start"]) / max(w_out["trans_dur"], 1e-6)
                     u = max(0.0, min(1.0, u))
@@ -692,7 +691,7 @@ def main():
     print(f"Rendered {n_frames} frames ({W}x{H} @ {fps}fps) -> {a.out}")
 
     if a.events:
-        ev = derive_events(bp)
+        ev = sorted(derive_events(bp) + derive_card_events(bp), key=lambda x: x["t"])
         with open(a.events, "w", encoding="utf-8") as ef:
             json.dump(ev, ef, indent=2)
         print(f"Exported {len(ev)} audio cues -> {a.events}")
