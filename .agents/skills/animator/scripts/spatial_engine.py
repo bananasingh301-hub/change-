@@ -95,11 +95,12 @@ def measure_sprite_meta(path: str, hinge_edge: str | None = None, is_center: boo
     return {"aspect": aspect, "anchor": anchor}
 
 
-def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
-    plate_id = scene.get("plate", "")
-    plate_path = os.path.join(assets_dir, "plates", f"{plate_id}.png")
+def solve_scene(scene: dict, assets_dir: str, portrait: bool, neck_anchors: dict | None = None) -> dict:
+    plate_ref = scene.get("plate", "")
+    plate_id = plate_ref if isinstance(plate_ref, str) else ""
+    plate_path = os.path.join(assets_dir, "plates", f"{plate_id}.png") if plate_id else ""
     default_gy = 0.78 if portrait else 0.82
-    if os.path.exists(plate_path):
+    if plate_path and os.path.exists(plate_path):
         plate_rgb = read_rgb(plate_path)
         ground_y = detect_ground_y(plate_rgb, default_y=default_gy, portrait=portrait)
     else:
@@ -144,7 +145,11 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
                 or a.get("class") == "ROTATE_CENTER"
             ),
         )
-        est_wh = float(a.get("world_h", 0.34)) * float(a.get("scale", 1.0))
+        framing = a.get("framing")
+        default_wh = 0.74 if framing == "waist_up" else (0.82 if framing == "thigh_up" else 0.34)
+        world_h_val = float(a.get("world_h", default_wh))
+        scale_val = float(a.get("scale", 1.0))
+        est_wh = world_h_val * scale_val
         half_w = min(0.45, max(0.06, 0.5 * est_wh * smeta["aspect"] * aspect_ratio_wh))
 
         if "wx" in a:
@@ -189,6 +194,8 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
         anchor = a.get("anchor") or smeta["anchor"]
         if "wy" in a:
             wy = float(a["wy"])
+        elif framing in ("waist_up", "thigh_up") and interact_target is None and not airborne:
+            wy = 1.02
         elif interact_target is not None:
             rel = str(interact.get("relation", "facing_contact"))
             off = interact.get("offset")
@@ -209,7 +216,7 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
             wy = ground_y
 
         # Universal vertical frame-boundary clamping (prevents top-edge clipping & subtitle collision across all motions)
-        if not a.get("attach_to") and "wy" not in a and interact_target is None:
+        if not a.get("attach_to") and "wy" not in a and interact_target is None and framing not in ("waist_up", "thigh_up"):
             ay = float(anchor[1])
             top_margin = 0.04
             sub_safe_y = 0.68 if portrait else 0.79
@@ -233,12 +240,47 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool) -> dict:
             "airborne": airborne,
             "layer": a.get("layer", 2 if (airborne or role == "character" or interact_target is not None) else 1),
         }
+        if framing in ("waist_up", "thigh_up"):
+            solved_entry["framing"] = framing
+            solved_entry["world_h"] = round(world_h_val, 3)
         actors_out.append(solved_entry)
         solved_by_id[a["id"]] = {
             **solved_entry,
             "half_w": half_w,
             "est_wh": est_wh,
+            "world_h": world_h_val,
+            "scale": scale_val,
+            "aspect": smeta["aspect"],
+            "sprite": spr_name,
         }
+
+    # Auto-compute exact attach_to offset for Layer 2 heads from neck_anchors.json
+    if neck_anchors:
+        for a, solved_entry in zip(scene.get("actors", []), actors_out):
+            att = a.get("attach_to")
+            if not isinstance(att, dict) or att.get("id") not in solved_by_id:
+                continue
+            pid = att["id"]
+            pinfo = solved_by_id[pid]
+            pspr = pinfo.get("sprite", "")
+            na = neck_anchors.get(pspr) or neck_anchors.get(os.path.splitext(pspr)[0])
+            if not na:
+                continue
+            p_wh = float(pinfo["world_h"])
+            p_asp = float(pinfo["aspect"])
+            p_anc = pinfo["anchor"]
+            off_x = (float(na["neck_x"]) - float(p_anc[0])) * p_wh * p_asp * aspect_ratio_wh
+            off_y = (float(na["neck_y"]) - float(p_anc[1])) * p_wh
+            solved_entry["attach_to"] = {"id": pid, "offset": [round(off_x, 4), round(off_y, 4)]}
+            solved_entry["wx"] = round(pinfo["wx"] + off_x * pinfo["scale"], 3)
+            solved_entry["wy"] = round(pinfo["wy"] + off_y * pinfo["scale"], 3)
+            if "anchor" not in a:
+                solved_entry["anchor"] = [0.5, 0.92]
+            if "world_h" not in a:
+                h_asp = float(solved_by_id[a["id"]]["aspect"])
+                rec_rel = float(na.get("recommended_head_width_rel_body") or (float(na.get("shoulder_w_frac", 0.7)) * 0.50))
+                head_wh = rec_rel * p_wh * (p_asp / max(h_asp, 0.1))
+                solved_entry["world_h"] = round(head_wh, 3)
 
     # Safe overlay / speech-bubble anchor from saliency map
     if plate_rgb is not None:
@@ -271,7 +313,13 @@ def main():
     h = int(sbp.get("height", meta_size[1]))
     portrait = h > w
 
-    seeds = [solve_scene(s, args.assets_dir, portrait) for s in sbp.get("scenes", [])]
+    neck_path = os.path.join(os.path.dirname(os.path.abspath(args.scene_blueprint)), "neck_anchors.json")
+    neck_anchors = None
+    if os.path.isfile(neck_path):
+        with open(neck_path, "r", encoding="utf-8") as nf:
+            neck_anchors = json.load(nf)
+
+    seeds = [solve_scene(s, args.assets_dir, portrait, neck_anchors=neck_anchors) for s in sbp.get("scenes", [])]
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(seeds, f, indent=2)

@@ -24,8 +24,8 @@ TRANSITIONS = {"cut", "wipe", "crossfade", "pan", "whip_pan"}
 MODES = {"formation", "simple", "disintegration"}
 VISUAL_MODES = {"INTERACTIVE_SCENE", "NARRATOR_BEAT", "STAGE", "FULL_ART", "NARRATOR_CUT"}
 REACT_STYLES = {"bob", "beat_pop", "shake", "slide_in"}
-CARD_KINDS = {"doc_card", "flip_counter", "comic_bubble"}
-FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile"}
+CARD_KINDS = {"doc_card", "flip_counter", "comic_bubble", "phone_ui", "calendar_grid", "vs_split"}
+FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile", "comic_fx"}
 
 
 def hexn(h):
@@ -184,7 +184,9 @@ def lint(bp, assets_dir=None, font_path=None):
     narr_time = {"formation": 0.0, "simple": 0.0, "disintegration": 0.0}
     mode_time = dict(narr_time)
     narr_total = 0.0
+    narr_scene_count = 0
     prev_narr = None
+    prev_narr_present = False
     prev_narr_vmode = False
     total_formation_actors = 0
     drop_in_actors = 0
@@ -194,8 +196,8 @@ def lint(bp, assets_dir=None, font_path=None):
         sid = s["id"]
         dur = w["vend"] - w["vstart"]
         solo = w["trans_start"] - w["vstart"]
-        if fmt == "A" and solo > 2.0 + 1e-6:
-            err(sid, f"Format A scene duration {solo:.2f}s exceeds 2.0s max (cuts must be 0.8-2.0s)")
+        if fmt == "A" and solo > 3.5 + 1e-6:
+            err(sid, f"Format A scene duration {solo:.2f}s exceeds 3.5s max (cuts must be 0.8-3.5s)")
         mode = s.get("mode", "simple")
         if mode not in MODES:
             err(sid, f"mode '{mode}' invalid")
@@ -209,10 +211,18 @@ def lint(bp, assets_dir=None, font_path=None):
             vmode = "STAGE"
 
         mode_time[mode] += solo
-        plate = plates.get(s.get("plate"))
-        if not plate:
-            err(sid, f"unknown plate '{s.get('plate')}'")
-            plate = {}
+        plate_ref = s.get("plate")
+        if isinstance(plate_ref, dict) and "solid" in plate_ref:
+            try:
+                hex2rgb(plate_ref["solid"])
+            except Exception:
+                err(sid, f"invalid solid plate hex color '{plate_ref.get('solid')}'")
+            plate = {"ground_y": float(plate_ref.get("ground_y", 0.78 if portrait else 0.82))}
+        else:
+            plate = plates.get(plate_ref)
+            if not plate:
+                err(sid, f"unknown plate '{plate_ref}'")
+                plate = {}
         plate_ground_y = float(plate.get("ground_y", 0.78 if portrait else 0.82))
         actors = s.get("actors", [])
         aid = {a["id"]: a for a in actors}
@@ -226,6 +236,11 @@ def lint(bp, assets_dir=None, font_path=None):
         if is_narr_vmode and prev_narr_vmode:
             err(sid, f"consecutive {vmode} scenes are forbidden (never chain 2+ narrator-only scenes in a row)")
         prev_narr_vmode = is_narr_vmode
+        if present:
+            narr_scene_count += 1
+            if prev_narr_present:
+                err(sid, "consecutive stickman narrator scenes are forbidden (zero consecutive narrator scenes)")
+        prev_narr_present = present
 
         if vmode == "FULL_ART":
             if actors:
@@ -351,12 +366,14 @@ def lint(bp, assets_dir=None, font_path=None):
                 used_sprites.add(sname)
 
             layer = a.get("layer", 1)
+            if layer not in (1, 2, 3):
+                err(sid, f"actor '{a['id']}' invalid layer {layer} (expected 1, 2, or 3)")
             if cls == "STATIC_WORLD":
                 bad = [k for k in STATIC_FORBIDDEN if k in a]
                 if bad:
                     err(sid, f"STATIC_WORLD '{a['id']}' must not animate (found {bad}). Rigid architecture only moves with the camera")
-                if layer != 1:
-                    err(sid, f"STATIC_WORLD '{a['id']}' belongs on layer 1")
+                if layer not in (1, 3):
+                    err(sid, f"STATIC_WORLD '{a['id']}' belongs on layer 1 or 3")
                 formed.setdefault(a["id"], a["sprite"])
             if cls == "PROP_REACT":
                 rs = a.get("react_style", "bob")
@@ -428,7 +445,8 @@ def lint(bp, assets_dir=None, font_path=None):
                 estyle = a.get("enter_style", "drop_in" if cls == "FORMATION_DROP" else "rise_up")
                 if estyle not in ENTER_STYLES:
                     err(sid, f"{cls} '{a['id']}' invalid enter_style '{estyle}'")
-                if estyle == "rise_up" and (bool(a.get("airborne")) or ("wy" in a and abs(float(a["wy"]) - plate_ground_y) > 0.12)):
+                is_cropped_ent = (a.get("framing") in ("waist_up", "thigh_up")) or (float(a.get("wy", 0.0)) >= 0.95)
+                if estyle == "rise_up" and not is_cropped_ent and (bool(a.get("airborne")) or ("wy" in a and abs(float(a["wy"]) - plate_ground_y) > 0.12)):
                     err(
                         sid,
                         f"{cls} '{a['id']}' uses enter_style='rise_up' while airborne/elevated (slices sprite in half mid-air); "
@@ -693,9 +711,10 @@ def lint(bp, assets_dir=None, font_path=None):
             box = _bbox_norm(st["wx"], st["wy"], sp_m["world_h"], st["scale"], anc, aspects.get(sname, 0.55), Wpx, Hpx)
 
             is_airborne = bool(a.get("airborne", False))
+            is_cropped_framing = (a.get("framing") in ("waist_up", "thigh_up")) or (float(st["wy"]) >= 0.95)
             _, _, _, by1_box = box
             elevated_off_ground = abs(by1_box - plate_ground_y) > 0.10
-            if a.get("shadow") is True and (is_airborne or elevated_off_ground):
+            if a.get("shadow") is True and (is_airborne or elevated_off_ground) and not is_cropped_framing:
                 err(
                     sid,
                     f"actor '{a['id']}' sets shadow=true while floating (airborne={is_airborne}, y_bot={by1_box:.2f}, ground_y={plate_ground_y:.2f}); "
@@ -703,6 +722,7 @@ def lint(bp, assets_dir=None, font_path=None):
                 )
             if (
                 not is_airborne
+                and not is_cropped_framing
                 and not a.get("ambient")
                 and not a.get("attach_to")
                 and not a.get("hinge_edge")
@@ -804,6 +824,11 @@ def lint(bp, assets_dir=None, font_path=None):
                 err(sid, f"unknown fx kind '{fkind}' (expected {sorted(FX_KINDS)})")
             if fkind == "trail" and f.get("actor_id") and f["actor_id"] not in aid:
                 err(sid, f"trail fx actor_id '{f['actor_id']}' not in this scene")
+            if fkind == "comic_fx":
+                has_stage_actor_motion = True
+                fatt = f.get("attach_to")
+                if isinstance(fatt, dict) and fatt.get("id") and fatt["id"] not in aid:
+                    err(sid, f"comic_fx attach_to target '{fatt['id']}' not in this scene")
             if fkind in ("particle_rain", "stack_pile"):
                 fsp = f.get("sprite")
                 if not fsp or fsp not in sprites:
@@ -844,6 +869,57 @@ def lint(bp, assets_dir=None, font_path=None):
         if longest > 2.0:
             err(sid, f"frozen frame: {longest:.1f}s with no actor motion/FX (max 2s)")
 
+        if fmt == "A" and solo > 1.2 + 1e-6:
+            beat_windows = []
+            beat_points = []
+            if present:
+                beat_windows.append((0.0, solo))
+            for a in actors:
+                cls_b = a.get("class")
+                if cls_b in ("FORMATION_ENTER", "FORMATION_DROP"):
+                    eat_b = float(a.get("enter_at", 0.0))
+                    edur_b = float(a.get("drop_dur", a.get("enter_dur", 0.35)))
+                    beat_windows.append((eat_b, eat_b + edur_b + 0.35))
+                elif cls_b in ("PATH_MOVE", "STEP_WALK", "SPRITE_SHEET_4"):
+                    if "t0" in a and "t1" in a:
+                        beat_windows.append((float(a["t0"]), float(a["t1"])))
+                    elif cls_b == "SPRITE_SHEET_4":
+                        beat_windows.append((0.0, dur))
+                elif cls_b == "DISINTEGRATE":
+                    beat_windows.append((float(a.get("start_at", 0.0)), min(dur, disint_end(a))))
+                elif cls_b == "PROP_REACT":
+                    trig_b = float(a.get("trigger_at", a.get("enter_at", 0.0)))
+                    beat_windows.append((trig_b, min(dur, trig_b + 0.8)))
+                elif cls_b == "KEYFRAME_TRACK":
+                    kt_s = sorted(a.get("keys") or [], key=lambda k: float(k.get("t", 0.0)))
+                    for k0, k1 in zip(kt_s[:-1], kt_s[1:]):
+                        if any(k0.get(prop) != k1.get(prop) for prop in ("wx", "wy", "scale", "rot", "sx", "sy")):
+                            beat_windows.append((float(k0.get("t", 0.0)), float(k1.get("t", 0.0))))
+                elif cls_b == "POSE_SEQUENCE":
+                    for p in (a.get("poses") or []):
+                        beat_points.append(float(p.get("at", 0.0)))
+            for f in fx:
+                beat_windows.append((float(f.get("start", 0.0)), float(f.get("end", dur))))
+            for c in cards:
+                cat_b = float(c.get("at", 0.0))
+                beat_windows.append((cat_b, cat_b + min(1.2, float(c.get("dur", 1.5)))))
+            for c in charts:
+                beat_windows.append((float(c["at"]), float(c["at"]) + float(c.get("dur", 1.0))))
+            for k0, k1 in zip(keys[:-1], keys[1:]):
+                if abs(k1["zoom"] - k0["zoom"]) >= 0.08 or math.hypot(k1["pan"][0] - k0["pan"][0], k1["pan"][1] - k0["pan"][1]) >= 0.04:
+                    beat_windows.append((float(k0["t"]), float(k1["t"])))
+
+            dead_run, max_dead, t_chk = 0.0, 0.0, 0.0
+            while t_chk <= solo + 1e-6:
+                beat_active = any(b0 - 1e-6 <= t_chk <= b1 + 1e-6 for b0, b1 in beat_windows) or any(
+                    abs(t_chk - bp_t) <= 0.15 for bp_t in beat_points
+                )
+                dead_run = 0.0 if beat_active else dead_run + 0.1
+                max_dead = max(max_dead, dead_run)
+                t_chk += 0.1
+            if max_dead > 1.2 + 1e-6:
+                err(sid, f"Format A micro-beat velocity violation: {max_dead:.2f}s static/dead window (> 1.2s) without actor trajectory motion, pose swap, comic_fx, cards[], or camera punch-in")
+
         # ---- overlays / charts / accent
         for ov in overlays:
             if ov.get("color"):
@@ -883,7 +959,7 @@ def lint(bp, assets_dir=None, font_path=None):
     plate_scenes = collections.defaultdict(list)
     for idx, s in enumerate(scenes):
         pid = s.get("plate")
-        if pid:
+        if isinstance(pid, str) and pid:
             plate_scenes[pid].append((idx, s["id"]))
 
     max_plate_uses = 2 if fmt == "A" else 4
@@ -1015,9 +1091,20 @@ def lint(bp, assets_dir=None, font_path=None):
             warn("meta", f"{k} is {share[k]:.0%} of runtime (target {target:.0%} +/- 3%){note}")
     pres = narr_total / total
     if fmt == "A":
+        if not (1 <= narr_scene_count <= 2):
+            err("meta", f"Format A stickman narrator scene count is {narr_scene_count} (must be 1..2)")
         if pres > 0.10 + 1e-6:
             err("meta", f"Format A narrator presence {pres:.0%} exceeds 10% max (target 0-10%, story cast must carry 90%+ of Shorts)")
+    elif fmt == "B":
+        if narr_scene_count != 3:
+            err("meta", f"Format B stickman narrator scene count is {narr_scene_count} (must be exactly 3)")
+        if pres > 0.30 + 1e-6:
+            err("meta", f"Format {fmt} narrator presence {pres:.0%} exceeds 30% max (target 0-30%)")
+        elif pres > 0.25:
+            warn("meta", f"Format {fmt} narrator presence {pres:.0%} is near the 30% ceiling (target 10-25%)")
     else:
+        if fmt == "C" and not (5 <= narr_scene_count <= 6):
+            err("meta", f"Format C stickman narrator scene count is {narr_scene_count} (must be 5..6)")
         if pres > 0.30 + 1e-6:
             err("meta", f"Format {fmt} narrator presence {pres:.0%} exceeds 30% max (target 0-30%)")
         elif pres > 0.25:

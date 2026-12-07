@@ -67,7 +67,7 @@ from animlib import (
     xform,
 )
 from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
-from motion_cards import derive_card_events, draw_motion_card, draw_particle_rain, draw_stack_pile
+from motion_cards import derive_card_events, draw_comic_fx, draw_motion_card, draw_particle_rain, draw_stack_pile
 from validate_blueprint import lint
 
 
@@ -376,13 +376,22 @@ def render_scene_frame(
     cam1 = cam_state(z, px, py, LAYER_FACTOR[1])
     cam2 = cam_state(z, px, py, LAYER_FACTOR[2])
 
-    plate_entry = plates[scene["plate"]]
-    if plate_entry["sky"] is not None:
-        canvas = sample_plate(plate_entry["sky"], cam0, W, H)
-        mid_rgba = sample_plate(plate_entry["mid"], cam1, W, H)
-        blit(canvas, mid_rgba, 0, 0, alpha=1.0)
+    plate_ref = scene.get("plate")
+    if isinstance(plate_ref, dict) and "solid" in plate_ref:
+        base_rgb = np.array(hex2rgb(plate_ref["solid"]), dtype=np.float32)
+        yy = np.linspace(-1.0, 1.0, H, dtype=np.float32)[:, None]
+        xx = np.linspace(-1.0, 1.0, W, dtype=np.float32)[None, :]
+        vig = np.clip(1.0 - 0.14 * (xx * xx + yy * yy), 0.72, 1.0)[..., None]
+        canvas = np.clip(base_rgb[None, None, :] * vig, 0, 255).astype(np.uint8)
+        plate_entry = {"meta": {"ground_y": float(plate_ref.get("ground_y", 0.80))}, "mid": canvas, "sky": None}
     else:
-        canvas = sample_plate(plate_entry["mid"], cam1, W, H)
+        plate_entry = plates[plate_ref]
+        if plate_entry["sky"] is not None:
+            canvas = sample_plate(plate_entry["sky"], cam0, W, H)
+            mid_rgba = sample_plate(plate_entry["mid"], cam1, W, H)
+            blit(canvas, mid_rgba, 0, 0, alpha=1.0)
+        else:
+            canvas = sample_plate(plate_entry["mid"], cam1, W, H)
     canvas = apply_plate_fx(canvas, scene.get("plate_fx"))
 
     actors = scene.get("actors", [])
@@ -392,6 +401,7 @@ def render_scene_frame(
 
     l1_actors = sorted([a for a in actors if a.get("layer", 1) == 1], key=lambda a: a.get("wy", 0.5))
     l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=lambda a: a.get("wy", 0.5))
+    l3_actors = sorted([a for a in actors if a.get("layer", 1) == 3], key=lambda a: a.get("wy", 0.5))
 
     def draw_actor_list(alist, cam_layer):
         for a in alist:
@@ -489,7 +499,9 @@ def render_scene_frame(
 
     render_narrator(canvas, scene.get("narrator"), local_t, global_t, cam2, sprites, mouths, cues, blinks, W, H)
 
-    # Procedural FX (including particle_rain and stack_pile)
+    eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
+
+    # Procedural FX (including comic_fx, particle_rain, and stack_pile)
     for idx, f in enumerate(scene.get("fx", [])):
         kind = f["kind"]
         if kind == "stack_pile":
@@ -501,6 +513,8 @@ def render_scene_frame(
             draw_rain(canvas, global_t, f, seed=seed + idx)
         elif kind == "particle_rain":
             draw_particle_rain(canvas, f, local_t, sprites, W, H, seed=seed + idx)
+        elif kind == "comic_fx":
+            draw_comic_fx(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, font_path=eff_font)
         elif kind == "glow":
             gx, gy = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
             draw_glow(
@@ -519,12 +533,14 @@ def render_scene_frame(
             t_cam = cam2 if (f.get("actor_id") and actors_map.get(f["actor_id"], {}).get("layer", 1) == 2) else cam1
             draw_trail(canvas, f, local_t, t_cam, actors_map, sprites_meta, W, H)
 
+    # Layer 3 foreground occluders (tables, counters, monitors, bars, doors)
+    draw_actor_list(l3_actors, cam2)
+
     # Growing bar charts
     for ch in scene.get("charts", []):
         draw_bars(canvas, ch, local_t)
 
-    # Procedural story-native motion cards (doc_card, flip_counter, comic_bubble)
-    eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
+    # Procedural story-native motion cards (doc_card, phone_ui, calendar_grid, vs_split, flip_counter, comic_bubble)
     for card in scene.get("cards", []):
         draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H)
 

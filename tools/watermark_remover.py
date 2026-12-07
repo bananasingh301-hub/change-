@@ -75,6 +75,9 @@ def detect_watermark(
 
     px0, py0 = prior_center if prior_center is not None else (rw * 0.74, rh * 0.68)
     sigma = max(24.0, 0.28 * min(rh, rw))
+    bright_bg = float(np.median(gray)) >= 180.0
+    raw_thresh = 6.5 if bright_bg else 14.0
+    ncc_thresh = 0.10 if bright_bg else 0.13
 
     best: tuple[float, float, float, float, float] | None = None
     best_raw: tuple[float, float, float, float] | None = None
@@ -106,7 +109,7 @@ def detect_watermark(
         _, max_wncc, _, ncc_loc = cv2.minMaxLoc(weighted_ncc)
         raw_at_ncc = float(raw_map[ncc_loc[1], ncc_loc[0]])
         ncc_at_loc = float(ncc_map[ncc_loc[1], ncc_loc[0]])
-        if raw_at_ncc > 14.0 and ncc_at_loc >= 0.13:
+        if raw_at_ncc > raw_thresh and ncc_at_loc >= ncc_thresh:
             if best is None or max_wncc > best[0]:
                 best = (float(max_wncc), raw_at_ncc, ncc_loc[0] + half, ncc_loc[1] + half, float(r))
         _, max_raw, _, raw_loc = cv2.minMaxLoc(raw_map)
@@ -116,7 +119,7 @@ def detect_watermark(
     if best is not None:
         return best[2], best[3], best[4], best[1]
     if best_raw is not None:
-        return best_raw[1], best_raw[2], best_raw[3], min(best_raw[0], 14.0)
+        return best_raw[1], best_raw[2], best_raw[3], min(best_raw[0], raw_thresh)
     return rw * 0.72, rh * 0.72, min(rh, rw) * 0.16, 0.0
 
 
@@ -210,6 +213,7 @@ def clean_image(
     chroma_magenta: bool | None = None,
     alpha_override: float | None = None,
     radius_override: float | None = None,
+    aggressive_corner: bool = False,
 ) -> None:
     im = Image.open(image_path)
     if im.mode not in ("RGB", "RGBA"):
@@ -253,14 +257,18 @@ def clean_image(
             radii = np.linspace(min_r, max_r, 16)
         prior_center = (0.76 * roi_w, 0.72 * roi_h) if is_portrait else (0.74 * roi_w, 0.68 * roi_h)
         cx, cy, radius, score = detect_watermark(roi, radii=radii, prior_center=prior_center)
+        roi_luma = float(np.median(roi.mean(axis=2)))
+        score_thresh = 7.5 if roi_luma >= 180.0 else 16.0
         tags = []
-        if score > 16.0 or radius_override is not None:
+        star_inpainted = False
+        if score > score_thresh or radius_override is not None:
             star_m = make_superstar_mask((roi_h, roi_w), cx, cy, radius * 1.16, ss=4)
             mask = (star_m > 0.05).astype(np.uint8) * 255
             mask = cv2.dilate(mask, np.ones((7, 7), np.uint8), iterations=1)
             roi_u8 = roi.astype(np.uint8)
             final_roi = cv2.inpaint(roi_u8, mask, 5, cv2.INPAINT_TELEA)
             out_arr[y0:h, x0:w, :3] = final_roi
+            star_inpainted = True
             tags.append(f"star inpaint score={score:.1f}")
         else:
             tags.append(f"no star (score={score:.1f})")
@@ -275,6 +283,23 @@ def clean_image(
             badge_mask = cv2.dilate(badge_mask, np.ones((7, 7), np.uint8), iterations=1)
             out_arr[by0:h, bx0:w, :3] = cv2.inpaint(corner_u8, badge_mask, 5, cv2.INPAINT_TELEA)
             tags.append("AI badge inpainted")
+
+        if aggressive_corner:
+            if not star_inpainted:
+                fb_r = max(radius, 0.032 * min_dim)
+                star_m = make_superstar_mask((roi_h, roi_w), cx, cy, fb_r * 1.20, ss=4)
+                fb_mask = cv2.dilate((star_m > 0.05).astype(np.uint8) * 255, np.ones((9, 9), np.uint8), iterations=1)
+                out_arr[y0:h, x0:w, :3] = cv2.inpaint(out_arr[y0:h, x0:w, :3].astype(np.uint8), fb_mask, 5, cv2.INPAINT_TELEA)
+            c_u8 = out_arr[by0:h, bx0:w, :3].astype(np.uint8)
+            c_gray = c_u8.mean(axis=2).astype(np.float32)
+            c_med = cv2.medianBlur(np.clip(c_gray, 0, 255).astype(np.uint8), 15).astype(np.float32)
+            agg_mask = (np.abs(c_gray - c_med) > 12.0).astype(np.uint8) * 255
+            if not agg_mask.any():
+                pad_px = max(24, int(round(0.035 * min_dim)))
+                agg_mask[max(0, agg_mask.shape[0] - pad_px):, max(0, agg_mask.shape[1] - pad_px):] = 255
+            agg_mask = cv2.dilate(agg_mask, np.ones((9, 9), np.uint8), iterations=1)
+            out_arr[by0:h, bx0:w, :3] = cv2.inpaint(c_u8, agg_mask, 5, cv2.INPAINT_TELEA)
+            tags.append("aggressive-corner telea")
         mode_tag = "plate " + ", ".join(tags)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -292,6 +317,7 @@ def main() -> None:
     parser.add_argument("--chroma-magenta", action="store_true", help="Force solid flat #FF00FF corner fill")
     parser.add_argument("--alpha", type=float, default=None, help="(kept for CLI compatibility)")
     parser.add_argument("--radius", type=float, default=None, help="Override star radius")
+    parser.add_argument("--aggressive-corner", action="store_true", help="Fallback bottom-right corner Telea inpaint pass for flagged plates")
     args = parser.parse_args()
 
     target: Path = args.target
@@ -304,7 +330,14 @@ def main() -> None:
             out_path = args.out / target.name if args.out.is_dir() else args.out
         else:
             out_path = target.with_name(f"{target.stem}_clean{target.suffix}")
-        clean_image(target, out_path, chroma_magenta=chroma_flag, alpha_override=args.alpha, radius_override=args.radius)
+        clean_image(
+            target,
+            out_path,
+            chroma_magenta=chroma_flag,
+            alpha_override=args.alpha,
+            radius_override=args.radius,
+            aggressive_corner=args.aggressive_corner,
+        )
     elif target.is_dir():
         files = sorted(
             f for f in target.rglob("*")
@@ -318,7 +351,14 @@ def main() -> None:
                 out_path = args.out / rel
             else:
                 out_path = f.with_name(f"{f.stem}_clean{f.suffix}")
-            clean_image(f, out_path, chroma_magenta=chroma_flag, alpha_override=args.alpha, radius_override=args.radius)
+            clean_image(
+                f,
+                out_path,
+                chroma_magenta=chroma_flag,
+                alpha_override=args.alpha,
+                radius_override=args.radius,
+                aggressive_corner=args.aggressive_corner,
+            )
     else:
         raise FileNotFoundError(f"Target not found: {target}")
 
