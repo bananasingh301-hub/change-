@@ -1,33 +1,38 @@
-# Honey Badger — 2.5D Mixed-Media Animation Pipeline (No AI Video Models)
+# Honey Badger — 2.5D Mixed-Media Kinetic Animation Pipeline (No AI Video Models)
 
-100% Python (`OpenCV` + `NumPy` + `PIL`) piped straight into `FFmpeg` — zero AI video models, zero temp PNG dumps.
+100% Python (`OpenCV` + `NumPy` + `PIL`) piped straight into `FFmpeg` — zero AI video models, zero temp PNG dumps, zero static face-swap slop.
 
 ---
 
-## 1. Mixed-Media Collage Layers & Shared Libraries
-- **Layer 0 (Background Plates):** Crisp, realistic photographs or high-detail environmental renders (Template W1) with authentic depth, realistic lighting, and optional `plate_fx: {"blur": 8..12}` when foreground subjects take focus.
-- **Layer 1 (Photographic Bodies & Props):** Real photographic cutouts of human bodies (neck down), hands, and physical props generated on `#FF00FF` (Template W2A) and keyed via `chroma.py key` into tight premultiplied RGBA sprites.
-- **Layer 2 (2D Expressive Cartoon Heads):** 2D cartoon caricature heads/expressions generated on `#FF00FF` (Template W2B) with bold `#111111` outlines and flat cell-shading, mounted onto Layer 1 photographic necks via `attach_to` and swapped in place via `POSE_SEQUENCE`.
-- **Mouthless Stickman Narrator Library (`tools/prepare_mouthless_narrator.py`):** Pre-keyed mouthless stickman poses in `global_assets/narrator/poses/` indexed in `global_assets/narrator/manifest.json` paired with Rhubarb mouth cutouts (`A–H`, `X`). Active Rhubarb Lip Sync (`"lipsync": true`, `"rhubarb_json": "mouths.json"`) is always on. Strictly reserved for `scene.narrator` commentary (`<= 10%` Format A Shorts, `<= 30%` Format B/C Long-form) — NEVER used as the main story protagonist or inside `scenes[].actors[]`.
+## 1. True 4-Layer Mixed-Media Sandwich & PNG Sheet Architecture
+- **Layer 0 (World Plates / Studio Backdrops):** Crisp realistic photographs or high-detail environmental renders (Template W1), OR procedural solid studio color backdrops (`#RRGGBB` + subtle vignette) for graphic/reaction beats.
+- **Layer 1 (Acting Photo Bodies, Vehicles & Props):** Real photographic cutouts generated on `#FF00FF` (Template W2A) — waist-up/thigh-up acting bodies (`65%–85%` frame height, clean headless collar) + real hands + vehicles/props built for physical motion.
+- **Layer 2 (Locked Flat-Vector 2D Cartoon Heads + `comic_fx`):** Generated as a **single `2x2` or `3x2` PNG Expression Sheet per character** (Template W2B) so face shape, hair, skin tone, and uniform `#000000` ink outline never drift. Sliced & width-normalized via `asset_qc.py slice-grid`, auto-calibrated to the OpenCV-detected collar anchor via `asset_qc.py detect-neck`, and paired with animated `comic_fx` (`sweat_drops`, `cry_streams`, `angry_steam`, `floating_hearts`, `stars_above`, `question_mark`).
+- **Layer 3 (Foreground Occluders):** Tables, desks, kitchen counters, computer monitors, takeout windows, doors, and prison bars (Template W2C) composited **IN FRONT** of Layers 1 & 2 so characters sit behind desks, lean over counters, and peek through windows.
+- **Stickman Narrator (`global_assets/narrator/`):** Kept strictly as a channel differentiator with active Rhubarb Lip Sync (`"lipsync": true`): **1–2 scenes** in Format A Shorts, **3 scenes** in Format B, **5–6 scenes** in Format C (never consecutive, always over blurred active plate `plate_fx: {"blur": 12}`, never in `scenes[].actors[]`).
 
-## 2. Dynamic 1.5-Second Pacing Rule & Scene Decomposition
-- **Format A Shorts (`9:16`, `1080x1920`):** Hard ceiling of **0.8s to 2.0s per scene** (target **1.2s–1.5s**). Never hold a single static setup beyond 2.0s. Split multi-second narration sentences into rapid micro-beats (macro prop/hand action -> character head reaction -> consequence/location shift).
-- **Format B/C Long-Form (`16:9`, `1920x1080`):** Cut or reframe every **2.0s–4.0s**, keeping visual momentum continuous.
-- **Deterministic Spatial Layout:** Run `spatial_engine.py` on `scene_blueprint.json` to compute foreground `ground_y`, saliency anchors, bounding-box separation, and `interact_with` / `attach_to` contact offsets into `spatial_seed.json` (zero LLM spatial-planner tokens).
+## 2. Stage 7.5 — Mandatory PNG Sheet Cross-Verification Gate (`asset_qc.py`)
+Before Stage 8 renders a single frame, run `asset_qc.py build-sheets` to produce 3 mandatory visual audit sheets and inspect them via `asset-qc-director`:
+1. **`qc_01_heads_grid.png`:** Every character's sliced expression heads side-by-side -> verifies 100% identical face/hair/style and zero double-collar/scarf bleed.
+2. **`qc_02_rig_mounts.png`:** Every photo body with its auto-mounted 2D head composited at real scale -> verifies flush neck seam, head-to-shoulder proportion (`0.42–0.58x`), and active gesture (rejects stiff arms-at-sides T-poses).
+3. **`qc_03_plates_watermarks.png`:** Every plate paired with a **4x zoomed bottom-right corner crop** -> guarantees 0 Gemini stars and 0 Flow `"AI"` badges reach rendering.
 
-## 3. Kinetic Camera & Motion Primitives (`animlib.py`)
-- **3-Layer Parallax:** Layer 0 (`0.2x`), Layer 1 (`1.0x` clamped), Layer 2 (`1.4x`).
-- **Kinetic Camera Presets:**
-  - **Reaction Punch-In:** Instantaneous `0.12s` zoom snap (`1.0 -> 1.25–1.35x`) on comedic or shock reveal words + optional micro `camera.shakes[]`.
-  - **Lateral Pan:** Smooth horizontal sweep across a desk, room, or prop lineup without cutting.
-  - **Zoom-Through Cut:** Fast push into a focal prop/screen over the final `0.20s` into a hard `cut`.
-- **Actor Classes:** `KEYFRAME_TRACK` (elastic `ease_out_back` pop-ins and travel), `attach_to` (pinning 2D heads to photo necks), `POSE_SEQUENCE` (in-place expression/prop swaps), `STEP_WALK`, `PROP_REACT`, `FORMATION_ENTER`, `DISINTEGRATE`, `PATH_MOVE`, `SPRITE_SHEET_4`, `ROTATE_CENTER`, `SWAY_BOTTOM`, `STATIC_WORLD`.
-- **Procedural Primitives (`motion_cards.py`):** `doc_card` (underline, circle, strikethrough only — zero stamps), `flip_counter`, `comic_bubble`, `particle_rain`, `stack_pile`.
+## 3. Anti-Slop Kinetic Motion & Micro-Beat Velocity
+- **Micro-Beat Velocity Rule (Replaces Choppy Static Cuts):**
+  - **Format A Shorts (`9:16`, `1080x1920`):** Scenes run **1.2s to 3.5s** *provided* a visible micro-animation (vehicle/character trajectory, prop action, head expression swap, `comic_fx`, procedural UI update, or camera punch-in) fires **at least every 1.2s** (zero dead holds > 1.2s).
+  - **Format B/C Long-Form (`16:9`, `1920x1080`):** Scenes run **2.0s to 4.5s** with continuous motion/micro-beats every <= 1.8s.
+- **Everything That Moves MUST Move:**
+  - Planes/birds/projectiles -> `PATH_MOVE` (`p0 -> ctrl -> p1`, `orient_to_path: true`, optional `trail` FX).
+  - Cars/trucks/bikes -> `PATH_MOVE` + child `ROTATE_CENTER` wheels (`parent: {"id": "car_id", "offset": [...]}`).
+  - Walking/running characters -> `STEP_WALK` or `KEYFRAME_TRACK` with step-bob.
+  - Doors/shutters/lids -> `KEYFRAME_TRACK` with `hinge_edge`.
+  - Props pouring/falling/stacking -> `PATH_MOVE`, `particle_rain`, `stack_pile`.
+  - Reactions -> `POSE_SEQUENCE` head swaps + `comic_fx` + snappy `0.12s` camera punch-ins (`1.0 -> 1.25x`).
 
-## 4. Transitions, Banned Overlays & Crisp Subtitles
-- **Cuts:** `cut`, `wipe` (`0.12s`), `whip_pan` (`0.12s` horizontal motion blur).
-- **Permanently Banned:** `widgets[]`, `overlays[]`, `stamps[]`, `enter: "slam"`, and `doc_card` stamp annotations are strictly forbidden.
-- **Unified Subtitles (`subtitles[]`):** Always generated deterministically via `build_subtitles.py` from aligned `words.json` (default 1–2 words on Format A Shorts, 3–4 words on Format B/C). Solid `alpha = 1.0` zero-fade white (`#FFFFFF`) text, `#FFD166` active spoken word, thick dark outline `(16, 16, 16, 255)`.
+## 4. Procedural Story-Native UI (`motion_cards.py`) & Crisp Subtitles
+- **Procedural UI (Zero AI Text Gibberish, Zero Stamps):** `doc_card` (underline, circle, strikethrough only), `phone_ui` (notifications/tracker/messages), `calendar_grid`, `flip_counter`, `vs_split`, `comic_bubble`, `particle_rain`, `stack_pile`, `comic_fx`.
+- **Permanently Banned:** `widgets[]`, `overlays[]`, `stamps[]`, `enter: "slam"`, `doc_card` stamp annotations, and Flow-generated readable text props.
+- **Unified Subtitles (`subtitles[]`):** Deterministic `build_subtitles.py` from `words.json` (1–2 words on Format A, 3–4 words on B/C), solid `alpha = 1.0`, crisp bold white (`#FFFFFF`) with thick black outline `(16, 16, 16, 255)`, positioned strictly clear of lower UI cards.
 
 ## 5. Direct FFmpeg Pipe, QA & Audio Mastering
-- Validate via `validate_blueprint.py`, render half-res previews + 4x3 `qa_sheets.py --batch` + selective `_onion.png`, audit via `visual-qa-director`, then pipe `rgb24` frames directly to `ffmpeg` `stdin` (`libx264`, `yuv420p`, `+faststart`) and export frame-snapped `events.json` for local `audio-designer` (`-14 LUFS / -1.0 dBTP`).
+- Pass `validate_blueprint.py` (`0 error(s)`), half-res preview + 4x3 `qa_sheets.py --batch` + `_onion.png` -> `visual-qa-director` -> pipe `rgb24` frames directly to `ffmpeg` `stdin` (`libx264`, `yuv420p`, `+faststart`) + frame-snapped `events.json` -> local `audio-designer` (`-14 LUFS / -1.0 dBTP`).

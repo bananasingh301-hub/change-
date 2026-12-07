@@ -1,40 +1,55 @@
 # Honey Badger — Brand Style Lock: Mixed-Media Comic Collage
 
-Universal visual and narrative identity applied dynamically to every video produced by this pipeline.
+Universal visual, animation, and narrative identity applied dynamically to every video produced by this pipeline.
 
 ---
 
 ## 1. World & Background Plates (Layer 0)
 
 ```text
-STYLE LOCK (WORLD): Crisp, realistic photographic background plates or high-detail environmental renders matching the scene's real-world setting. High visual contrast, authentic depth, realistic natural lighting, and subtle depth-of-field blur (radius: 8–12px) when foreground characters or props are in focus. Never generate watercolor washes, colored-pencil pastel picture-book art, or blank cream paper backgrounds.
+STYLE LOCK (WORLD):
+- Primary Plates: Crisp, realistic high-resolution photographic background plates or high-detail real-world environmental renders matching the exact story setting. Authentic depth, natural lighting, high contrast, subtle depth-of-field blur (radius: 8–12px) when foreground subjects take focus.
+- Solid Studio Reaction Backdrops: For punchline reactions, comparisons, or graphic beats, use clean solid studio color backdrops (deep magenta, cobalt blue, burnt orange, emerald, charcoal) with subtle radial vignette instead of cluttering a busy photo.
+- STRICTLY BANNED: Watercolor washes, colored-pencil pastel picture-book art, plain textured cream paper, and unrelated random locations.
 ```
 
 ---
 
-## 2. Main Story Cast vs. Narrator Boundary (Layer 1 & Layer 2)
+## 2. Main Story Cast: Flat-Vector 2D Head Sheets + Acting Photo Bodies (Layers 1–3)
 
 ```text
 STYLE LOCK (MAIN STORY CAST):
-- Layer 1 (Photographic Bodies & Props): Real photographic cutouts of human bodies (neck down) in context-accurate clothing, real human hands holding real physical objects, and authentic photographic props. Sharp premultiplied alpha edges with zero white or magenta fringe.
-- Layer 2 (2D Expressive Cartoon Heads): 2D expressive cartoon caricature heads/faces mounted onto the photographic necks via `attach_to`. Bold opaque black ink outlines (#111111) with flat cell-shaded skin and exaggerated micro-expressions (jaw drops, sweat droplets, popped eyes, smirks, panic, chewing loops, streaming tears).
-- Main Protagonist Rule: Story characters are ALWAYS photographic bodies paired with 2D expressive cartoon heads.
+- Layer 1 (Acting Photographic Bodies & Hands): Real photographic cutouts of human bodies framed WAIST-UP or THIGH-UP (65%–85% of frame height, cropped cleanly at the bottom edge of the frame — NOT tiny full-body paper dolls standing at attention). Bodies MUST actively gesture (holding props, arms crossed, palms-up shrug, hand on chest, holding phone to ear, seated at a table, pointing, knocking, running). Clean neck/collar cutoff with zero original head remaining.
+- Layer 2 (Locked Flat-Vector 2D Cartoon Heads — ONE PNG SHEET PER CHARACTER): Every recurring character's facial expressions MUST be generated together on a SINGLE 2x2 or 3x2 expression sheet in Google Flow so hair, skin tone, face shape, and line weight stay 100% identical across the entire video. Exact style: uniform bold black ink outline (#000000, 3–4px), flat unshaded cel skin, simple white oval eyes with black dot pupils, expressive eyebrows/mouths. STRICTLY CHIN-UP ONLY — zero scarves, zero collars, zero ties, zero shoulders baked onto the head PNG (eliminates double-collar seams).
+- Layer 3 (Foreground Occluders): Tables, desks, kitchen counters, computer monitors, takeout windows, prison bars, and doorframes sit IN FRONT of Layer 1/2 characters so characters physically sit behind desks, lean over counters, peek through windows, or stand behind bars.
 ```
+
+---
+
+## 3. Classic Stickman Narrator (Channel Differentiator — Strict Scene Quota)
 
 ```text
-STYLE LOCK (NARRATOR): The classic mouthless stickman (`global_assets/narrator/manifest.json`, calibrated `head: {x, y, w}` anchors with active Rhubarb Lip Sync `A–H`, `X`) is strictly reserved as an occasional host/commentator. Keep narrator presence <= 10% on Format A Shorts (at most 1 quick reaction/closer cut) and <= 30% on Format B/C Long-form, always in-location over the active story plate with `plate_fx: {"blur": 12}` (never random generic rooms). Never write image prompts for the narrator, and NEVER cast the stickman as the main story protagonist.
+STYLE LOCK (STICKMAN NARRATOR): The classic mouthless stickman (`global_assets/narrator/manifest.json`, calibrated `head: {x, y, w}` anchors with active Rhubarb Lip Sync `A–H`, `X`) is kept strictly as a signature host differentiator — NEVER as the main story protagonist and NEVER inside `scenes[].actors[]`.
+- Format A (Shorts, 9:16): Strictly **1 to 2 scenes** total in the entire video (never consecutive).
+- Format B (Mid-Form, 16:9): Strictly **3 scenes** total in the entire video (never consecutive).
+- Format C (Long-Form, 16:9): Strictly **5 to 6 scenes** total in the entire video (never consecutive).
+- Always staged in-location over the active story plate with `plate_fx: {"blur": 12}` (never random unrelated rooms). Never write image prompts for the stickman narrator.
 ```
 
 ---
 
-## 3. Chroma-Key Sprites (`#FF00FF`)
+## 4. Anti-Slop Kinetic Motion Mandate (Everything That Moves MUST Move)
 
-- **Layer 1 Photographic Bodies & Props (Template W2A):** Generated on solid uniform `#FF00FF` with crisp opaque contours.
-- **Layer 2 Expressive Cartoon Heads (Template W2B):** Generated on solid uniform `#FF00FF` with bold `#111111` outer ink outlines and flat cell-shading.
-- **Chroma-Safe Tones Only:** Never include pink, purple, violet, magenta, salmon, or cool grey-violet shadows inside any `#FF00FF` sprite (`min(R, B) - G` keying safety).
+- **ZERO FACE-SWAP SLIDESHOW SLOP:** Changing faces on static backgrounds is NOT animation. If the script mentions or implies physical movement, the object or character MUST physically animate across the frame:
+  - **Vehicles & Travel:** Planes fly left-to-right across skies/maps (`PATH_MOVE` + `orient_to_path: true` + `trail` FX); cars/trucks/vans drive across roads with spinning `ROTATE_CENTER` wheels; ships sail with wave bobbing; trains slide across frame.
+  - **Character & Hand Action:** Characters walk (`STEP_WALK`), slide/lean in (`KEYFRAME_TRACK` with `ease_out_back`), shake, bounce, or recoil; real hands physically type, pour, hand over boxes, click buttons, knock on doors, or raise phones.
+  - **Environment & Props:** Doors swing open (`HINGE`), window shutters part, steam/flames/hearts/sweat/tears animate (`comic_fx`), items stack (`stack_pile`) or rain/burst (`particle_rain`), counters flip (`flip_counter`), and cameras punch-in or pan across rooms.
 
 ---
 
-## 4. Permanent Ban on Graphic Stamps & Slam Overlays
+## 5. Hard Bans (Zero Tolerance)
 
-- **ZERO GRAPHIC STAMPS:** Never render or design rubber stamps, slam stamps, `stamps[]`, `enter: "slam"`, or `doc_card` stamp annotations. Depict story outcomes naturally through photographic props, clean documents, and exaggerated character reactions.
+- **ZERO Graphic Rubber Stamps:** No `stamps[]`, no `enter: "slam"`, no `doc_card` stamp annotations.
+- **ZERO AI-Generated Text Props:** Never ask Google Flow to render boarding passes, ID cards, phone screens, receipts, calendars, or signs with readable text (AI hallucinates wrong cities/names). Render all text-bearing UI/documents procedurally via `cards[]` (`doc_card`, `phone_ui`, `calendar_grid`, `flip_counter`, `vs_split`).
+- **ZERO Floating Clipart Metaphors:** Never paste disembodied floating coffins, wine corks, thermometers, or magnifying glasses hovering in empty sky/rooms. Stage literal human actions, physical props held by hands/resting on tables, or clean procedural UI/data graphics.
+- **ZERO Surviving Watermarks:** Every plate and sprite must pass Stage 7.5 `asset_qc.py` zoomed bottom-right corner inspection (0 Gemini stars, 0 Flow `"AI"` badges).

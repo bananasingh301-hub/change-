@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """
-motion_cards.py - Procedural 2D motion-graphics primitives for the Mixed-Media pipeline.
+motion_cards.py - Procedural 2D motion-graphics & comic_fx primitives for the Mixed-Media pipeline.
 
-Implements high-frequency kinetic primitives for fast-paced mixed-media explainers
-(crisp white/off-white card stock, bold #111111 ink outlines, #D32F2F crimson annotations):
+Provides clean, story-native procedural UI (eliminating AI-hallucinated text on tickets/phones/IDs)
+and comic reaction micro-FX pinned to character heads (ZERO ugly graphic rubber stamps):
 
   1. cards[] (scene-level list):
-     - doc_card     : Clean document/ID/receipt/sign card with animated red underline,
-                      red circle, and red strikethrough + replacement text (NO graphic stamps).
-     - flip_counter : Split-flap / calendar / odometer counter.
-     - comic_bubble : Speech or thought bubble pinned above an actor (attach_to) or at pos,
-                      with 1-4 bold words and/or sequential pop-in icon sprites.
+     - doc_card      : Clean document/ID/receipt/ticket card with animated red underline,
+                       red circle, and red strikethrough + replacement text (NO stamps).
+     - phone_ui      : Crisp smartphone screen with app header, notifications, or message bubbles.
+     - calendar_grid : Monthly calendar grid with animated highlight icons and red X strikes.
+     - vs_split      : Bold split-screen comparison card (A vs B) with solid studio panels.
+     - flip_counter  : Split-flap / odometer / year / dollar counter.
+     - comic_bubble  : Speech or thought bubble pinned above an actor (attach_to) or at pos.
 
   2. fx[] extensions:
+     - comic_fx      : Vector-crisp micro-gags pinned to any head/actor (sweat_drops, cry_streams,
+                       angry_steam, floating_hearts, stars_above, question_mark).
      - particle_rain : Generic sprite rain or radial burst.
      - stack_pile    : Staggered vertical stacking drop of any sprite with squash-on-land.
 
@@ -38,10 +42,10 @@ from animlib import (
     xform,
 )
 
-CARD_KINDS = {"doc_card", "flip_counter", "comic_bubble"}
-PAPER_RGBA = (252, 252, 250, 252)  # Crisp mixed-media card stock
+CARD_KINDS = {"doc_card", "phone_ui", "calendar_grid", "vs_split", "flip_counter", "comic_bubble"}
+PAPER_RGBA = (252, 252, 250, 252)
 WHITE_RGBA = (255, 255, 255, 254)
-INK_RGBA = (17, 17, 17, 255)       # #111111 bold comic ink
+INK_RGBA = (17, 17, 17, 255)
 MUTED_RGBA = (90, 90, 95, 255)
 RED_HEX = "#D32F2F"
 
@@ -132,7 +136,6 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
     f_title = get_font(card.get("font") or font_path, title_px)
     f_line = get_font(card.get("font") or font_path, line_px)
 
-    # Measure vertical layout
     cur_y = pad_y
     title_y = cur_y
     if title:
@@ -144,9 +147,8 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
         line_boxes.append((lx0, cur_y, lx0 + int(round(tw)), cur_y + int(round(line_px * 1.15)), ln))
         cur_y += int(round(line_px * 1.55))
 
-    # Reserve extra room if a strikethrough replacement text is configured
     annots = card.get("annotations") or []
-    has_replace = any(a.get("type") == "strikethrough" and a.get("replace_with") for a in annots)
+    has_replace = any(isinstance(a, dict) and a.get("type") == "strikethrough" and a.get("replace_with") for a in annots)
     if has_replace:
         cur_y += int(round(line_px * 1.4))
 
@@ -162,7 +164,6 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
     d = ImageDraw.Draw(im, "RGBA")
     d.rounded_rectangle(box, radius=rad, fill=bg_col, outline=INK_RGBA, width=border_w)
 
-    # Optional subtle header rule if title is present
     if title:
         tw_t = f_title.getlength(title)
         d.text((margin + (card_w - tw_t) / 2.0, margin + title_y), title, font=f_title, fill=INK_RGBA)
@@ -172,9 +173,10 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
     for lx0, ly0, lx1, ly1, ln in line_boxes:
         d.text((margin + lx0, margin + ly0), ln, font=f_line, fill=INK_RGBA)
 
-    # Animated red-pen annotations (underline, circle, strikethrough only; stamps permanently disabled)
     for ann in annots:
-        atype = ann.get("type", "underline")
+        if not isinstance(ann, dict):
+            continue
+        atype = str(ann.get("type") or "underline").strip().lower()
         if atype == "stamp":
             continue
         a_at = float(ann.get("at", 0.35))
@@ -192,7 +194,6 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
             y_u = margin + ly1 + 2
             x_end = margin + lx0 + (lx1 - lx0) * u
             d.line([(margin + lx0, y_u), (x_end, y_u)], fill=acol, width=sw_pen)
-
         elif atype == "circle" and 0 <= lidx < len(line_boxes):
             lx0, ly0, lx1, ly1, _ = line_boxes[lidx]
             pad_c = max(8, int(line_px * 0.28))
@@ -201,13 +202,13 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
             rx_c = max(20.0, 0.5 * (lx1 - lx0) + pad_c)
             ry_c = max(14.0, 0.5 * (ly1 - ly0) + pad_c * 0.75)
             n_pts = max(4, int(round(44 * u)))
-            pts = []
-            for k in range(n_pts + 1):
-                ang = -math.pi * 0.85 + (2.05 * math.pi) * (k / 44.0)
-                pts.append((cx_c + rx_c * math.cos(ang), cy_c + ry_c * math.sin(ang)))
+            pts = [
+                (cx_c + rx_c * math.cos(-math.pi * 0.85 + (2.05 * math.pi) * (k / 44.0)),
+                 cy_c + ry_c * math.sin(-math.pi * 0.85 + (2.05 * math.pi) * (k / 44.0)))
+                for k in range(n_pts + 1)
+            ]
             if len(pts) >= 2:
                 d.line(pts, fill=acol, width=sw_pen, joint="curve")
-
         elif atype == "strikethrough" and 0 <= lidx < len(line_boxes):
             lx0, ly0, lx1, ly1, _ = line_boxes[lidx]
             y_mid = margin + 0.52 * (ly0 + ly1)
@@ -227,6 +228,207 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
     out_img, ax, ay = xform(pm, pm.shape[1] * sc, pm.shape[0] * sc, [0.5, 0.5], angle=ang)
     cx, cy = card.get("pos") or [0.5, 0.36 if portrait else 0.42]
     blit(canvas, out_img, cx * W - ax, cy * H + y_slide - ay, alpha=alpha)
+
+
+def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
+    """Crisp procedural smartphone screen (notifications, tracker, messages) — zero AI text gibberish."""
+    t0 = float(card.get("at", 0.0))
+    dur = max(0.3, float(card.get("dur", 2.0)))
+    t_end = t0 + dur
+    tau = local_t - t0
+    if tau < 0.0 or local_t > t_end:
+        return
+
+    ex_a, ex_s = _exit_alpha_scale(local_t, t0, t_end)
+    sc = pop_overshoot(tau, 0.16) * ex_s
+    alpha = c01(tau / 0.05) * ex_a
+    if alpha <= 0.01 or sc <= 0.02:
+        return
+
+    portrait = H > W
+    pw = max(210, int(round(W * float(card.get("width_frac", 0.56 if portrait else 0.26)))))
+    ph = int(round(pw * 1.65))
+    margin = 16
+    im = Image.new("RGBA", (pw + margin * 2, ph + margin * 2), (0, 0, 0, 0))
+    box = [margin, margin, margin + pw, margin + ph]
+    rad = max(22, int(round(pw * 0.11)))
+    _draw_shadow_box(im, box, radius=rad, offset=8)
+    d = ImageDraw.Draw(im, "RGBA")
+
+    # Phone bezel & inner screen
+    d.rounded_rectangle(box, radius=rad, fill=(24, 26, 30, 255), outline=INK_RGBA, width=4)
+    pad = max(10, int(pw * 0.045))
+    sbox = [margin + pad, margin + pad, margin + pw - pad, margin + ph - pad]
+    d.rounded_rectangle(sbox, radius=max(14, rad - 6), fill=(246, 247, 250, 255))
+
+    # Top notch
+    nw = int(pw * 0.28)
+    d.rounded_rectangle([margin + (pw - nw) // 2, margin + pad + 4, margin + (pw + nw) // 2, margin + pad + 18], radius=7, fill=(24, 26, 30, 255))
+
+    accent = hex2rgb(card.get("accent") or "#1565C0") + (255,)
+    app_title = str(card.get("app_title") or card.get("title") or "NOTIFICATION").strip()
+    hdr_px = max(15, int(pw * 0.075))
+    f_hdr = get_font(card.get("font") or font_path, hdr_px)
+    hdr_y = margin + pad + 26
+    d.rounded_rectangle([sbox[0] + 8, hdr_y, sbox[2] - 8, hdr_y + int(hdr_px * 1.9)], radius=10, fill=accent)
+    tw_h = f_hdr.getlength(app_title)
+    d.text((margin + (pw - tw_h) / 2.0, hdr_y + int(hdr_px * 0.42)), app_title, font=f_hdr, fill=WHITE_RGBA)
+
+    # Sequential pop-in message/notification rows
+    msgs = card.get("messages") or card.get("lines") or []
+    msg_px = max(13, int(pw * 0.062))
+    f_msg = get_font(card.get("font") or font_path, msg_px)
+    cur_y = hdr_y + int(hdr_px * 2.25)
+    for idx, m in enumerate(msgs):
+        if isinstance(m, dict):
+            m_txt = str(m.get("text") or "")
+            m_at = float(m.get("at", idx * 0.28))
+            m_col = hex2rgb(m["color"]) + (255,) if m.get("color") else WHITE_RGBA
+            t_col = WHITE_RGBA if m.get("color") else INK_RGBA
+        else:
+            m_txt = str(m)
+            m_at = idx * 0.28
+            m_col = WHITE_RGBA
+            t_col = INK_RGBA
+        if tau < m_at or cur_y + int(msg_px * 2.4) > sbox[3] - 10:
+            continue
+        bh = int(msg_px * 2.15)
+        d.rounded_rectangle([sbox[0] + 12, cur_y, sbox[2] - 12, cur_y + bh], radius=12, fill=m_col, outline=(210, 214, 220, 255), width=2)
+        d.text((sbox[0] + 22, cur_y + int(msg_px * 0.48)), m_txt[:28], font=f_msg, fill=t_col)
+        cur_y += bh + 10
+
+    pm = premult(np.array(im))
+    ang = float(card.get("angle_deg", 0.0))
+    out_img, ax, ay = xform(pm, pm.shape[1] * sc, pm.shape[0] * sc, [0.5, 0.5], angle=ang)
+    cx, cy = card.get("pos") or [0.5, 0.38 if portrait else 0.44]
+    blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
+
+
+def _draw_calendar_grid(canvas, card, local_t, font_path, W, H):
+    """Animated calendar grid filling days with highlights or red X marks."""
+    t0 = float(card.get("at", 0.0))
+    dur = max(0.3, float(card.get("dur", 2.0)))
+    t_end = t0 + dur
+    tau = local_t - t0
+    if tau < 0.0 or local_t > t_end:
+        return
+
+    ex_a, ex_s = _exit_alpha_scale(local_t, t0, t_end)
+    sc = pop_overshoot(tau, 0.16) * ex_s
+    alpha = c01(tau / 0.05) * ex_a
+    if alpha <= 0.01 or sc <= 0.02:
+        return
+
+    portrait = H > W
+    cw = max(240, int(round(W * float(card.get("width_frac", 0.68 if portrait else 0.34)))))
+    hdr_h = int(cw * 0.18)
+    grid_h = int(cw * 0.68)
+    ch = hdr_h + grid_h
+    margin = 14
+    im = Image.new("RGBA", (cw + margin * 2, ch + margin * 2), (0, 0, 0, 0))
+    box = [margin, margin, margin + cw, margin + ch]
+    rad = 14
+    _draw_shadow_box(im, box, radius=rad, offset=6)
+    d = ImageDraw.Draw(im, "RGBA")
+    d.rounded_rectangle(box, radius=rad, fill=PAPER_RGBA, outline=INK_RGBA, width=4)
+
+    accent = hex2rgb(card.get("accent") or RED_HEX) + (255,)
+    d.rounded_rectangle([margin, margin, margin + cw, margin + hdr_h], radius=rad, fill=accent, outline=INK_RGBA, width=4)
+    month = str(card.get("month") or card.get("title") or "CALENDAR").upper()
+    f_m = get_font(card.get("font") or font_path, max(16, int(hdr_h * 0.52)))
+    mw = f_m.getlength(month)
+    d.text((margin + (cw - mw) / 2.0, margin + int(hdr_h * 0.22)), month, font=f_m, fill=WHITE_RGBA)
+
+    days = min(31, max(7, int(card.get("days", 28))))
+    cols = 7
+    rows = (days + cols - 1) // cols
+    cell_w = (cw - 24) / float(cols)
+    cell_h = (grid_h - 20) / float(rows)
+    f_d = get_font(card.get("font") or font_path, max(12, int(min(cell_w, cell_h) * 0.42)))
+
+    hi_days = set(int(x) for x in (card.get("highlight_days") or []))
+    x_days = set(int(x) for x in (card.get("cross_out_days") or []))
+    fill_dur = max(0.2, float(card.get("fill_dur", dur * 0.65)))
+    max_shown = int(round(c01(tau / fill_dur) * days))
+
+    for day in range(1, days + 1):
+        r, c = divmod(day - 1, cols)
+        x0 = margin + 12 + c * cell_w
+        y0 = margin + hdr_h + 10 + r * cell_h
+        x1, y1 = x0 + cell_w - 4, y0 + cell_h - 4
+        fill_c = (255, 241, 180, 255) if (day in hi_days and day <= max_shown) else WHITE_RGBA
+        d.rounded_rectangle([x0, y0, x1, y1], radius=5, fill=fill_c, outline=(200, 200, 205, 255), width=2)
+        ds = str(day)
+        dw = f_d.getlength(ds)
+        d.text((x0 + (cell_w - 4 - dw) / 2.0, y0 + (cell_h - 4) * 0.24), ds, font=f_d, fill=INK_RGBA)
+        if day in x_days and day <= max_shown:
+            d.line([(x0 + 5, y0 + 5), (x1 - 5, y1 - 5)], fill=accent, width=4)
+            d.line([(x1 - 5, y0 + 5), (x0 + 5, y1 - 5)], fill=accent, width=4)
+
+    pm = premult(np.array(im))
+    out_img, ax, ay = xform(pm, pm.shape[1] * sc, pm.shape[0] * sc, [0.5, 0.5])
+    cx, cy = card.get("pos") or [0.5, 0.36 if portrait else 0.40]
+    blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
+
+
+def _draw_vs_split(canvas, card, local_t, font_path, sprites, W, H):
+    """Bold split comparison card (A vs B) with optional registered sprites."""
+    t0 = float(card.get("at", 0.0))
+    dur = max(0.3, float(card.get("dur", 1.8)))
+    t_end = t0 + dur
+    tau = local_t - t0
+    if tau < 0.0 or local_t > t_end:
+        return
+
+    ex_a, ex_s = _exit_alpha_scale(local_t, t0, t_end)
+    sc = pop_overshoot(tau, 0.16) * ex_s
+    alpha = c01(tau / 0.05) * ex_a
+    if alpha <= 0.01 or sc <= 0.02:
+        return
+
+    portrait = H > W
+    cw = max(280, int(round(W * float(card.get("width_frac", 0.84 if portrait else 0.56)))))
+    ch = int(round(cw * 0.46))
+    margin = 14
+    im = Image.new("RGBA", (cw + margin * 2, ch + margin * 2), (0, 0, 0, 0))
+    box = [margin, margin, margin + cw, margin + ch]
+    _draw_shadow_box(im, box, radius=14, offset=7)
+    d = ImageDraw.Draw(im, "RGBA")
+
+    l_col = hex2rgb(card.get("left_color") or "#1565C0") + (255,)
+    r_col = hex2rgb(card.get("right_color") or "#C62828") + (255,)
+    mid_x = margin + cw // 2
+    d.rounded_rectangle([margin, margin, mid_x, margin + ch], radius=12, fill=l_col, outline=INK_RGBA, width=4)
+    d.rounded_rectangle([mid_x, margin, margin + cw, margin + ch], radius=12, fill=r_col, outline=INK_RGBA, width=4)
+
+    f_t = get_font(card.get("font") or font_path, max(16, int(ch * 0.18)))
+    lt = str(card.get("left_title") or "").upper()
+    rt = str(card.get("right_title") or "").upper()
+    if lt:
+        d.text((margin + (cw // 2 - f_t.getlength(lt)) / 2.0, margin + ch - int(ch * 0.28)), lt, font=f_t, fill=WHITE_RGBA)
+    if rt:
+        d.text((mid_x + (cw // 2 - f_t.getlength(rt)) / 2.0, margin + ch - int(ch * 0.28)), rt, font=f_t, fill=WHITE_RGBA)
+
+    # Center VS badge
+    vr = max(22, int(ch * 0.19))
+    d.ellipse([mid_x - vr, margin + ch // 2 - vr, mid_x + vr, margin + ch // 2 + vr], fill=WHITE_RGBA, outline=INK_RGBA, width=4)
+    f_vs = get_font(card.get("font") or font_path, max(15, int(vr * 0.85)))
+    vsw = f_vs.getlength("VS")
+    d.text((mid_x - vsw / 2.0, margin + ch // 2 - int(vr * 0.48)), "VS", font=f_vs, fill=INK_RGBA)
+
+    pm = premult(np.array(im))
+    for side_key, center_x in (("left_sprite", margin + cw * 0.25), ("right_sprite", margin + cw * 0.75)):
+        sp_id = card.get(side_key)
+        if sp_id and sp_id in sprites:
+            src = sprites[sp_id]["frames"][0]
+            sh, sw = src.shape[:2]
+            fit = min((cw * 0.36) / max(sw, 1), (ch * 0.56) / max(sh, 1))
+            s_out, sax, say = xform(src, sw * fit, sh * fit, [0.5, 0.5])
+            blit(pm, s_out, center_x - sax, margin + ch * 0.38 - say, alpha=1.0)
+
+    out_img, ax, ay = xform(pm, pm.shape[1] * sc, pm.shape[0] * sc, [0.5, 0.5])
+    cx, cy = card.get("pos") or [0.5, 0.36 if portrait else 0.42]
+    blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
 
 def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
@@ -254,7 +456,6 @@ def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
     label = str(card.get("label") or "").upper()
     val_str = _format_counter(val, prefix=prefix, suffix=suffix, decimals=decimals)
 
-    # Subtle flip-tick pulse while counting
     tick_bump = 1.0
     if tau < count_dur and abs(to_v - from_v) >= 2:
         frac_part = abs(val - round(val))
@@ -267,7 +468,6 @@ def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
     f_lbl = get_font(card.get("font") or font_path, label_px)
     f_val = get_font(card.get("font") or font_path, val_px)
 
-    # Auto-fit value font if number string is wide
     while f_val.getlength(val_str) > card_w * 0.84 and val_px > 16:
         val_px = int(val_px * 0.88)
         f_val = get_font(card.get("font") or font_path, val_px)
@@ -299,7 +499,6 @@ def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
         lw = f_lbl.getlength(label)
         d.text((margin + (card_w - lw) / 2.0, margin + (header_h - label_px) / 2.0 - 1), label, font=f_lbl, fill=WHITE_RGBA)
 
-    # Split-flap center crease line
     mid_y = margin + header_h + body_h // 2
     d.line([(margin + 6, mid_y), (margin + card_w - 6, mid_y)], fill=(195, 195, 200, 175), width=2)
 
@@ -377,7 +576,6 @@ def _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sp
 
     pm = premult(np.array(im))
 
-    # Composite sequential pop-in icon sprites inside the bubble canvas
     if icons:
         n_ic = len(icons)
         ic_y_frac = 0.62 if text else 0.50
@@ -406,7 +604,6 @@ def _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sp
     sc = pop_s * ex_s
     out_img, ax, ay = xform(pm, pm.shape[1] * sc, pm.shape[0] * sc, [0.5, 1.0])
 
-    # Position: attach_to actor OR explicit pos
     att = card.get("attach_to")
     if isinstance(att, dict) and att.get("id") in actors_map:
         from animlib import eval_actor
@@ -425,10 +622,91 @@ def draw_motion_card(canvas, card, local_t, font_path, sprites, actors_map, spri
     kind = card.get("kind")
     if kind == "doc_card":
         _draw_doc_card(canvas, card, local_t, font_path, W, H)
+    elif kind == "phone_ui":
+        _draw_phone_ui(canvas, card, local_t, font_path, W, H)
+    elif kind == "calendar_grid":
+        _draw_calendar_grid(canvas, card, local_t, font_path, W, H)
+    elif kind == "vs_split":
+        _draw_vs_split(canvas, card, local_t, font_path, sprites, W, H)
     elif kind == "flip_counter":
         _draw_flip_counter(canvas, card, local_t, font_path, W, H)
     elif kind == "comic_bubble":
         _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H)
+
+
+def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H, font_path="Inter-ExtraBold.ttf"):
+    """Vector-crisp animated comic micro-gags pinned to any actor head or (wx, wy)."""
+    t0 = float(fx.get("start", 0.0))
+    t1 = float(fx.get("end", t0 + 1.5))
+    if not (t0 <= local_t <= t1):
+        return
+    tau = local_t - t0
+    effect = str(fx.get("effect") or "sweat_drops").lower()
+
+    att = fx.get("attach_to")
+    if isinstance(att, dict) and att.get("id") in actors_map:
+        from animlib import eval_actor
+        t_act = actors_map[att["id"]]
+        st_t = eval_actor(t_act, local_t, actors_map, sprites_meta, H, W=W)
+        off = att.get("offset") or [0.0, -0.06]
+        cx, cy = world_to_screen(st_t["wx"] + float(off[0]), st_t["wy"] + float(off[1]), cam_layer, W, H)
+    else:
+        cx, cy = world_to_screen(float(fx.get("wx", 0.5)), float(fx.get("wy", 0.4)), cam_layer, W, H)
+
+    size = max(48, int(round(H * float(fx.get("size_frac", 0.12)))))
+    im = Image.new("RGBA", (size * 2, size * 2), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im, "RGBA")
+    mid = size
+
+    if effect == "sweat_drops":
+        for k, (dx, phase) in enumerate(((-0.42, 0.0), (0.44, 0.25), (0.28, 0.55))):
+            u = ((tau * 1.6 + phase) % 1.0)
+            px = mid + int(dx * size)
+            py = mid - int(0.35 * size) + int(u * 0.75 * size)
+            r = max(5, int(size * 0.11))
+            d.polygon([(px, py - r * 2), (px - r, py), (px + r, py)], fill=(90, 195, 255, 240), outline=INK_RGBA)
+            d.ellipse([px - r, py - r // 2, px + r, py + r + r // 2], fill=(90, 195, 255, 240), outline=INK_RGBA, width=2)
+    elif effect == "cry_streams":
+        wave = int(6 * math.sin(tau * 18.0))
+        for side in (-1, 1):
+            x0 = mid + side * int(size * 0.26)
+            pts = [(x0, mid - int(size * 0.1)), (x0 + side * int(size * 0.42), mid + int(size * 0.25) + wave),
+                   (x0 + side * int(size * 0.52), mid + int(size * 0.85))]
+            d.line(pts, fill=(80, 185, 255, 235), width=max(6, int(size * 0.11)), joint="curve")
+    elif effect == "angry_steam":
+        for side in (-1, 1):
+            u = (tau * 1.8) % 1.0
+            px = mid + side * int(size * (0.42 + 0.35 * u))
+            py = mid - int(size * (0.1 + 0.25 * u))
+            r = max(6, int(size * (0.12 + 0.08 * u)))
+            a = int(230 * (1.0 - u))
+            d.ellipse([px - r, py - r, px + r, py + r], fill=(245, 245, 245, a), outline=(30, 30, 30, a), width=2)
+    elif effect == "floating_hearts":
+        for dx, ph in ((-0.35, 0.0), (0.05, 0.33), (0.38, 0.66)):
+            u = (tau * 1.1 + ph) % 1.0
+            px = mid + int(dx * size)
+            py = mid + int(0.2 * size) - int(u * 0.85 * size)
+            r = max(6, int(size * 0.11))
+            a = int(245 * (1.0 - 0.5 * u))
+            col = (235, 64, 96, a)
+            d.ellipse([px - r, py - r, px, py], fill=col)
+            d.ellipse([px, py - r, px + r, py], fill=col)
+            d.polygon([(px - r, py - r // 3), (px + r, py - r // 3), (px, py + r)], fill=col)
+    elif effect == "question_mark":
+        sc_q = pop_overshoot(tau, 0.16)
+        f_q = get_font(font_path, max(20, int(size * 0.72 * max(0.2, sc_q))))
+        qw = f_q.getlength("?")
+        d.text((mid - qw / 2.0, mid - int(size * 0.45)), "?", font=f_q, fill=(255, 210, 60, 255), stroke_width=4, stroke_fill=INK_RGBA)
+    elif effect == "stars_above":
+        for k in range(3):
+            ang = tau * 3.8 + k * (2.0 * math.pi / 3.0)
+            px = mid + int(math.cos(ang) * size * 0.48)
+            py = mid - int(size * 0.25) + int(math.sin(ang) * size * 0.14)
+            r = max(5, int(size * 0.10))
+            d.regular_polygon((px, py, r), n_sides=5, fill=(255, 220, 60, 255), outline=INK_RGBA)
+
+    pm = premult(np.array(im))
+    blit(canvas, pm, cx - mid, cy - mid, alpha=1.0)
 
 
 def draw_particle_rain(canvas, fx, local_t, sprites, W, H, seed=1):
@@ -544,19 +822,23 @@ def draw_stack_pile(canvas, fx, local_t, sprites, cam_layer, W, H, seed=1):
 
 
 def derive_card_events(bp: dict) -> list[dict]:
-    """Emit frame-snapped audio cues for cards[], particle_rain, and stack_pile (zero stamp events)."""
+    """Emit frame-snapped audio cues for cards[], comic_fx, particle_rain, and stack_pile (zero stamps)."""
     wins = scene_windows(bp)
     events = []
     for s, w in zip(bp.get("scenes", []), wins):
         v0 = w["vstart"]
         sid = s["id"]
-        for ci, c in enumerate(s.get("cards", [])):
+        for ci, c in enumerate(s.get("cards") or []):
+            if not isinstance(c, dict):
+                continue
             cat = float(c.get("at", 0.0))
             ckind = c.get("kind", "doc_card")
             ref = c.get("id") or f"{sid}_{ckind}_{ci}"
             events.append({"t": round(v0 + cat, 3), "type": "prop_react", "ref": ref, "intensity": 2, "note": ckind})
-            for ann in c.get("annotations", []):
-                atype = ann.get("type", "underline")
+            for ann in (c.get("annotations") or []):
+                if not isinstance(ann, dict):
+                    continue
+                atype = str(ann.get("type") or "underline").strip().lower()
                 if atype == "stamp":
                     continue
                 aat = float(ann.get("at", 0.35))
@@ -570,13 +852,13 @@ def derive_card_events(bp: dict) -> list[dict]:
             if ckind == "flip_counter":
                 cdur = float(c.get("dur", 1.0))
                 events.append({"t": round(v0 + cat + cdur, 3), "type": "key_number", "ref": ref, "intensity": 2, "note": "counter_end"})
-        for fi, f in enumerate(s.get("fx", [])):
-            if f.get("kind") in ("particle_rain", "stack_pile"):
+        for fi, f in enumerate(s.get("fx") or []):
+            if isinstance(f, dict) and f.get("kind") in ("particle_rain", "stack_pile", "comic_fx"):
                 events.append({
                     "t": round(v0 + float(f.get("start", 0.0)), 3),
                     "type": "prop_react",
                     "ref": f"{sid}_{f['kind']}_{fi}",
                     "intensity": 2,
-                    "note": f["kind"],
+                    "note": f.get("effect") or f["kind"],
                 })
     return events

@@ -1,48 +1,45 @@
 ---
 name: script-writer
-description: Write high-retention, TTS-safe spoken scripts for mixed-media comic collage explainer videos using 1.5-second action-driven micro-beats, second-person "you" immersion, zero leading dates, <= 3-second consequence hooks, visceral visual math, deadpan 70/30 safety-briefing banter, verified facts only, and punchy non-PSA closers. Use whenever the user asks to write, draft, rewrite, or polish a video script for YouTube Shorts, Instagram Reels, mid-form explainers, or long-form YouTube videos (outputting raw TTS-ready paragraphs saved as script.txt).
+description: Write high-retention, TTS-safe spoken scripts for kinetic mixed-media explainer videos using tight literal cause-and-effect storytelling (third-person for true stories, second-person "you" for hypotheticals/brain glitches), concrete stageable actions & moving subjects, zero leading dates, <= 3-second consequence hooks, zero clipart similes, verified facts only, and punchy non-PSA closers. Output raw TTS-ready paragraphs saved as script.txt.
 ---
 # Script Writer
 
-Write high-retention, TTS-safe spoken scripts structured for fast-paced mixed-media visual storytelling. Output **100% raw spoken paragraphs only** — zero headers, zero chapter titles, zero bold labels, zero beat tags, zero camera/lighting metadata, and zero JSON. Ready to copy-paste straight into a voice generator.
+Write high-retention, TTS-safe spoken scripts engineered for **kinetic mixed-media animation** (moving vehicles, acting characters, real physical props, and crisp UI/data reveals). Output **100% raw spoken paragraphs only** — zero headers, zero chapter titles, zero bold labels, zero beat tags, zero camera/lighting metadata, and zero JSON. Ready to copy-paste straight into a voice generator.
 
-## Step 1 - Choose the Target Format & Beat Rhythm
+## Step 1 - Choose Format & Narrative POV
 
-- **Format A (Short-Form, 30–60s):** 75–185 spoken words (~2.5–3 words/sec).
-  - **1.5-Second Visual Beat Rule:** Structure every sentence into crisp, action-driven clauses lasting **1.0 to 1.8 seconds** each so the visual pipeline can cut or trigger a tangible micro-action (hand grabbing, typing, head shock swap, prop reaction, location shift) every ~1.5 seconds.
-- **Format B (Mid-Form, 3–5 min):** 450–900 spoken words (~2.5–3 words/sec). Escalating causal breakdown + deadpan banter.
-- **Format C (Long-Form, 10–15 min):** 1,500–2,700 spoken words (~2.5–3 words/sec). Deep escalating investigation + full real-world aftermath.
+- **Format A (Short-Form, 35–60s):** 95–175 spoken words (~2.5–3.0 words/sec).
+- **Format B (Mid-Form, 3–5 min):** 450–900 spoken words (~2.5–3.0 words/sec).
+- **Format C (Long-Form, 10–15 min):** 1,500–2,700 spoken words (~2.5–3.0 words/sec).
+
+**POV Lock (Match the Topic):**
+- **True Stories / Real-World Incidents / History / Blunders:** Use tight **third-person character storytelling** (*"A worker in Chile checked his paycheck and found..."*, *"A woman covered her boyfriend's fried chicken in cayenne pepper..."*, *"A man ordered Domino's every day for seven years..."*). Chain every beat causally with `because`, `so`, `but when`, `until`, `however`.
+- **Hypotheticals / Survival Math / Universal Brain Glitches:** Use **second-person `"you"`** immersion.
 
 ## Step 2 - Apply Universal Script Rules (All Formats)
 
-1. **Raw Spoken Script Only (Zero Headers or Labels):** Output clean narration paragraphs ready for direct TTS paste.
-2. **NEVER Speak a Date First & ALWAYS Keep Second-Person `"you"`:**
-   - **HARD BAN ON LEADING DATES:** NEVER open sentence 1 (or the first paragraph) with a year or date. If a year matters, weave it in naturally *after* the hook lands — or omit it in Shorts.
-   - **KEEP `"you"` IMMERSION:** Drop the viewer straight into the protagonist's shoes using `"you"` in sentence 1.
-   - **<= 3-Second Consequence/Action Hook:** State the bizarre action or absurd consequence immediately in sentence 1. Zero slow setup.
-   - **Banned Openings:** NEVER open with *"Have you ever wondered..."*, *"At three AM..."*, *"Did you know..."*, *"This is the story of..."*, or a year/date.
-3. **Action-First Clauses for Mixed-Media Visuals:**
-   - Favor concrete physical verbs, objects, and immediate reactions over abstract exposition so every 1.0–1.8s clause maps cleanly to a photographic prop/body action or an exaggerated 2D cartoon head reaction.
-   - Never write long, passive, unfilmable clauses that force the camera to hold on a static image.
-4. **Causal Bridges & Zero Phrasing Crutches:**
-   - Ban generic hype filler (*"Pretty interesting, right?"*, *"Wait, it gets even crazier"*, *"And this is where things get wild"*).
-   - Ban recurring crutches (*"How do you even..."*, *"sitting right in front of you"*, *"sitting on the table"*).
-   - Connect every beat causally so each mistake or reaction directly triggers the next escalation.
-5. **TTS-Safe Text Only:** Write every number phonetically in spoken words. Use zero digits (`0-9`), zero symbols (`$ % & @ / #`), and zero em-dashes or en-dashes. Use only periods, commas, and question marks.
-6. **Verified Facts Only & Visceral Visual Math:**
-   - Zero made-up pop-science myths or vague AI filler (*"doctors have documented cases"*, *"scientists say"*). Cite specific real incidents, people, institutions, or verified numbers from `topic_brief.md`.
-   - Translate raw units into vivid physical comparisons the visual pipeline can immediately stage.
-7. **Enforced 70/30 Deadpan Safety-Briefing Banter:** Keep 70% pure causal momentum and 30% dry, literal deadpan banter delivered with calm airline-safety-briefing seriousness. Include 2–3 sharp banter punches per Short (or per arc in long-form), tied directly to the physical absurdity on screen.
-8. **NO School-Nurse / PSA Endings:**
-   - **HARD BAN** on helpful advice or moral-of-the-story closers (*"Next time, make sure to..."*, *"Always remember to..."*, *"Science is crazy!"*, *"Now you know!"*, *"To this day..."*).
-   - End on a razor-sharp deadpan punchline, ironic real-world aftermath, or loopable callback to sentence 1 (10 words or fewer on Format A Shorts).
-9. **Optional Verified Quotes Only:** Include a quote ONLY if it is real and verifiable. Never invent fake dialogue.
+1. **Raw Spoken Script Only:** Clean narration paragraphs ready for direct TTS paste. Zero headers, bold labels, or JSON.
+2. **NEVER Speak a Date First & Land the Hook in <= 3 Seconds:**
+   - **HARD BAN ON LEADING DATES:** NEVER open sentence 1 with a year or date (*"In nineteen sixty-four..."*, *"Back in nineteen eighty-six..."*). If a year matters, weave it in naturally *after* the hook lands — or omit it in Shorts.
+   - **<= 3-Second Action/Consequence Hook:** Drop straight into the bizarre action, number, or dilemma in sentence 1.
+   - **Banned Openings:** Never open with *"Have you ever wondered..."*, *"At three AM..."*, *"Did you know..."*, *"This is the story of..."*, or a year/date.
+3. **Literal Stageable Motion & Action Clauses (BAN Clipart Similes):**
+   - Every 1.0–1.8s clause MUST describe a **literal, stageable physical action, moving object, character reaction, or concrete UI/number** (e.g., flying a plane in, driving a delivery car, slamming a door, checking a bank balance, pouring pepper, calling nine one one, sending a resignation letter).
+   - **HARD BAN ON FORCED CLIPART SIMILES:** Never write cheesy metaphors like *"like a walk-in meat locker"* or *"like stubborn wine corks"* that force the designer to paste random floating clipart PNGs onto the screen. Show the actual real-world thing happening instead.
+4. **Tight Causal Momentum & Zero Crutches:**
+   - Every sentence must directly trigger the next (`because / so / but when / until / however`).
+   - Ban generic hype filler (*"Pretty interesting, right?"*, *"Wait, it gets even crazier"*, *"And this is where things get wild"*) and crutches (*"How do you even..."*, *"sitting right in front of you"*).
+5. **TTS-Safe Text Only:** Write every number phonetically in spoken words. Zero digits (`0-9`), zero symbols (`$ % & @ / #`), and zero em-dashes or en-dashes. Use only periods, commas, and question marks.
+6. **Verified Facts Only:** Zero made-up pop-science myths, zero vague AI filler (*"doctors have documented cases"*, *"scientists say"*). Use real names, places, institutions, and verified numbers from `topic_brief.md`.
+7. **Dry Wit — Never Forced Slop:** Let the absurdity of the real facts carry the comedy. Include at most 1–2 razor-sharp deadpan observations in a Short (or per arc in long-form) — never interrupt narrative momentum with corny jokes.
+8. **NO School-Nurse / PSA Endings:** Hard ban on morals, advice, or *"Science is crazy!" / "Now you know!" / "To this day..."*. End on an ironic real-world twist, deadpan aftermath, or sharp payoff line.
+9. **Verified Quotes Only:** Never invent fake dialogue.
 
 ## Step 3 - Final Pre-Delivery Scrub
 
 Before saving `script.txt`, verify every item:
 - Zero headers, labels, digits (`0-9`), symbols (`$ % & @ / #`), or em/en-dashes.
-- Sentence 1 does NOT start with a date/year, uses `"you"`, and lands the bizarre action/consequence in under 3 seconds.
-- Every sentence breaks cleanly into 1.0–1.8s action-driven visual clauses (zero passive exposition walls).
-- Zero vague filler, zero debunked pop-science myths, and zero PSA/moral endings.
-- 2–3 deadpan safety-briefing banter punches included without internet slang or clichés.
+- Sentence 1 has NO leading date/year and lands the core action/consequence in <= 3 seconds.
+- POV matches the topic (tight third-person causal chain for true stories; `"you"` for hypotheticals/brain glitches).
+- Zero clipart-inducing similes; every clause translates cleanly to literal moving objects, acting characters, or crisp procedural UI.
+- Zero vague filler, zero pop-science myths, and zero PSA/moral endings.
