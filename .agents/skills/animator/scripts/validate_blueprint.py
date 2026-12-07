@@ -194,8 +194,8 @@ def lint(bp, assets_dir=None, font_path=None):
         sid = s["id"]
         dur = w["vend"] - w["vstart"]
         solo = w["trans_start"] - w["vstart"]
-        if fmt == "A" and solo > 3.5 + 1e-6:
-            err(sid, f"Format A scene duration {solo:.2f}s exceeds 3.5s max (cuts must be 1.8-3.5s)")
+        if fmt == "A" and solo > 2.0 + 1e-6:
+            err(sid, f"Format A scene duration {solo:.2f}s exceeds 2.0s max (cuts must be 0.8-2.0s)")
         mode = s.get("mode", "simple")
         if mode not in MODES:
             err(sid, f"mode '{mode}' invalid")
@@ -527,10 +527,14 @@ def lint(bp, assets_dir=None, font_path=None):
                         err(sid, f"cards[{ci}] comic_bubble icon sprite '{ic['sprite']}' not in assets.sprites")
                     elif ic.get("sprite"):
                         used_sprites.add(ic["sprite"])
+            if c.get("enter") == "slam":
+                err(sid, f"cards[{ci}] enter='slam' is banned (use 'pop' or 'slide_up')")
             for ck in ("accent", "bg_color", "text_color"):
                 if c.get(ck):
                     color_ok(sid, c[ck], f"cards[{ci}] {ck}")
-            for ann in c.get("annotations", []):
+            for ai, ann in enumerate(c.get("annotations", [])):
+                if ann.get("type") == "stamp":
+                    err(sid, f"cards[{ci}] annotations[{ai}] type='stamp' is banned (use 'underline', 'circle', or 'strikethrough')")
                 if ann.get("color"):
                     color_ok(sid, ann["color"], f"cards[{ci}] annotation")
             has_stage_actor_motion = True
@@ -813,7 +817,7 @@ def lint(bp, assets_dir=None, font_path=None):
         if overlays:
             err(sid, f"overlays[] is banned (found {len(overlays)} top banner/overlay entries; use cards[] or kinetic sprites instead)")
         if stamps:
-            err(sid, f"stamps[] is banned (found {len(stamps)} top banner/stamp entries; use cards[] doc_card stamp or inline subtitle highlight_words[] instead)")
+            err(sid, f"stamps[] is banned (found {len(stamps)} top banner/stamp entries; use cards[] doc_card or inline subtitle highlight_words[] instead)")
         if widgets:
             err(sid, f"widgets[] is banned (found {len(widgets)} procedural gauge/meter entries; use story-native cards[] or real sprites instead)")
 
