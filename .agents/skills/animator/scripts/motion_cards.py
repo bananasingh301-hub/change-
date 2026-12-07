@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 """
-motion_cards.py - Procedural 2D motion-graphics primitives for the Honey Badger pipeline.
+motion_cards.py - Procedural 2D motion-graphics primitives for the Mixed-Media pipeline.
 
-Implements high-frequency kinetic primitives (inspired by fast-paced 2D explainer Shorts)
-in the Colored Pencil & Ink Wash palette (#F5EFE4 warm paper, #222222 charcoal ink,
-#C62828 crimson annotation red):
+Implements high-frequency kinetic primitives for fast-paced mixed-media explainers
+(crisp white/off-white card stock, bold #111111 ink outlines, #D32F2F crimson annotations):
 
   1. cards[] (scene-level list):
-     - doc_card     : Paper/ID/sign/plaque card with animated red underline, red circle,
-                      red strikethrough + replacement text, and slamming rubber stamp.
-     - flip_counter : Split-flap / calendar / odometer counter (e.g., YEAR 1->24, $0->$180,000).
+     - doc_card     : Clean document/ID/receipt/sign card with animated red underline,
+                      red circle, and red strikethrough + replacement text (NO graphic stamps).
+     - flip_counter : Split-flap / calendar / odometer counter.
      - comic_bubble : Speech or thought bubble pinned above an actor (attach_to) or at pos,
                       with 1-4 bold words and/or sequential pop-in icon sprites.
 
   2. fx[] extensions:
-     - particle_rain : Generic sprite rain or radial burst (bills, red Xs, coins, sparks).
+     - particle_rain : Generic sprite rain or radial burst.
      - stack_pile    : Staggered vertical stacking drop of any sprite with squash-on-land.
 
 Zero extra dependencies (OpenCV, NumPy, PIL, animlib).
@@ -40,11 +39,11 @@ from animlib import (
 )
 
 CARD_KINDS = {"doc_card", "flip_counter", "comic_bubble"}
-PAPER_RGBA = (245, 239, 228, 250)  # #F5EFE4
-WHITE_RGBA = (255, 255, 255, 252)
-INK_RGBA = (34, 34, 34, 255)       # #222222
-MUTED_RGBA = (95, 90, 82, 255)
-RED_HEX = "#C62828"
+PAPER_RGBA = (252, 252, 250, 252)  # Crisp mixed-media card stock
+WHITE_RGBA = (255, 255, 255, 254)
+INK_RGBA = (17, 17, 17, 255)       # #111111 bold comic ink
+MUTED_RGBA = (90, 90, 95, 255)
+RED_HEX = "#D32F2F"
 
 
 def pop_overshoot(tau: float, dur: float = 0.16) -> float:
@@ -54,23 +53,6 @@ def pop_overshoot(tau: float, dur: float = 0.16) -> float:
     if tau >= dur:
         return 1.0
     return max(0.0, float(ease_out_back(tau / max(dur, 1e-4))))
-
-
-def stamp_slam_pose(tau: float, dur: float = 0.18) -> tuple[float, float]:
-    """Slam scale + alpha (1.65x -> 0.94x -> 1.0x) for rubber stamps and hard cards."""
-    if tau < 0.0:
-        return 1.65, 0.0
-    if tau >= dur:
-        return 1.0, 1.0
-    u = tau / max(dur, 1e-4)
-    alpha = c01(u / 0.25)
-    if u < 0.65:
-        k = ease_out_cubic(u / 0.65)
-        sc = lerp(1.65, 0.93, k)
-    else:
-        k = ease_out_cubic((u - 0.65) / 0.35)
-        sc = lerp(0.93, 1.0, k)
-    return sc, alpha
 
 
 def squash_inflate_scale(tau: float, dur: float = 0.6, from_s: float = 1.0, to_s: float = 1.35) -> tuple[float, float]:
@@ -98,7 +80,7 @@ def _draw_shadow_box(im: Image.Image, box: list[int], radius: int, offset: int =
     d.rounded_rectangle(
         [x0 + offset, y0 + offset, x1 + offset, y1 + offset],
         radius=radius,
-        fill=(25, 22, 18, 65),
+        fill=(15, 15, 18, 80),
     )
 
 
@@ -112,7 +94,7 @@ def _format_counter(val: float, prefix: str = "", suffix: str = "", decimals: in
 
 def _draw_doc_card(canvas, card, local_t, font_path, W, H):
     t0 = float(card.get("at", 0.0))
-    dur = float(card.get("dur", 2.5))
+    dur = float(card.get("dur", 1.8))
     t_end = t0 + max(0.2, dur)
     tau = local_t - t0
     if tau < 0.0 or local_t > t_end:
@@ -121,9 +103,7 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
     ex_a, ex_s = _exit_alpha_scale(local_t, t0, t_end)
     enter = card.get("enter", "pop")
     y_slide = 0.0
-    if enter == "slam":
-        sc, en_a = stamp_slam_pose(tau, 0.18)
-    elif enter == "slide_up":
+    if enter == "slide_up":
         u = ease_out_cubic(c01(tau / 0.22))
         sc, en_a = 1.0, c01(tau / 0.08)
         y_slide = (1.0 - u) * (H * 0.14)
@@ -177,7 +157,7 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
     rad = max(10, int(round(min(card_w, card_h) * 0.08)))
     _draw_shadow_box(im, box, radius=rad, offset=7)
 
-    bg_col = hex2rgb(card["bg_color"]) + (250,) if card.get("bg_color") else PAPER_RGBA
+    bg_col = hex2rgb(card["bg_color"]) + (252,) if card.get("bg_color") else PAPER_RGBA
     border_w = max(3, int(round(card_w * 0.01)))
     d = ImageDraw.Draw(im, "RGBA")
     d.rounded_rectangle(box, radius=rad, fill=bg_col, outline=INK_RGBA, width=border_w)
@@ -187,14 +167,16 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
         tw_t = f_title.getlength(title)
         d.text((margin + (card_w - tw_t) / 2.0, margin + title_y), title, font=f_title, fill=INK_RGBA)
         rule_y = margin + title_y + int(title_px * 1.22)
-        d.line([(margin + pad_x, rule_y), (margin + card_w - pad_x, rule_y)], fill=(180, 170, 155, 220), width=max(2, border_w - 1))
+        d.line([(margin + pad_x, rule_y), (margin + card_w - pad_x, rule_y)], fill=(195, 195, 200, 220), width=max(2, border_w - 1))
 
     for lx0, ly0, lx1, ly1, ln in line_boxes:
         d.text((margin + lx0, margin + ly0), ln, font=f_line, fill=INK_RGBA)
 
-    # Animated red-pen annotations & rubber stamps
+    # Animated red-pen annotations (underline, circle, strikethrough only; stamps permanently disabled)
     for ann in annots:
         atype = ann.get("type", "underline")
+        if atype == "stamp":
+            continue
         a_at = float(ann.get("at", 0.35))
         a_dur = max(0.08, float(ann.get("dur", 0.25)))
         a_tau = tau - a_at
@@ -240,28 +222,6 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
                     ry = margin + line_boxes[-1][3] + int(line_px * 0.35)
                     d.text((margin + (card_w - rw) / 2.0, ry), rep, font=f_rep, fill=acol)
 
-        elif atype == "stamp":
-            st_txt = str(ann.get("text") or "APPROVED").upper()
-            st_sc, st_a = stamp_slam_pose(a_tau, 0.18)
-            if st_a > 0.02:
-                st_px = max(18, int(round(card_w * 0.11)))
-                f_st = get_font(card.get("font") or font_path, st_px)
-                stw = int(round(f_st.getlength(st_txt))) + 28
-                sth = int(round(st_px * 1.55))
-                st_im = Image.new("RGBA", (stw + 12, sth + 12), (0, 0, 0, 0))
-                sd = ImageDraw.Draw(st_im, "RGBA")
-                st_col = (acol[0], acol[1], acol[2], int(round(235 * st_a)))
-                sd.rounded_rectangle([4, 4, stw + 8, sth + 8], radius=8, fill=(245, 239, 228, int(round(175 * st_a))), outline=st_col, width=max(4, sw_pen))
-                sd.text((18, int(round(sth * 0.18))), st_txt, font=f_st, fill=st_col)
-                st_ang = float(ann.get("angle", -14.0))
-                st_rot = st_im.rotate(st_ang, resample=Image.BICUBIC, expand=True)
-                nw = max(4, int(round(st_rot.width * st_sc)))
-                nh = max(4, int(round(st_rot.height * st_sc)))
-                st_rot = st_rot.resize((nw, nh), Image.LANCZOS)
-                sx_c = int(round(im.width * float(ann.get("rx", 0.56)) - nw / 2.0))
-                sy_c = int(round(im.height * float(ann.get("ry", 0.62)) - nh / 2.0))
-                im.alpha_composite(st_rot, (sx_c, sy_c))
-
     pm = premult(np.array(im))
     ang = float(card.get("angle_deg", 0.0))
     out_img, ax, ay = xform(pm, pm.shape[1] * sc, pm.shape[0] * sc, [0.5, 0.5], angle=ang)
@@ -271,8 +231,8 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
 
 def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
     t0 = float(card.get("at", 0.0))
-    count_dur = max(0.15, float(card.get("dur", 1.2)))
-    hold = float(card.get("hold", 1.0))
+    count_dur = max(0.15, float(card.get("dur", 1.0)))
+    hold = float(card.get("hold", 0.6))
     t_end = t0 + count_dur + max(0.15, hold)
     tau = local_t - t0
     if tau < 0.0 or local_t > t_end:
@@ -341,7 +301,7 @@ def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
 
     # Split-flap center crease line
     mid_y = margin + header_h + body_h // 2
-    d.line([(margin + 6, mid_y), (margin + card_w - 6, mid_y)], fill=(190, 182, 168, 175), width=2)
+    d.line([(margin + 6, mid_y), (margin + card_w - 6, mid_y)], fill=(195, 195, 200, 175), width=2)
 
     vw = f_val.getlength(val_str)
     vy = margin + header_h + (body_h - val_px) / 2.0 - 3
@@ -356,7 +316,7 @@ def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
 
 def _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H):
     t0 = float(card.get("at", 0.0))
-    dur = max(0.25, float(card.get("dur", 2.0)))
+    dur = max(0.25, float(card.get("dur", 1.5)))
     t_end = t0 + dur
     tau = local_t - t0
     if tau < 0.0 or local_t > t_end:
@@ -441,7 +401,6 @@ def _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sp
             i_out, iax, iay = xform(src, tw_i, th_i, [0.5, 0.5])
             slot_x = margin + bw_px * ((idx_i + 0.5) / n_ic)
             slot_y = margin + bh_px * ic_y_frac
-            # Alpha-composite premult icon onto premult bubble
             blit(pm, i_out, slot_x - iax, slot_y - iay, alpha=1.0)
 
     sc = pop_s * ex_s
@@ -585,7 +544,7 @@ def draw_stack_pile(canvas, fx, local_t, sprites, cam_layer, W, H, seed=1):
 
 
 def derive_card_events(bp: dict) -> list[dict]:
-    """Emit frame-snapped audio cues for cards[], particle_rain, and stack_pile."""
+    """Emit frame-snapped audio cues for cards[], particle_rain, and stack_pile (zero stamp events)."""
     wins = scene_windows(bp)
     events = []
     for s, w in zip(bp.get("scenes", []), wins):
@@ -595,20 +554,21 @@ def derive_card_events(bp: dict) -> list[dict]:
             cat = float(c.get("at", 0.0))
             ckind = c.get("kind", "doc_card")
             ref = c.get("id") or f"{sid}_{ckind}_{ci}"
-            ev_type = "stamp" if (ckind == "doc_card" and c.get("enter") == "slam") else "prop_react"
-            events.append({"t": round(v0 + cat, 3), "type": ev_type, "ref": ref, "intensity": 2, "note": ckind})
+            events.append({"t": round(v0 + cat, 3), "type": "prop_react", "ref": ref, "intensity": 2, "note": ckind})
             for ann in c.get("annotations", []):
-                aat = float(ann.get("at", 0.35))
                 atype = ann.get("type", "underline")
+                if atype == "stamp":
+                    continue
+                aat = float(ann.get("at", 0.35))
                 events.append({
                     "t": round(v0 + cat + aat, 3),
-                    "type": "stamp" if atype == "stamp" else "chart_tick",
+                    "type": "chart_tick",
                     "ref": f"{ref}_{atype}",
-                    "intensity": 3 if atype == "stamp" else 1,
+                    "intensity": 1,
                     "note": atype,
                 })
             if ckind == "flip_counter":
-                cdur = float(c.get("dur", 1.2))
+                cdur = float(c.get("dur", 1.0))
                 events.append({"t": round(v0 + cat + cdur, 3), "type": "key_number", "ref": ref, "intensity": 2, "note": "counter_end"})
         for fi, f in enumerate(s.get("fx", [])):
             if f.get("kind") in ("particle_rain", "stack_pile"):
