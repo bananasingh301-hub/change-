@@ -499,9 +499,12 @@ def lint(bp, assets_dir=None, font_path=None):
                 color_ok(sid, a["accent"], f"actor {a['id']} accent")
 
         # ---- procedural story-native motion cards[] validation
-        cards = s.get("cards", [])
+        cards = s.get("cards") or []
         sub_safe_y = 0.68 if portrait else 0.80
         for ci, c in enumerate(cards):
+            if not isinstance(c, dict):
+                err(sid, f"cards[{ci}] must be an object")
+                continue
             ckind = c.get("kind")
             if ckind not in CARD_KINDS:
                 err(sid, f"cards[{ci}] invalid kind '{ckind}' (must be one of {sorted(CARD_KINDS)})")
@@ -522,18 +525,21 @@ def lint(bp, assets_dir=None, font_path=None):
                 catt = c.get("attach_to")
                 if isinstance(catt, dict) and catt.get("id") and catt["id"] not in aid:
                     err(sid, f"cards[{ci}] comic_bubble attach_to target '{catt['id']}' not in this scene")
-                for ic in c.get("icons", []):
-                    if ic.get("sprite") and ic["sprite"] not in sprites:
+                for ic in (c.get("icons") or []):
+                    if isinstance(ic, dict) and ic.get("sprite") and ic["sprite"] not in sprites:
                         err(sid, f"cards[{ci}] comic_bubble icon sprite '{ic['sprite']}' not in assets.sprites")
-                    elif ic.get("sprite"):
+                    elif isinstance(ic, dict) and ic.get("sprite"):
                         used_sprites.add(ic["sprite"])
-            if c.get("enter") == "slam":
+            if str(c.get("enter") or "").strip().lower() == "slam":
                 err(sid, f"cards[{ci}] enter='slam' is banned (use 'pop' or 'slide_up')")
             for ck in ("accent", "bg_color", "text_color"):
                 if c.get(ck):
                     color_ok(sid, c[ck], f"cards[{ci}] {ck}")
-            for ai, ann in enumerate(c.get("annotations", [])):
-                if ann.get("type") == "stamp":
+            for ai, ann in enumerate(c.get("annotations") or []):
+                if not isinstance(ann, dict):
+                    err(sid, f"cards[{ci}] annotations[{ai}] must be an object")
+                    continue
+                if str(ann.get("type") or "").strip().lower() == "stamp":
                     err(sid, f"cards[{ci}] annotations[{ai}] type='stamp' is banned (use 'underline', 'circle', or 'strikethrough')")
                 if ann.get("color"):
                     color_ok(sid, ann["color"], f"cards[{ci}] annotation")
