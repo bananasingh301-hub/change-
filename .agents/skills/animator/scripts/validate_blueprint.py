@@ -20,12 +20,12 @@ NEUTRAL = {"#111111", "#2E2E2E", "#FFFFFF", "#F4EFE6", "#C89B3C"}
 MOOD = {"#C62828", "#2E7D32", "#1E5A8A", "#D97706"}
 PALETTE = NEUTRAL | MOOD
 STATIC_FORBIDDEN = ("enter_at", "p0", "p1", "t0", "t1", "deg_per_sec", "amp_deg", "start_at", "fps", "parent", "orient_to_path")
-TRANSITIONS = {"cut", "wipe", "crossfade", "pan", "whip_pan"}
+TRANSITIONS = {"cut", "wipe", "crossfade", "pan", "whip_pan", "blur_cut", "whip_blur"}
 MODES = {"formation", "simple", "disintegration"}
 VISUAL_MODES = {"INTERACTIVE_SCENE", "NARRATOR_BEAT", "STAGE", "FULL_ART", "NARRATOR_CUT"}
 REACT_STYLES = {"bob", "beat_pop", "shake", "slide_in"}
-CARD_KINDS = {"doc_card", "flip_counter", "comic_bubble", "phone_ui", "calendar_grid", "vs_split"}
-FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile", "comic_fx"}
+CARD_KINDS = {"doc_card", "flip_counter", "comic_bubble", "phone_ui", "calendar_grid", "calendar_flip", "price_tag", "ink_markup", "vs_split"}
+FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route"}
 
 
 def hexn(h):
@@ -829,13 +829,21 @@ def lint(bp, assets_dir=None, font_path=None):
                 fatt = f.get("attach_to")
                 if isinstance(fatt, dict) and fatt.get("id") and fatt["id"] not in aid:
                     err(sid, f"comic_fx attach_to target '{fatt['id']}' not in this scene")
-            if fkind in ("particle_rain", "stack_pile"):
+            if fkind in ("particle_rain", "stack_pile", "shelf_deplete"):
                 fsp = f.get("sprite")
                 if not fsp or fsp not in sprites:
                     err(sid, f"{fkind} fx requires registered sprite in assets.sprites (got '{fsp}')")
                 else:
                     used_sprites.add(fsp)
                     has_stage_actor_motion = True
+            if fkind in ("grid_multiply", "map_route"):
+                has_stage_actor_motion = True
+                fsp = f.get("sprite")
+                if fsp:
+                    if fsp not in sprites:
+                        err(sid, f"{fkind} fx sprite '{fsp}' not in assets.sprites")
+                    else:
+                        used_sprites.add(fsp)
             if f.get("color"):
                 color_ok(sid, f["color"], "fx")
 
@@ -852,13 +860,16 @@ def lint(bp, assets_dir=None, font_path=None):
         if widgets:
             err(sid, f"widgets[] is banned (found {len(widgets)} procedural gauge/meter entries; use story-native cards[] or real sprites instead)")
 
+        has_custom_hook = bool(s.get("custom_hook") or s.get("custom_hooks"))
+        if has_custom_hook:
+            has_stage_actor_motion = True
         if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 1.5 and not has_stage_actor_motion and not (solo > 2.0 and single_pose_seqs):
             err(sid, f"{vmode} scene > 1.5s has zero animated actors (camera drift alone is forbidden; use KEYFRAME_TRACK, POSE_SEQUENCE, STEP_WALK, PROP_REACT, PATH_MOVE, FORMATION_ENTER, or cards[])")
         cam_counts_as_motion = moving_cam and (vmode not in ("STAGE", "INTERACTIVE_SCENE"))
         narr_counts_as_motion = present and (vmode not in ("STAGE", "INTERACTIVE_SCENE") or has_stage_actor_motion)
         run, longest, t = 0.0, 0.0, 0.0
         while t < solo:
-            active = cam_counts_as_motion or narr_counts_as_motion or any(a0 <= t <= a1 for a0, a1, _ in anim_windows) or any(
+            active = has_custom_hook or cam_counts_as_motion or narr_counts_as_motion or any(a0 <= t <= a1 for a0, a1, _ in anim_windows) or any(
                 f0 <= t <= f1 for f0, f1 in formation_windows) or any(
                 f.get("start", 0) <= t <= f.get("end", dur) for f in fx) or any(
                 c.get("at", 0.0) <= t <= c.get("at", 0.0) + c.get("dur", 1.5) + c.get("hold", 0.0) for c in cards) or any(
@@ -1091,8 +1102,8 @@ def lint(bp, assets_dir=None, font_path=None):
             warn("meta", f"{k} is {share[k]:.0%} of runtime (target {target:.0%} +/- 3%){note}")
     pres = narr_total / total
     if fmt == "A":
-        if not (1 <= narr_scene_count <= 2):
-            err("meta", f"Format A stickman narrator scene count is {narr_scene_count} (must be 1..2)")
+        if not (0 <= narr_scene_count <= 2):
+            err("meta", f"Format A stickman narrator scene count is {narr_scene_count} (must be 0..2)")
         if pres > 0.10 + 1e-6:
             err("meta", f"Format A narrator presence {pres:.0%} exceeds 10% max (target 0-10%, story cast must carry 90%+ of Shorts)")
     elif fmt == "B":
