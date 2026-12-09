@@ -191,20 +191,53 @@ def xform(spr, w, h, anchor, angle=0.0, flip=False, sx=1.0, sy=1.0):
     return img, a[0], a[1]
 
 
-def blit(canvas, spr, x, y, alpha=1.0, clip_bottom_y=None):
-    """Premultiplied-alpha blit with optional bottom ground-line clipping."""
+def apply_tint_pm(spr, tint_spec):
+    """Tint a premultiplied RGBA sprite while preserving alpha.
+    tint_spec: '#90CAF9' or {'color': '#90CAF9', 'strength': 0.45}."""
+    if not tint_spec:
+        return spr
+    if isinstance(tint_spec, str):
+        col, strength = hex2rgb(tint_spec), 0.42
+    elif isinstance(tint_spec, dict):
+        col = hex2rgb(tint_spec.get("color", "#90CAF9"))
+        strength = c01(float(tint_spec.get("strength", 0.42)))
+    else:
+        return spr
+    if strength <= 0.005:
+        return spr
+    out = spr.astype(np.float32)
+    a = out[..., 3:4] / 255.0
+    tint_pm = np.array(col, dtype=np.float32)[None, None, :] * a
+    out[..., :3] = out[..., :3] * (1.0 - strength) + tint_pm * strength
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
+def blit(canvas, spr, x, y, alpha=1.0, clip_bottom_y=None, clip_rect=None):
+    """Premultiplied-alpha blit with optional bottom ground-line or arbitrary rect clipping.
+    clip_rect: (cx0, cy0, cx1, cy1) in screen pixels."""
     x, y = int(round(x)), int(round(y))
     h, w = spr.shape[:2]
     x0, y0 = max(x, 0), max(y, 0)
     x1, y1 = min(x + w, canvas.shape[1]), min(y + h, canvas.shape[0])
     if clip_bottom_y is not None:
         y1 = min(y1, int(round(clip_bottom_y)))
+    if clip_rect is not None:
+        cx0, cy0, cx1, cy1 = clip_rect
+        x0 = max(x0, int(round(cx0)))
+        y0 = max(y0, int(round(cy0)))
+        x1 = min(x1, int(round(cx1)))
+        y1 = min(y1, int(round(cy1)))
     if x1 <= x0 or y1 <= y0 or alpha <= 0:
         return
     s = spr[y0 - y:y1 - y, x0 - x:x1 - x].astype(np.float32)
     a = s[..., 3:4] / 255.0
     dst = canvas[y0:y1, x0:x1].astype(np.float32)
-    canvas[y0:y1, x0:x1] = np.clip(s[..., :3] * alpha + dst * (1 - a * alpha), 0, 255).astype(np.uint8)
+    if dst.shape[2] == 4:
+        out_rgb = s[..., :3] * alpha + dst[..., :3] * (1.0 - a * alpha)
+        out_a = s[..., 3:4] * alpha + dst[..., 3:4] * (1.0 - a * alpha)
+        canvas[y0:y1, x0:x1] = np.clip(np.concatenate([out_rgb, out_a], axis=-1), 0, 255).astype(np.uint8)
+    else:
+        canvas[y0:y1, x0:x1] = np.clip(s[..., :3] * alpha + dst * (1.0 - a * alpha), 0, 255).astype(np.uint8)
 
 
 # ------------------------------------------------------------------ FX
@@ -635,7 +668,51 @@ def tr_whip_pan(a, b, u, blur_k=21):
     return out
 
 
-TRANSITIONS = {"crossfade": tr_crossfade, "wipe": tr_wipe, "pan": tr_pan, "whip_pan": tr_whip_pan}
+def tr_blur_cut(a, b, u, max_blur=35):
+    """Heavy rack-focus Gaussian blur cut (curiousmotionz signature chapter/beat transition)."""
+    u = c01(u)
+    strength = math.sin(math.pi * u)
+    k = max(3, int(round(max_blur * strength)) | 1)
+    # Rapid crossfade centered at peak blur
+    blend = ease_in_out_cubic(c01((u - 0.30) / 0.40))
+    if blend <= 0.01:
+        out = a
+    elif blend >= 0.99:
+        out = b
+    else:
+        out = cv2.addWeighted(a, 1.0 - blend, b, blend, 0)
+    if k >= 3 and strength > 0.10:
+        out = cv2.GaussianBlur(out, (k, k), 0)
+    return out
+
+
+def tr_whip_blur(a, b, u, blur_k=27):
+    """Snappy vertical whip-up transition with 1D vertical motion blur."""
+    H, W = a.shape[:2]
+    e = ease_in_out_cubic(c01(u))
+    off = int(e * H)
+    out = np.empty_like(a)
+    if off < H:
+        out[:H - off, :] = a[off:, :]
+    if off > 0:
+        out[H - off:, :] = b[:off, :]
+    strength = math.sin(math.pi * c01(u))
+    k = max(3, int(round(blur_k * strength)) | 1)
+    if k >= 3 and strength > 0.15:
+        kernel = np.zeros((k, 1), dtype=np.float32)
+        kernel[:, 0] = 1.0 / k
+        out = cv2.filter2D(out, -1, kernel)
+    return out
+
+
+TRANSITIONS = {
+    "crossfade": tr_crossfade,
+    "wipe": tr_wipe,
+    "pan": tr_pan,
+    "whip_pan": tr_whip_pan,
+    "blur_cut": tr_blur_cut,
+    "whip_blur": tr_whip_blur,
+}
 
 
 def apply_plate_fx(img, plate_fx):
@@ -708,7 +785,8 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
     st = dict(wx=a.get("wx", 0.5), wy=a.get("wy", 0.5), scale=a.get("scale", 1.0), sx=1.0, sy=1.0,
               angle=a.get("angle", 0.0), yoff=0.0, rise_frac=0.0, alpha=1.0, flip=bool(a.get("flip", False)),
               frame=0, visible=True, shadow_k=1.0, moving=False, disint=None, land_t=None,
-              sprite_override=None, anchor_override=None, clip_ground=False)
+              sprite_override=None, anchor_override=None, clip_ground=False,
+              cam_layer_override=None, tint=a.get("tint"))
     spr = sprites.get(a.get("sprite"), {})
     if cls == "STATIC_WORLD":
         pass
@@ -965,7 +1043,56 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             if st["alpha"] <= 0.01:
                 st["visible"] = False
 
-    # Generic attach_to parent pinning (works on any actor class, cycle-guarded)
+    # Composable poses[] overlay on ANY motion class (unlocks simultaneous movement + expression swaps)
+    if cls != "POSE_SEQUENCE" and a.get("poses"):
+        poses = sorted(a.get("poses") or [], key=lambda p: p.get("at", 0.0))
+        if poses:
+            cur_p = poses[0]
+            for p_item in poses:
+                if t >= float(p_item.get("at", 0.0)):
+                    cur_p = p_item
+            if cur_p.get("sprite"):
+                st["sprite_override"] = cur_p["sprite"]
+            if "flip" in cur_p:
+                st["flip"] = bool(cur_p["flip"])
+            if cur_p.get("tint") is not None:
+                st["tint"] = cur_p["tint"]
+            if cur_p.get("angle") is not None:
+                st["angle"] += float(cur_p["angle"])
+
+    # Timed tint_at override (e.g., freezing blue ostriches mid-scene)
+    if a.get("tint_at") is not None and t < float(a["tint_at"]):
+        st["tint"] = None
+
+    # hinge_edge pivot & optional damped pendulum / breaking-chain swing
+    hedge = a.get("hinge_edge")
+    if hedge:
+        _HINGE_MAP = {
+            "left": [0.0, 0.5],
+            "right": [1.0, 0.5],
+            "top": [0.5, 0.0],
+            "bottom": [0.5, 1.0],
+            "top_left": [0.0, 0.0],
+            "top_right": [1.0, 0.0],
+        }
+        if hedge in _HINGE_MAP and st["anchor_override"] is None:
+            st["anchor_override"] = _HINGE_MAP[hedge]
+        if a.get("swing_amp_deg"):
+            amp = float(a["swing_amp_deg"])
+            freq = float(a.get("swing_freq", 0.7))
+            damp = float(a.get("swing_damp", 0.0))
+            t_s0 = float(a.get("swing_start", 0.0))
+            if t >= t_s0:
+                tau_s = t - t_s0
+                st["angle"] += amp * math.exp(-damp * tau_s) * math.sin(2.0 * math.pi * freq * tau_s)
+        snap_t = a.get("chain_snap_at")
+        if snap_t is not None and t >= float(snap_t):
+            tau_sn = t - float(snap_t)
+            st["anchor_override"] = [1.0, 0.0] if a.get("snap_side", "left") == "left" else [0.0, 0.0]
+            target_ang = float(a.get("snap_angle_deg", -28.0 if a.get("snap_side", "left") == "left" else 28.0))
+            st["angle"] += target_ang * (1.0 - math.exp(-4.5 * tau_sn) * math.cos(10.0 * tau_sn))
+
+    # Generic attach_to parent pinning (full transform + camera-layer lock, cycle-guarded)
     att = a.get("attach_to")
     if att and isinstance(att, dict) and att.get("id") in actors and att["id"] != a.get("id"):
         vis = set(_visited) if _visited is not None else set()
@@ -973,13 +1100,35 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             vis.add(a["id"])
         if att["id"] not in vis:
             vis.add(att["id"])
-            ps = eval_actor(actors[att["id"]], t, actors, sprites, H, W=W, _visited=vis)
+            parent_actor = actors[att["id"]]
+            ps = eval_actor(parent_actor, t, actors, sprites, H, W=W, _visited=vis)
             off = att.get("offset", [0.0, 0.0])
-            ox = -off[0] if ps["flip"] else off[0]
-            st["wx"] = ps["wx"] + ox * ps["scale"]
-            st["wy"] = ps["wy"] + off[1] * ps["scale"]
+            ox = (-float(off[0]) if ps["flip"] else float(off[0])) * ps["scale"] * ps["sx"]
+            oy = float(off[1]) * ps["scale"] * ps["sy"]
+            if att.get("inherit_angle", True) and abs(ps["angle"]) > 0.01:
+                rad = math.radians(ps["angle"])
+                ca, sa = math.cos(rad), math.sin(rad)
+                # Correct for aspect ratio when rotating normalized world offsets
+                asp = (W / float(H)) if (W and H) else 1.0
+                ox_px = ox * asp
+                rx = ox_px * ca - oy * sa
+                ry = ox_px * sa + oy * ca
+                ox, oy = rx / max(asp, 1e-6), ry
+                st["angle"] += ps["angle"]
+            st["wx"] = ps["wx"] + ox
+            st["wy"] = ps["wy"] + oy
             st["yoff"] += ps["yoff"]
+            if att.get("inherit_scale", True):
+                st["scale"] *= ps["scale"]
+            if att.get("inherit_alpha", True):
+                st["alpha"] *= ps["alpha"]
             st["visible"] = st["visible"] and ps["visible"]
+            if att.get("lock_camera", True):
+                st["cam_layer_override"] = (
+                    ps["cam_layer_override"]
+                    if ps.get("cam_layer_override") is not None
+                    else parent_actor.get("layer", 1)
+                )
     return st
 
 
@@ -1626,7 +1775,7 @@ def derive_events(bp):
 
         if w["type"] != "end":
             tc = w["trans_start"] + w["trans_dur"] / 2
-            kind = {"wipe": "wipe", "crossfade": "crossfade", "whip_pan": "wipe"}.get(w["type"], "cut")
+            kind = {"wipe": "wipe", "crossfade": "crossfade", "whip_pan": "wipe", "blur_cut": "wipe", "whip_blur": "wipe"}.get(w["type"], "cut")
             add(tc, kind, s["id"], intensity=2 if w["type"] != "cut" else 1, duration=round(w["trans_dur"], 3),
                 note=w["type"] if w["type"] in ("pan", "whip_pan") else None)
 
