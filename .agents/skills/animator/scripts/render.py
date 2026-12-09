@@ -19,6 +19,7 @@ Usage:
 Needs: opencv-python, numpy, pillow, ffmpeg on PATH.
 """
 import argparse
+import importlib.util
 import json
 import math
 import os
@@ -37,6 +38,7 @@ from animlib import (
     LAYER_FACTOR,
     TRANSITIONS,
     apply_plate_fx,
+    apply_tint_pm,
     blink_times,
     cam_at,
     cam_shake_offset,
@@ -67,8 +69,36 @@ from animlib import (
     xform,
 )
 from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
-from motion_cards import derive_card_events, draw_comic_fx, draw_motion_card, draw_particle_rain, draw_stack_pile
+from motion_cards import (
+    derive_card_events,
+    draw_comic_fx,
+    draw_grid_multiply,
+    draw_map_route,
+    draw_motion_card,
+    draw_particle_rain,
+    draw_shelf_deplete,
+    draw_stack_pile,
+)
 from validate_blueprint import lint
+
+
+def load_custom_fx_module(blueprint_path, bp):
+    """Optionally load a per-video custom_fx.py plugin for 1-2 bespoke hero gags.
+    Looks for meta.custom_fx or a sibling custom_fx.py next to animation_blueprint.json."""
+    cand = (bp.get("meta") or {}).get("custom_fx")
+    bp_dir = os.path.dirname(os.path.abspath(blueprint_path))
+    if cand:
+        full = cand if os.path.isabs(cand) else os.path.join(bp_dir, cand)
+    else:
+        full = os.path.join(bp_dir, "custom_fx.py")
+    if not os.path.exists(full):
+        return None
+    spec = importlib.util.spec_from_file_location("project_custom_fx", full)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def load_rgba_sprite(full_path, key_mode="auto", crop=True):
@@ -298,7 +328,8 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
         vmode = s0.get("visual_mode", "STAGE")
 
     normal_frac = 0.050 if H > W else 0.048
-    default_y = 0.74 if H > W else 0.87
+    scene_sub_y = active_scenes[0][0].get("subtitle_y") if active_scenes else None
+    default_y = float(scene_sub_y) if scene_sub_y is not None else (0.74 if H > W else 0.87)
     is_full_art = (vmode == "FULL_ART")
 
     for idx, sub in active_subs:
@@ -361,7 +392,7 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
 
 
 def render_scene_frame(
-    scene, win, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=None
+    scene, win, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=None, custom_fx=None, fx_state=None
 ):
     from animlib import blit
 
@@ -399,13 +430,32 @@ def render_scene_frame(
     sprites_meta = {k: v["meta"] for k, v in sprites.items()}
     seed = bp["meta"].get("seed", 1)
 
-    l1_actors = sorted([a for a in actors if a.get("layer", 1) == 1], key=lambda a: a.get("wy", 0.5))
-    l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=lambda a: a.get("wy", 0.5))
-    l3_actors = sorted([a for a in actors if a.get("layer", 1) == 3], key=lambda a: a.get("wy", 0.5))
+    cam_map = {0: cam0, 1: cam1, 2: cam2, 3: cam2}
+    l1_actors = sorted([a for a in actors if a.get("layer", 1) == 1], key=lambda a: (a.get("z_index", 0), a.get("wy", 0.5)))
+    l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=lambda a: (a.get("z_index", 0), a.get("wy", 0.5)))
+    l3_actors = sorted([a for a in actors if a.get("layer", 1) == 3], key=lambda a: (a.get("z_index", 0), a.get("wy", 0.5)))
+
+    def _run_hook(hook_name):
+        if custom_fx is not None and hook_name and hasattr(custom_fx, hook_name):
+            fn = getattr(custom_fx, hook_name)
+            fn(canvas, local_t, dur, cam1, sprites, actors_map, scene, W, H, fx_state if fx_state is not None else {})
+
+    chooks = scene.get("custom_hooks") or {}
+    if isinstance(chooks, dict) and chooks.get("pre_actors"):
+        _run_hook(chooks["pre_actors"])
+
+    def _resolve_clip_rect(a_spec, st_cur):
+        cr = st_cur.get("clip_rect") or a_spec.get("clip_rect")
+        if cr and len(cr) == 4:
+            return (float(cr[0]) * W, float(cr[1]) * H, float(cr[2]) * W, float(cr[3]) * H)
+        return None
 
     def draw_actor_list(alist, cam_layer):
         for a in alist:
             st = eval_actor(a, local_t, actors_map, sprites_meta, H, W=W)
+            ct_name = a.get("custom_transform")
+            if custom_fx is not None and ct_name and hasattr(custom_fx, ct_name):
+                getattr(custom_fx, ct_name)(st, local_t, dur, a, scene, W, H, fx_state if fx_state is not None else {})
             if not st["visible"]:
                 continue
             sname = st.get("sprite_override") or a.get("sprite") or resolved_disint.get(scene["id"], {}).get(a["id"])
@@ -417,17 +467,43 @@ def render_scene_frame(
             src = frames[st["frame"] % len(frames)]
             sh, sw = src.shape[:2]
 
-            bx, by_ground = world_to_screen(st["wx"], st["wy"], cam_layer, W, H)
-            th = sp_meta["world_h"] * st["scale"] * cam_layer[0] * H
+            # Fix 40% head-neck parallax drift: attached actors inherit their parent's camera factor
+            eff_cam = cam_map.get(st["cam_layer_override"], cam_layer) if st.get("cam_layer_override") is not None else cam_layer
+
+            bx, by_ground = world_to_screen(st["wx"], st["wy"], eff_cam, W, H)
+            th = sp_meta["world_h"] * st["scale"] * eff_cam[0] * H
             tw = th * (sw / max(sh, 1))
             by = by_ground + st["yoff"] + st.get("rise_frac", 0.0) * th
             is_center = (a["class"] == "ROTATE_CENTER") or bool(a.get("orient_to_path"))
             default_anchor = [0.5, 0.5] if is_center else [0.5, 1.0]
             anchor = st.get("anchor_override") or a.get("anchor") or sp_meta.get("anchor") or default_anchor
+            clip_rect = _resolve_clip_rect(a, st)
+
+            # Optional motion-blur ghost trail on fast moves (curiousmotionz cup lift / bell ring / pose burst)
+            mg = a.get("motion_ghost")
+            if mg and st["disint"] is None:
+                mg_steps = int(mg.get("steps", 3)) if isinstance(mg, dict) else 3
+                mg_dt = float(mg.get("dt", 0.04)) if isinstance(mg, dict) else 0.04
+                mg_alpha = float(mg.get("alpha", 0.34)) if isinstance(mg, dict) else 0.34
+                for gi in range(mg_steps, 0, -1):
+                    gt = max(0.0, local_t - gi * mg_dt)
+                    gst = eval_actor(a, gt, actors_map, sprites_meta, H, W=W)
+                    if not gst["visible"]:
+                        continue
+                    g_cam = cam_map.get(gst["cam_layer_override"], cam_layer) if gst.get("cam_layer_override") is not None else cam_layer
+                    gbx, gby_g = world_to_screen(gst["wx"], gst["wy"], g_cam, W, H)
+                    gth = sp_meta["world_h"] * gst["scale"] * g_cam[0] * H
+                    gtw = gth * (sw / max(sh, 1))
+                    gby = gby_g + gst["yoff"] + gst.get("rise_frac", 0.0) * gth
+                    gimg, gax, gay = xform(src, gtw, gth, anchor, angle=gst["angle"], flip=gst["flip"], sx=gst["sx"], sy=gst["sy"])
+                    ga = mg_alpha * (1.0 - (gi - 1) / max(mg_steps, 1)) * gst["alpha"]
+                    blit(canvas, gimg, gbx - gax, gby - gay, alpha=ga, clip_rect=clip_rect)
 
             img, ax, ay = xform(
                 src, tw, th, anchor, angle=st["angle"], flip=st["flip"], sx=st["sx"], sy=st["sy"]
             )
+            if st.get("tint"):
+                img = apply_tint_pm(img, st["tint"])
 
             plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
             y_bot_norm = st["wy"] + (1.0 - float(anchor[1])) * sp_meta["world_h"] * st["scale"]
@@ -486,6 +562,7 @@ def render_scene_frame(
                     by - ay,
                     alpha=st["alpha"],
                     clip_bottom_y=clip_y,
+                    clip_rect=clip_rect,
                 )
 
             if st["land_t"] is not None:
@@ -532,6 +609,17 @@ def render_scene_frame(
         elif kind == "trail":
             t_cam = cam2 if (f.get("actor_id") and actors_map.get(f["actor_id"], {}).get("layer", 1) == 2) else cam1
             draw_trail(canvas, f, local_t, t_cam, actors_map, sprites_meta, W, H)
+        elif kind == "grid_multiply":
+            draw_grid_multiply(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
+        elif kind == "shelf_deplete":
+            draw_shelf_deplete(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
+        elif kind == "map_route":
+            draw_map_route(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
+
+    if scene.get("custom_hook"):
+        _run_hook(scene["custom_hook"])
+    if isinstance(chooks, dict) and chooks.get("post_actors"):
+        _run_hook(chooks["post_actors"])
 
     # Layer 3 foreground occluders (tables, counters, monitors, bars, doors)
     draw_actor_list(l3_actors, cam2)
@@ -555,6 +643,8 @@ def render_scene_frame(
         cx, cy = st.get("pos", [0.5, 0.2])
         blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
+    if isinstance(chooks, dict) and chooks.get("post_cards"):
+        _run_hook(chooks["post_cards"])
     return canvas
 
 
@@ -611,6 +701,8 @@ def main():
     total_runtime = wins[-1]["vend"] if wins else float(meta["runtime_s"])
     blinks = blink_times(meta.get("seed", 1), total_runtime + 1.0)
     grid_cache = {}
+    custom_fx = load_custom_fx_module(a.blueprint, bp)
+    fx_state = {}
     resolved_disint = resolve_disint_sprites(bp)
     subtitles = list(iter_subtitles(bp, wins))
     wins_by_id = {w["id"]: w for w in wins}
@@ -680,17 +772,17 @@ def main():
                 if len(active) == 1:
                     s0, w0 = active[0]
                     frame = render_scene_frame(
-                        s0, w0, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font
+                        s0, w0, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                 else:
                     (s_out, w_out), (s_in, w_in) = active[0], active[1]
                     u = (global_t - w_out["trans_start"]) / max(w_out["trans_dur"], 1e-6)
                     u = max(0.0, min(1.0, u))
                     img_a = render_scene_frame(
-                        s_out, w_out, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font
+                        s_out, w_out, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                     img_b = render_scene_frame(
-                        s_in, w_in, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font
+                        s_in, w_in, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                     tr_fn = TRANSITIONS.get(w_out["type"], TRANSITIONS["crossfade"])
                     frame = tr_fn(img_a, img_b, u)
