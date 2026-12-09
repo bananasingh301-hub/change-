@@ -19,7 +19,7 @@ STYLE LOCK (WORLD):
 
 ```text
 STYLE LOCK (MAIN STORY CAST):
-- Layer 1 (Acting Photographic Bodies & Hands): Real photographic cutouts of human bodies framed WAIST-UP or THIGH-UP (65%–85% of frame height, cropped cleanly at the bottom edge of the frame — NOT tiny full-body paper dolls standing at attention). Bodies MUST actively gesture (holding props, arms crossed, palms-up shrug, hand on chest, holding phone to ear, seated at a table, pointing, knocking, running). Clean neck/collar cutoff with zero original head remaining.
+- Layer 1 (Acting Photographic Bodies & Hands): Real photographic cutouts of human bodies framed WAIST-UP or THIGH-UP (40%–52% of frame height (body world_h 0.38–0.44, head 0.14–0.17), cropped cleanly at the bottom edge of the frame — NOT tiny full-body paper dolls standing at attention). Bodies MUST actively gesture (holding props, arms crossed, palms-up shrug, hand on chest, holding phone to ear, seated at a table, pointing, knocking, running). Clean neck/collar cutoff with zero original head remaining.
 - Layer 2 (Locked Flat-Vector 2D Cartoon Heads — ONE PNG SHEET PER CHARACTER): Every recurring character's facial expressions MUST be generated together on a SINGLE 2x2 or 3x2 expression sheet in Google Flow so hair, skin tone, face shape, and line weight stay 100% identical across the entire video. Exact style: uniform bold black ink outline (#000000, 3–4px), flat unshaded cel skin, simple white oval eyes with black dot pupils, expressive eyebrows/mouths. STRICTLY CHIN-UP ONLY — zero scarves, zero collars, zero ties, zero shoulders baked onto the head PNG (eliminates double-collar seams).
 - Layer 3 (Foreground Occluders): Tables, desks, kitchen counters, computer monitors, takeout windows, prison bars, and doorframes sit IN FRONT of Layer 1/2 characters so characters physically sit behind desks, lean over counters, peek through windows, or stand behind bars.
 ```
@@ -53,3 +53,11 @@ STYLE LOCK (STICKMAN NARRATOR): The classic mouthless stickman (`global_assets/n
 - **ZERO AI-Generated Text Props:** Never ask Google Flow to render boarding passes, ID cards, phone screens, receipts, calendars, or signs with readable text (AI hallucinates wrong cities/names). Render all text-bearing UI/documents procedurally via `cards[]` (`doc_card`, `phone_ui`, `calendar_grid`, `flip_counter`, `vs_split`).
 - **ZERO Floating Clipart Metaphors:** Never paste disembodied floating coffins, wine corks, thermometers, or magnifying glasses hovering in empty sky/rooms. Stage literal human actions, physical props held by hands/resting on tables, or clean procedural UI/data graphics.
 - **ZERO Surviving Watermarks:** Every plate and sprite must pass Stage 7.5 `asset_qc.py` zoomed bottom-right corner inspection (0 Gemini stars, 0 Flow `"AI"` badges).
+
+
+## Mandatory Anti-Slop Checkpoint & CuriousMotions Craft
+- Run `honey_badger_brand/ANTI_SLOP_CHECKPOINT.md` before Stage 6 generation AND before final delivery.
+- **2D Projection Lock:** Never slide a 2D side-view sprite horizontally across a Z-axis vanishing-point photo.
+- **Real Editorial Bodies & Grounded Shadows:** Use varied natural editorial photography (never stiff identical AI black-suit mannequins) with directional drop shadows enabled in `render.py`.
+- **CuriousMotions Camera Craft:** Include >=1 macro-to-wide zoom-out reveal (e.g., close-up face zooming out to reveal the full scene).
+- **100% Visual QA Coverage:** Inspect **2 frames per scene (25% and 75%) across 100% of scenes** plus verified Audio SNR (`VO_LUFS - BGM_ducked_LUFS >= 18 dB`).
