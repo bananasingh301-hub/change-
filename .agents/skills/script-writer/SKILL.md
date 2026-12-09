@@ -8,7 +8,7 @@ Write high-retention, TTS-safe spoken scripts engineered for **kinetic mixed-med
 
 ## Step 1 - Choose Format & Narrative POV
 
-- **Format A (Short-Form, 35–60s):** 95–175 spoken words (~2.5–3.0 words/sec).
+- **Format A (Short-Form, 35–65s):** 115–215 spoken words (~3.0–3.5 words/sec, snappy curiousmotionz cadence).
 - **Format B (Mid-Form, 3–5 min):** 450–900 spoken words (~2.5–3.0 words/sec).
 - **Format C (Long-Form, 10–15 min):** 1,500–2,700 spoken words (~2.5–3.0 words/sec).
 

@@ -33,7 +33,7 @@ Turns `designer`'s storyboard (`scene_blueprint.json`) and cleaned assets into v
    - **Layer 1:** Waist-up/thigh-up acting photo bodies (`wy: 1.02`, `world_h: 0.68..0.82`), moving vehicles, hands, props.
    - **Layer 2:** Sliced 2D cartoon head sprites (`POSE_SEQUENCE` pinned via `attach_to` using exact `neck_anchors.json` offsets + `anchor: [0.5, 0.92]`) + `comic_fx`.
    - **Layer 3:** Foreground occluders (tables, desks, counters, monitors, window frames, bars, doors).
-   - **Stickman Narrator Quota:** Strictly **1–2 scenes (Format A)**, **3 scenes (Format B)**, **5–6 scenes (Format C)**, `"lipsync": true`, `"rhubarb_json": "mouths.json"`, never consecutive, always over `plate_fx: {"blur": 12}`.
+   - **Stickman Narrator Quota:** **0–2 scenes (Format A)** (`0` for pure curiousmotionz flow), **3 scenes (Format B)**, **5–6 scenes (Format C)**; when present, `"lipsync": true`, `"rhubarb_json": "mouths.json"`, never consecutive, always over `plate_fx: {"blur": 12}`.
 5. **Validate & Render:** Pass `validate_blueprint.py` (`0 error(s)`), run `render.py --scene sXX --scale 0.5` + `qa_sheets.py --batch` + batched `visual-qa-director` (max 2 retries), then render `silent.mp4` + `events.json`.
 
 ## Anti-Slop Kinetic Motion Rules (CRITICAL)
@@ -53,17 +53,22 @@ Turns `designer`'s storyboard (`scene_blueprint.json`) and cleaned assets into v
 ## Procedural Story-Native UI (`cards[]`, Zero Stamps) & `fx[]`
 
 Use `motion_cards.py` for ALL readable text UI/documents (never AI-generated Flow text):
-- **`doc_card` (`cards[]`):** Receipt, ID, ticket, notice, or law book with animated red `underline`, `circle`, or `strikethrough` (+ `replace_with`). **NEVER use `stamp` or `enter: "slam"`.**
+- **`doc_card` (`cards[]`):** Receipt, ID, ticket, notice, or law book with animated red `underline`, `circle`, or `strikethrough` (+ `replace_with`). For story-native rubber stamps (`UNPAID`, `ILLEGAL`), use `ink_markup` (`shape: "rubber_stamp"`) or `price_tag` (`stamp_text`).
 - **`phone_ui` (`cards[]`):** Crisp smartphone screen with `app_title`, `header`, `messages[]` (sequential pop-in bubbles/notifications), or `status_badge`.
 - **`calendar_grid` (`cards[]`):** Monthly calendar (`month`, `days`, `highlight_days`, `cross_out_days`) animating day-by-day marks.
 - **`vs_split` (`cards[]`):** Split comparison (`left_title`, `right_title`, `left_sprite`, `right_sprite`, `left_color`, `right_color`).
-- **`flip_counter` (`cards[]`)** & **`comic_bubble` (`cards[]`)**.
-- **`comic_fx` (`fx[]`):** `{"kind": "comic_fx", "effect": "sweat_drops"|"cry_streams"|"angry_steam"|"floating_hearts"|"stars_above"|"question_mark", "attach_to": {"id": "char_head", "offset": [0.0, -0.08]}, "start": 0.4, "end": 1.8}`.
-- **`particle_rain` (`fx[]`)** & **`stack_pile` (`fx[]`)**.
+- **`calendar_flip` (`cards[]`):** Red-top single-tile flip/tear or side-by-side `DAY 1/2/3` row (`mode: "flip"|"tear"|"row"`, `label`, `values` or `from_val`/`to_val`, `tear_to`).
+- **`price_tag` (`cards[]`):** Swinging hanging sign or price tag (`style: "hanging_sign"|"tag"`, `text`, `strike_at`, `new_text`, `replace_at`, `stamp_text`, `stamp_at`, `chain_snap_at`).
+- **`ink_markup` (`cards[]`):** Standalone animated red ink `circle`, `underline`, `strikethrough`, `x_mark`, `prohibition`, `rubber_stamp`, or `starburst`.
+- **`flip_counter` (`style: "borderless"`, `odometer_blur: true`)**, **`phone_ui` (`balance` odometer + green pill)**, & **`comic_bubble` (`icons[]` with `symbol: "arrow"|"x"|"plus"|"equals"|"check"`)**.
+- **`comic_fx` (`fx[]`):** `sweat_drops`, `cry_streams`, `angry_steam`, `floating_hearts`, `stars_above`, `question_mark`, `cartoon_dust`, `impact_starburst`, `spinning_clock`, `dial_gauge`, `scent_lines`, `sound_arcs`, `sleep_zzz`, `lightbulb`, `tumbleweed`, `declined_calls`.
+- **`particle_rain` (`mode: "rain"|"burst"|"fountain"|"pile_up"`), `stack_pile`, `grid_multiply` (`mode: "sprites"|"grid_lines"`), `shelf_deplete`, & `map_route` (`fx[]`)**.
+- **Per-Actor Modifiers & Transitions:** `clip_rect: [x0,y0,x1,y1]` occlusion masking, `z_index`, `tint` (`tint_at`), `motion_ghost`, composable `poses[]` on any motion class, `hinge_edge` + `swing_amp_deg`/`chain_snap_at`, `subtitle_y` per-scene dodge, and `blur_cut` / `whip_blur` transitions.
+- **Per-Video Custom Hero Gags (`custom_fx.py`):** Drop a `custom_fx.py` beside `animation_blueprint.json` (starter: `custom_fx_template.py`) and wire `"custom_hook": "fn_name"` (or `"custom_hooks": {"pre_actors"|"post_actors"|"post_cards"}` / actor `"custom_transform"`) for 1–2 bespoke physical gags per video.
 
 ## Gotchas
 
 - Never skip Stage 7.5 `asset_qc.py build-sheets` — catching bad head sheets, broken neck seams, and corner watermarks BEFORE rendering saves hours.
-- Never include `widgets[]`, `overlays[]`, `stamps[]`, `enter: "slam"`, or `doc_card` stamp annotations.
+- Never include legacy top-level `widgets[]`, `overlays[]`, `stamps[]`, or `enter: "slam"`.
 - Never place cards/UI inside the bottom subtitle band (`pos[1] < 0.66` on `9:16`, `< 0.78` on `16:9`).
 - Never leave a plane, car, or moving subject frozen statically when the script describes it moving.

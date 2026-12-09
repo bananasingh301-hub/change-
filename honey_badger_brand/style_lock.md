@@ -30,7 +30,7 @@ STYLE LOCK (MAIN STORY CAST):
 
 ```text
 STYLE LOCK (STICKMAN NARRATOR): The classic mouthless stickman (`global_assets/narrator/manifest.json`, calibrated `head: {x, y, w}` anchors with active Rhubarb Lip Sync `A–H`, `X`) is kept strictly as a signature host differentiator — NEVER as the main story protagonist and NEVER inside `scenes[].actors[]`.
-- Format A (Shorts, 9:16): Strictly **1 to 2 scenes** total in the entire video (never consecutive).
+- Format A (Shorts, 9:16): **0 to 2 scenes** total (`0` for pure `@curiousmotionz` Shorts; `1–2` if using Honey Badger host beats, never consecutive).
 - Format B (Mid-Form, 16:9): Strictly **3 scenes** total in the entire video (never consecutive).
 - Format C (Long-Form, 16:9): Strictly **5 to 6 scenes** total in the entire video (never consecutive).
 - Always staged in-location over the active story plate with `plate_fx: {"blur": 12}` (never random unrelated rooms). Never write image prompts for the stickman narrator.
@@ -49,7 +49,7 @@ STYLE LOCK (STICKMAN NARRATOR): The classic mouthless stickman (`global_assets/n
 
 ## 5. Hard Bans (Zero Tolerance)
 
-- **ZERO Graphic Rubber Stamps:** No `stamps[]`, no `enter: "slam"`, no `doc_card` stamp annotations.
+- **ZERO Legacy Banner/Overlay Slop:** No top-level `stamps[]`, `overlays[]`, `widgets[]`, or `enter: "slam"`. Use story-native `cards[]` (`ink_markup` `rubber_stamp`/`circle`/`underline`, `price_tag` with `stamp_text` & `chain_snap_at`, `calendar_flip`, borderless `flip_counter`) instead.
 - **ZERO AI-Generated Text Props:** Never ask Google Flow to render boarding passes, ID cards, phone screens, receipts, calendars, or signs with readable text (AI hallucinates wrong cities/names). Render all text-bearing UI/documents procedurally via `cards[]` (`doc_card`, `phone_ui`, `calendar_grid`, `flip_counter`, `vs_split`).
 - **ZERO Floating Clipart Metaphors:** Never paste disembodied floating coffins, wine corks, thermometers, or magnifying glasses hovering in empty sky/rooms. Stage literal human actions, physical props held by hands/resting on tables, or clean procedural UI/data graphics.
 - **ZERO Surviving Watermarks:** Every plate and sprite must pass Stage 7.5 `asset_qc.py` zoomed bottom-right corner inspection (0 Gemini stars, 0 Flow `"AI"` badges).

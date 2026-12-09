@@ -9,7 +9,7 @@
 - **Layer 1 (Acting Photo Bodies, Vehicles & Props):** Real photographic cutouts generated on `#FF00FF` (Template W2A) — waist-up/thigh-up acting bodies (`65%–85%` frame height, clean headless collar) + real hands + vehicles/props built for physical motion.
 - **Layer 2 (Locked Flat-Vector 2D Cartoon Heads + `comic_fx`):** Generated as a **single `2x2` or `3x2` PNG Expression Sheet per character** (Template W2B) so face shape, hair, skin tone, and uniform `#000000` ink outline never drift. Sliced & width-normalized via `asset_qc.py slice-grid`, auto-calibrated to the OpenCV-detected collar anchor via `asset_qc.py detect-neck`, and paired with animated `comic_fx` (`sweat_drops`, `cry_streams`, `angry_steam`, `floating_hearts`, `stars_above`, `question_mark`).
 - **Layer 3 (Foreground Occluders):** Tables, desks, kitchen counters, computer monitors, takeout windows, doors, and prison bars (Template W2C) composited **IN FRONT** of Layers 1 & 2 so characters sit behind desks, lean over counters, and peek through windows.
-- **Stickman Narrator (`global_assets/narrator/`):** Kept strictly as a channel differentiator with active Rhubarb Lip Sync (`"lipsync": true`): **1–2 scenes** in Format A Shorts, **3 scenes** in Format B, **5–6 scenes** in Format C (never consecutive, always over blurred active plate `plate_fx: {"blur": 12}`, never in `scenes[].actors[]`).
+- **Stickman Narrator (`global_assets/narrator/`):** Optional channel differentiator with active Rhubarb Lip Sync (`"lipsync": true` when present): **0–2 scenes** in Format A Shorts (`0` for pure `@curiousmotionz` style), **3 scenes** in Format B, **5–6 scenes** in Format C (never consecutive, always over blurred active plate `plate_fx: {"blur": 12}`, never in `scenes[].actors[]`).
 
 ## 2. Stage 7.5 — Mandatory PNG Sheet Cross-Verification Gate (`asset_qc.py`)
 Before Stage 8 renders a single frame, run `asset_qc.py build-sheets` to produce 3 mandatory visual audit sheets and inspect them via `asset-qc-director`:
@@ -31,7 +31,7 @@ Before Stage 8 renders a single frame, run `asset_qc.py build-sheets` to produce
 
 ## 4. Procedural Story-Native UI (`motion_cards.py`) & Crisp Subtitles
 - **Procedural UI (Zero AI Text Gibberish, Zero Stamps):** `doc_card` (underline, circle, strikethrough only), `phone_ui` (notifications/tracker/messages), `calendar_grid`, `flip_counter`, `vs_split`, `comic_bubble`, `particle_rain`, `stack_pile`, `comic_fx`.
-- **Permanently Banned:** `widgets[]`, `overlays[]`, `stamps[]`, `enter: "slam"`, `doc_card` stamp annotations, and Flow-generated readable text props.
+- **Permanently Banned:** Legacy top-level `widgets[]`, `overlays[]`, `stamps[]`, `enter: "slam"`, and Flow-generated readable text props. Use story-native `cards[]` (`ink_markup`, `price_tag`, `calendar_flip`, `phone_ui`, `flip_counter`, `comic_bubble`) and per-video `custom_fx.py` hero gags instead.
 - **Unified Subtitles (`subtitles[]`):** Deterministic `build_subtitles.py` from `words.json` (1–2 words on Format A, 3–4 words on B/C), solid `alpha = 1.0`, crisp bold white (`#FFFFFF`) with thick black outline `(16, 16, 16, 255)`, positioned strictly clear of lower UI cards.
 
 ## 5. Direct FFmpeg Pipe, QA & Audio Mastering

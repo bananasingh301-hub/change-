@@ -25,7 +25,7 @@ Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a re
 - **Classic Stickman Narrator (Strict Channel-Differentiator Quota):**
   - Sourced strictly from `global_assets/narrator/manifest.json` (`mouthless: true`, Rhubarb Lip Sync). Never write image prompts for the narrator and NEVER put narrator sprites in `scenes[].actors[]`.
   - **Exact Scene Count Quota (Never Consecutive):**
-    - **Format A (Shorts, `9:16`):** Strictly **1 to 2 scenes** total in the entire video.
+    - **Format A (Shorts, `9:16`):** **0 to 2 scenes** total (`0` for pure `@curiousmotionz` story flow; `1–2` when using Honey Badger narrator beats).
     - **Format B (Mid-Form, `16:9`):** Strictly **3 scenes** total in the entire video.
     - **Format C (Long-Form, `16:9`):** Strictly **5 to 6 scenes** total in the entire video.
   - Always reuse the active story plate with `plate_fx: {"blur": 12}`.
@@ -40,11 +40,13 @@ Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a re
    - **Format A (`9:16`):** Scenes run **1.2s to 3.5s** with a fresh visual micro-beat (trajectory motion, prop action, head swap, `comic_fx`, UI update, or camera punch-in) firing **at least every 1.2s** (zero static holds > 1.2s).
    - **Format B/C (`16:9`):** Scenes run **2.0s to 4.5s** with continuous motion/micro-beats every <= 1.8s.
 
+5. **1–2 Signature Custom Hero Gags per Video:** Identify 1–2 iconic 2–3s visual punchlines (e.g., lifting a cloche/cup off molded jello, a disembodied POV hand snatching a license or turf square, sliding glass doors opening, or two title words colliding) and flag them for `custom_fx.py` or `clip_rect` masking. Also use real B&W archival photos (with slow Ken Burns zoom) for historical beats when authentic.
+
 ## Hard Bans
 
 - **ZERO AI-Generated Text Props:** Never prompt Google Flow to draw boarding passes, ID cards, receipts, phone screens, calendars, or readable signs. Declare procedural `cards[]` (`doc_card`, `phone_ui`, `calendar_grid`, `flip_counter`, `vs_split`) so text is 100% accurate and crisp.
 - **ZERO Floating Clipart Metaphors:** Never float disembodied coffins, wine corks, thermometers, or magnifying glasses in empty space.
-- **ZERO Graphic Rubber Stamps:** No `stamps[]`, `enter: "slam"`, `doc_card` stamp annotations, `widgets[]`, or `overlays[]`.
+- **ZERO Legacy Banner/Overlay Slop:** No top-level `stamps[]`, `overlays[]`, `widgets[]`, or `enter: "slam"` (use story-native `cards[]` like `ink_markup` and `price_tag` instead).
 - **Chroma Safety (`#FF00FF`):** Zero pink, purple, violet, magenta, salmon, or cool grey-violet shadows inside any `#FF00FF` sprite.
 
 ## Positive Prompt Templates (Zero Negative-Word Reliance)
@@ -66,8 +68,8 @@ Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a re
 Verify before saving:
 1. Every recurring character has ONE `2x2`/`3x2` Template W2B Head Expression Sheet (never mismatched standalone heads) with strictly chin-up art.
 2. Main characters use waist-up/thigh-up acting photo bodies (`Template W2A`), with `layer: 3` occluders wherever desks/counters/bars/windows appear.
-3. Stickman narrator count is strictly **1–2 scenes (Format A)**, **3 scenes (Format B)**, or **5–6 scenes (Format C)**, never consecutive, always over blurred active plate.
+3. Stickman narrator count is **0–2 scenes (Format A)**, **3 scenes (Format B)**, or **5–6 scenes (Format C)**, never consecutive, always over blurred active plate.
 4. Every moving vehicle, plane, car, prop, or character has explicit physical trajectory/action motion (zero static face-swap slop), and Format A scenes stay within `1.2s–3.5s` with a micro-beat every `<= 1.2s`.
-5. Zero Flow-generated readable text props, zero floating clipart metaphors, and zero graphic stamps.
+5. Zero Flow-generated readable text props, zero floating clipart metaphors, and zero legacy `stamps[]`/`overlays[]`/`widgets[]` banners.
 
 Output the 1-line-per-scene shot list (`sXX | 0:00-0:02 | Spoken Line | Plate | Layer 1-3 Actors, Rig & Kinetic Motion`) for the Stage 5 `@shot-list-gatekeeper` check before Stage 6 Google Flow runs.

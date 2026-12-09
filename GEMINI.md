@@ -21,10 +21,10 @@ Whenever the user says **"make a video"** (with or without a topic or format ove
 
 ## Workspace Map & Shared Assets
 
-- `global_assets/narrator/` — Mouthless consistent stickman narrator poses (`poses/*.png`), `manifest.json`, and Rhubarb mouth cutouts (`A–H`, `X`). Strictly reserved as a channel-differentiator host (**1–2 scenes Format A**, **3 scenes Format B**, **5–6 scenes Format C** — NEVER main story cast).
+- `global_assets/narrator/` — Mouthless consistent stickman narrator poses (`poses/*.png`), `manifest.json`, and Rhubarb mouth cutouts (`A–H`, `X`). Optional host differentiator (**0–2 scenes Format A** — `0` for pure `@curiousmotionz` Shorts; **3 scenes Format B**, **5–6 scenes Format C** — NEVER main story cast).
 - `.agents/skills/animator/scripts/asset_qc.py` — Stage 7.5 `2x2`/`3x2` head expression sheet slicer (`slice-grid`), OpenCV photo-body collar calibrator (`detect-neck`), and 3-sheet PNG cross-verification builder (`build-sheets`).
 - `.agents/plugins/honey-badger-qa/agents/asset-qc-director.md` — Independent Stage 7.5 visual auditor for `qc_01_heads_grid.png`, `qc_02_rig_mounts.png`, and `qc_03_plates_watermarks.png`.
-- `.agents/skills/animator/scripts/motion_cards.py` — Procedural UI (`doc_card` without stamps, `phone_ui`, `calendar_grid`, `vs_split`, `flip_counter`, `comic_bubble`) and `comic_fx` (`sweat_drops`, `cry_streams`, `angry_steam`, `floating_hearts`, `stars_above`, `question_mark`).
+- `.agents/skills/animator/scripts/motion_cards.py` — Procedural UI (`doc_card`, `phone_ui` with balance odometer blur, `calendar_grid`, `calendar_flip`, `price_tag`, `ink_markup`, `vs_split`, `flip_counter` including `borderless`, `comic_bubble` with sequential icon-equations), 16 vector `comic_fx` (`sweat_drops`, `cry_streams`, `angry_steam`, `floating_hearts`, `stars_above`, `question_mark`, `cartoon_dust`, `impact_starburst`, `spinning_clock`, `dial_gauge`, `scent_lines`, `sound_arcs`, `sleep_zzz`, `lightbulb`, `tumbleweed`, `declined_calls`), plus `particle_rain` (`rain`/`burst`/`fountain`/`pile_up`), `stack_pile`, `grid_multiply`, `shelf_deplete`, and `map_route`.
 - `.agents/skills/animator/scripts/spatial_engine.py` & `build_subtitles.py` — Zero-token local layout & subtitle solvers.
 - `.agents/skills/topic-selector/scripts/youtube_research.py` — Live YouTube Data API v3 demand & format-gap checker.
 - `honey_badger_brand/` — `style_lock.md` & `animation_pipeline.md`.
@@ -94,8 +94,8 @@ Whenever the user says **"make a video"** (with or without a topic or format ove
    - **Layer 2:** ONE `2x2` or `3x2` flat-vector 2D cartoon head expression sheet per recurring character (Template W2B, strictly chin-up, zero scarves/collars) + `comic_fx`.
    - **Layer 3:** Foreground occluders (tables, desks, counters, monitors, windows, bars, doors — Template W2C).
    - **Anti-Slop Kinetic Motion:** Every plane, car, ship, walking character, opening door, or active prop MUST physically move across the frame. Format A scenes run `1.2s–3.5s` with a visible micro-beat every `<= 1.2s`.
-   - **Stickman Narrator Quota:** Strictly **1–2 scenes (Format A)**, **3 scenes (Format B)**, or **5–6 scenes (Format C)** — never consecutive, always over blurred active plate (`plate_fx: {"blur": 12}`).
-   - **Hard Bans:** Zero Flow-generated readable text props (use procedural `cards[]`), zero floating clipart metaphors, zero graphic rubber stamps (`stamps[]`, `enter: "slam"`, `doc_card` stamp).
+   - **Stickman Narrator Quota:** **0–2 scenes (Format A)** (`0` default for pure `@curiousmotionz` Shorts), **3 scenes (Format B)**, or **5–6 scenes (Format C)** — never consecutive, always over blurred active plate (`plate_fx: {"blur": 12}`).
+   - **Hard Bans:** Zero Flow-generated readable text props (use procedural `cards[]`), zero floating clipart metaphors, zero legacy top-level `stamps[]`/`overlays[]`/`widgets[]` banners (use story-native `cards[]` such as `ink_markup` and `price_tag` instead).
 3. Save `scene_blueprint.json` and `image_prompts.md`, mark `stage_5_done: true`.
 4. **Automated Gate:** Submit the 1-line-per-scene shot list to `@shot-list-gatekeeper` in `https://gemini.google.com` via `/browser` and loop revisions (max 2) until `VERDICT: APPROVED`, then set `stage_5_approved: true`.
 
@@ -136,7 +136,7 @@ Whenever the user says **"make a video"** (with or without a topic or format ove
 
 *(Prerequisite: `stage_7_5_qc_approved: true`.)*
 1. Run `spatial_engine.py` and `build_subtitles.py`.
-2. Compile 4-layer `animation_blueprint.json` with real kinetic vehicle/character/prop trajectories, `attach_to` neck rigs from `neck_anchors.json`, `layer: 3` occluders, `comic_fx`, procedural `cards[]` (`doc_card` without stamps, `phone_ui`, `calendar_grid`, `vs_split`, `flip_counter`, `comic_bubble`), `"lipsync": true`, and 100%-coverage `subtitles[]`.
+2. Compile 4-layer `animation_blueprint.json` with real kinetic vehicle/character/prop trajectories, camera-locked `attach_to` neck rigs from `neck_anchors.json`, `clip_rect` occlusion masking, `layer: 3` occluders, `comic_fx`, procedural `cards[]` (`doc_card`, `phone_ui`, `calendar_grid`, `calendar_flip`, `price_tag`, `ink_markup`, `vs_split`, `flip_counter`, `comic_bubble`), `blur_cut`/`whip_blur` transitions, optional per-video `custom_fx.py` hero gags (`custom_hook`/`custom_transform`), per-scene `subtitle_y` dodge, and 100%-coverage `subtitles[]`.
 3. Pass `validate_blueprint.py` (`0 error(s)`), run half-res previews + `qa_sheets.py --batch` + batched `visual-qa-director` (max 2 retries), then render `silent.mp4` + `events.json` and mark `stage_8_done: true`.
 
 ---
