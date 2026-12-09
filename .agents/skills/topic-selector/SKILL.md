@@ -53,7 +53,7 @@ Deliver two clear sections in every response:
    - **Topic Title and Pillar**
    - **YouTube API Validation Proof:** Exact top video title, channel, view count, duration, and format gap returned by `youtube_research.py`.
    - **Target Format:** `Format A (45–60s)`, `Format B (3–5 min)`, or `Format C (10–15 min)`.
-   - **Opening Hook Angle (Zero Leading Date, Second-Person `"you"`):** A <= 3-second consequence/action hook using `"you"` — **NEVER** opening with a year or date.
+   - **Opening Hook Angle (Zero Leading Date, Story-Matched POV):** A <= 3-second consequence/action hook matching `script-writer` POV (third-person for true stories; second-person `"you"` for hypotheticals/brain glitches) — **NEVER** opening with a year or date.
    - **Verified Fact Bank:** 4 to 6 concrete verifiable facts, numbers, physical props/gags, and the final deadpan payoff.
 
 ## Gotchas

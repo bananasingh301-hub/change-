@@ -3,15 +3,18 @@
 motion_cards.py - Procedural 2D motion-graphics & comic_fx primitives for the Mixed-Media pipeline.
 
 Provides clean, story-native procedural UI (eliminating AI-hallucinated text on tickets/phones/IDs)
-and comic reaction micro-FX pinned to character heads (ZERO ugly graphic rubber stamps):
+and comic reaction micro-FX pinned to character heads (ZERO legacy top-level `stamps[]`/`overlays[]`/`widgets[]`):
 
   1. cards[] (scene-level list):
      - doc_card      : Clean document/ID/receipt/ticket card with animated red underline,
-                       red circle, and red strikethrough + replacement text (NO stamps).
-     - phone_ui      : Crisp smartphone screen with app header, notifications, or message bubbles.
+                       red circle, and red strikethrough + replacement text.
+     - phone_ui      : Crisp smartphone screen with app header, balance odometer, notifications, or message bubbles.
      - calendar_grid : Monthly calendar grid with animated highlight icons and red X strikes.
+     - calendar_flip : Red-top single-tile flip/tear or side-by-side DAY 1/2/3 row.
+     - price_tag     : Swinging hanging sign / price tag with red strikeout, starburst new price, stamp & chain snap.
+     - ink_markup    : Standalone animated red ink circle, underline, strikethrough, x_mark, prohibition, rubber_stamp, or starburst.
      - vs_split      : Bold split-screen comparison card (A vs B) with solid studio panels.
-     - flip_counter  : Split-flap / odometer / year / dollar counter.
+     - flip_counter  : Split-flap / odometer / year / dollar counter (including borderless mode).
      - comic_bubble  : Speech or thought bubble pinned above an actor (attach_to) or at pos.
 
   2. fx[] extensions:
@@ -44,7 +47,17 @@ from animlib import (
     xform,
 )
 
-CARD_KINDS = {"doc_card", "phone_ui", "calendar_grid", "vs_split", "flip_counter", "comic_bubble"}
+CARD_KINDS = {
+    "doc_card",
+    "phone_ui",
+    "calendar_grid",
+    "calendar_flip",
+    "price_tag",
+    "ink_markup",
+    "vs_split",
+    "flip_counter",
+    "comic_bubble",
+}
 PAPER_RGBA = (252, 252, 250, 252)
 WHITE_RGBA = (255, 255, 255, 254)
 INK_RGBA = (17, 17, 17, 255)

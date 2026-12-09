@@ -44,7 +44,6 @@ from animlib import (
     cam_shake_offset,
     cam_state,
     chunk_params,
-    contrast,
     derive_events,
     draw_bars,
     draw_disint,
@@ -63,7 +62,6 @@ from animlib import (
     render_text,
     sample_plate,
     scene_windows,
-    stamp_pose,
     subtitle_pose,
     world_to_screen,
     xform,
@@ -133,8 +131,8 @@ def load_plate_mid(full_path, has_sky):
     return premult(np.concatenate([rgb, alpha], axis=-1))
 
 
-def load_assets(bp, assets_dir, font_path, render_h=None):
-    """Preload and premultiply all plates, sprites, 4-frame sheets, Rhubarb mouths, and PIL stamps."""
+def load_assets(bp, assets_dir):
+    """Preload and premultiply all plates, sprites, 4-frame sheets, and Rhubarb mouths."""
     plates = {}
     for pid, pl in bp.get("assets", {}).get("plates", {}).items():
         base_path = os.path.join(assets_dir, pl["path"]) if assets_dir else pl["path"]
@@ -168,26 +166,7 @@ def load_assets(bp, assets_dir, font_path, render_h=None):
             full_path = os.path.join(assets_dir, rel_path) if assets_dir else rel_path
             mouths[mset][code] = premult(load_rgba_sprite(full_path, key_mode="auto"))
 
-    stamps = {}
-    for s in bp.get("scenes", []):
-        sid = s["id"]
-        stamps[sid] = []
-        stamp_h = render_h or bp["meta"]["size"][1]
-        for idx, st in enumerate(s.get("stamps", [])):
-            px = max(12, int(round(stamp_h * st.get("size_frac", 0.09))))
-            chip = hex2rgb(st["chip"]) + (235,) if st.get("chip") else None
-            img = render_text(
-                st["text"],
-                st.get("font") or font_path,
-                px,
-                color=st.get("color") or "#111111",
-                accent_word=st.get("accent_word"),
-                accent=st.get("accent") or "#C62828",
-                chip=chip,
-            )
-            stamps[sid].append(img)
-
-    return plates, sprites, mouths, stamps
+    return plates, sprites, mouths
 
 
 def render_narrator(canvas, narr, local_t, global_t, cam2, sprites, mouths, cues, blinks, W, H):
@@ -300,13 +279,6 @@ def resolve_disint_sprites(bp):
     return resolved
 
 
-def has_active_legacy_stamp(scene, local_t):
-    for st in scene.get("stamps", []):
-        if stamp_pose(local_t - st["at"], st.get("hold", 1.4)) is not None:
-            return True
-    return False
-
-
 def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subtitles, sub_cache, font_path, W, H):
     """Render crisp, zero-fade word-synced subtitles[] with thick solid dark outline."""
     if not subtitles:
@@ -392,7 +364,7 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
 
 
 def render_scene_frame(
-    scene, win, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=None, custom_fx=None, fx_state=None
+    scene, win, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=None, custom_fx=None, fx_state=None
 ):
     from animlib import blit
 
@@ -632,17 +604,6 @@ def render_scene_frame(
     for card in scene.get("cards", []):
         draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H)
 
-    # PIL kinetic stamps
-    for st, simg in zip(scene.get("stamps", []), stamp_imgs.get(scene["id"], [])):
-        pose = stamp_pose(local_t - st["at"], st.get("hold", 1.4))
-        if pose is None:
-            continue
-        sc, alpha = pose
-        sh, sw = simg.shape[:2]
-        out_img, ax, ay = xform(simg, sw * sc, sh * sc, [0.5, 0.5])
-        cx, cy = st.get("pos", [0.5, 0.2])
-        blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
-
     if isinstance(chooks, dict) and chooks.get("post_cards"):
         _run_hook(chooks["post_cards"])
     return canvas
@@ -656,7 +617,7 @@ def main():
     ap.add_argument("--events", help="optional path to write frame-snapped events.json for audio-designer")
     ap.add_argument("--scene", help="render only a single scene id (fast preview)")
     ap.add_argument("--scale", type=float, default=1.0, help="resolution multiplier (e.g. 0.5 for fast preview)")
-    ap.add_argument("--font", default=None, help="TTF font path for PIL stamps/subtitles (overrides meta.font)")
+    ap.add_argument("--font", default=None, help="TTF font path for subtitles/cards (overrides meta.font)")
     ap.add_argument("--force", action="store_true", help="render even if validate_blueprint reports errors")
     a = ap.parse_args()
 
@@ -679,7 +640,7 @@ def main():
     W = max(16, int(round(base_w * a.scale)) // 2 * 2)
     H = max(16, int(round(base_h * a.scale)) // 2 * 2)
 
-    plates, sprites, mouths, stamp_imgs = load_assets(bp, a.assets_dir, eff_font, render_h=H)
+    plates, sprites, mouths = load_assets(bp, a.assets_dir)
     rhubarb_path = meta.get("rhubarb_json")
     if rhubarb_path and not os.path.exists(rhubarb_path):
         bp_rel = os.path.join(os.path.dirname(os.path.abspath(a.blueprint)), rhubarb_path)
@@ -772,17 +733,17 @@ def main():
                 if len(active) == 1:
                     s0, w0 = active[0]
                     frame = render_scene_frame(
-                        s0, w0, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
+                        s0, w0, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                 else:
                     (s_out, w_out), (s_in, w_in) = active[0], active[1]
                     u = (global_t - w_out["trans_start"]) / max(w_out["trans_dur"], 1e-6)
                     u = max(0.0, min(1.0, u))
                     img_a = render_scene_frame(
-                        s_out, w_out, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
+                        s_out, w_out, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                     img_b = render_scene_frame(
-                        s_in, w_in, global_t, bp, plates, sprites, mouths, stamp_imgs, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
+                        s_in, w_in, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                     tr_fn = TRANSITIONS.get(w_out["type"], TRANSITIONS["crossfade"])
                     frame = tr_fn(img_a, img_b, u)

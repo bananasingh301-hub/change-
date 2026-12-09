@@ -30,7 +30,7 @@ Before Stage 8 renders a single frame, run `asset_qc.py build-sheets` to produce
   - Reactions -> `POSE_SEQUENCE` head swaps + `comic_fx` + snappy `0.12s` camera punch-ins (`1.0 -> 1.25x`).
 
 ## 4. Procedural Story-Native UI (`motion_cards.py`) & Crisp Subtitles
-- **Procedural UI (Zero AI Text Gibberish, Zero Stamps):** `doc_card` (underline, circle, strikethrough only), `phone_ui` (notifications/tracker/messages), `calendar_grid`, `flip_counter`, `vs_split`, `comic_bubble`, `particle_rain`, `stack_pile`, `comic_fx`.
+- **Procedural UI (Zero AI Text Gibberish, Zero Legacy Banners):** `doc_card` (underline, circle, strikethrough only), `phone_ui` (notifications/tracker/messages/balance odometer), `calendar_grid`, `calendar_flip`, `price_tag`, `ink_markup`, `flip_counter`, `vs_split`, `comic_bubble`, `particle_rain`, `stack_pile`, `grid_multiply`, `shelf_deplete`, `map_route`, `comic_fx`.
 - **Permanently Banned:** Legacy top-level `widgets[]`, `overlays[]`, `stamps[]`, `enter: "slam"`, and Flow-generated readable text props. Use story-native `cards[]` (`ink_markup`, `price_tag`, `calendar_flip`, `phone_ui`, `flip_counter`, `comic_bubble`) and per-video `custom_fx.py` hero gags instead.
 - **Unified Subtitles (`subtitles[]`):** Deterministic `build_subtitles.py` from `words.json` (1–2 words on Format A, 3–4 words on B/C), solid `alpha = 1.0`, crisp bold white (`#FFFFFF`) with thick black outline `(16, 16, 16, 255)`, positioned strictly clear of lower UI cards.
 

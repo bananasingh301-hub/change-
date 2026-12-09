@@ -12,7 +12,7 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 from animlib import (ANIMATED_CLASSES, CLASSES, DISINT_STYLES, ENTER_STYLES, SURFACES_REFLECTIVE,
-                     camera_resets, contrast, disint_end, eval_actor, hex2rgb, iter_subtitles,
+                     camera_resets, disint_end, eval_actor, hex2rgb, iter_subtitles,
                      normalize_camera, render_text, scene_windows)
 
 PAPER = "#F4EFE6"
@@ -224,7 +224,7 @@ def lint(bp, assets_dir=None, font_path=None):
                 err(sid, f"unknown plate '{plate_ref}'")
                 plate = {}
         plate_ground_y = float(plate.get("ground_y", 0.78 if portrait else 0.82))
-        actors = s.get("actors", [])
+        actors = s.get("actors") or []
         aid = {a["id"]: a for a in actors}
         if len(aid) != len(actors):
             err(sid, "duplicate actor ids in scene")
@@ -817,7 +817,7 @@ def lint(bp, assets_dir=None, font_path=None):
             warn(sid, f"drift of {drift:.2f} zoom on a simple scene (keep slow pushes <= 0.12, typically 1.00 -> 1.06)")
 
         # ---- frozen frames & FX validation
-        fx = s.get("fx", [])
+        fx = s.get("fx") or []
         for f in fx:
             fkind = f.get("kind")
             if fkind not in FX_KINDS:
@@ -849,10 +849,10 @@ def lint(bp, assets_dir=None, font_path=None):
 
         moving_cam = any(abs(b["zoom"] - a["zoom"]) > 0.015 or abs(b["pan"][0] - a["pan"][0]) > 0.008 or abs(b["pan"][1] - a["pan"][1]) > 0.008
                          for a, b in zip(keys[:-1], keys[1:]))
-        stamps = s.get("stamps", [])
-        overlays = s.get("overlays", [])
-        charts = s.get("charts", [])
-        widgets = s.get("widgets", [])
+        stamps = s.get("stamps") or []
+        overlays = s.get("overlays") or []
+        charts = s.get("charts") or []
+        widgets = s.get("widgets") or []
         if overlays:
             err(sid, f"overlays[] is banned (found {len(overlays)} top banner/overlay entries; use cards[] or kinetic sprites instead)")
         if stamps:
@@ -860,7 +860,8 @@ def lint(bp, assets_dir=None, font_path=None):
         if widgets:
             err(sid, f"widgets[] is banned (found {len(widgets)} procedural gauge/meter entries; use story-native cards[] or real sprites instead)")
 
-        has_custom_hook = bool(s.get("custom_hook") or s.get("custom_hooks"))
+        chooks = s.get("custom_hooks")
+        has_custom_hook = bool(s.get("custom_hook") or (isinstance(chooks, dict) and any(chooks.values())))
         if has_custom_hook:
             has_stage_actor_motion = True
         if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 1.5 and not has_stage_actor_motion and not (solo > 2.0 and single_pose_seqs):
@@ -931,10 +932,7 @@ def lint(bp, assets_dir=None, font_path=None):
             if max_dead > 1.2 + 1e-6:
                 err(sid, f"Format A micro-beat velocity violation: {max_dead:.2f}s static/dead window (> 1.2s) without actor trajectory motion, pose swap, comic_fx, cards[], or camera punch-in")
 
-        # ---- overlays / charts / accent
-        for ov in overlays:
-            if ov.get("color"):
-                color_ok(sid, ov["color"], "overlay")
+        # ---- charts / accent
         spans = []
         for c in charts:
             spans.append((c["at"], c["at"] + c.get("dur", 1) + c.get("hold", 2), "chart"))

@@ -50,7 +50,7 @@ Turns `designer`'s storyboard (`scene_blueprint.json`) and cleaned assets into v
 | **Hands / Held Props** | `KEYFRAME_TRACK` (`ease_out_back`) sliding in, pouring, clicking, knocking, or shaking (`PROP_REACT`). |
 | **Camera Energy** | `0.12s` reaction punch-ins (`1.0 -> 1.25–1.35x`), lateral gallery/room pans, and zoom-through hard cuts. |
 
-## Procedural Story-Native UI (`cards[]`, Zero Stamps) & `fx[]`
+## Procedural Story-Native UI (`cards[]`, Zero Legacy Banners) & `fx[]`
 
 Use `motion_cards.py` for ALL readable text UI/documents (never AI-generated Flow text):
 - **`doc_card` (`cards[]`):** Receipt, ID, ticket, notice, or law book with animated red `underline`, `circle`, or `strikethrough` (+ `replace_with`). For story-native rubber stamps (`UNPAID`, `ILLEGAL`), use `ink_markup` (`shape: "rubber_stamp"`) or `price_tag` (`stamp_text`).

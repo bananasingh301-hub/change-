@@ -532,20 +532,6 @@ def render_text(
     return premult(np.array(img))
 
 
-def stamp_pose(t_since, hold, pop=0.16, fade=0.15):
-    """(scale, alpha) for a stamp: ease_out_back pop, hold, fade."""
-    if t_since < 0:
-        return None
-    if t_since > hold + fade:
-        return None
-    p = ease_out_back(t_since / pop)
-    scale = 0.6 + 0.4 * p
-    a = c01(t_since / 0.06)
-    if t_since > hold:
-        a *= 1 - c01((t_since - hold) / fade)
-    return scale, a
-
-
 def subtitle_pose(t_since, dur, style="normal"):
     """(scale, alpha) for unified subtitles: crisp zero-fade alpha=1.0 with snappy 0.06s pop for 'normal'."""
     if t_since < 0 or t_since > dur:
@@ -557,69 +543,6 @@ def subtitle_pose(t_since, dur, style="normal"):
     p = ease_out_back(t_since / 0.06)
     scale = 0.92 + 0.08 * p
     return scale, 1.0
-
-
-_overlay_cache = {}
-_widget_cache = {}
-
-
-def draw_widget(canvas, wg, local_t, font_path, W, H):
-    """Deprecated no-op (widgets[] are banned in favor of real animated sprites)."""
-    return
-
-
-def draw_overlay(canvas, ov, local_t, font_path, W, H):
-    """Render procedural PIL overlays: 'speech_bubble', 'parchment_card', or 'slam_stamp'."""
-    t0 = float(ov.get("at", 0.0))
-    hold = float(ov.get("hold", 1.8))
-    tau = local_t - t0
-    if tau < 0.0 or tau > hold + 0.14:
-        return
-
-    kind = ov.get("kind", "parchment_card")
-    px = max(16, int(round(H * float(ov.get("size_frac", 0.044 if H > W else 0.048)))))
-    text = str(ov.get("text", ""))
-
-    # Optional ticking counter (e.g. "DAY {val}" from_val=1 -> to_val=8)
-    if "from_val" in ov and "to_val" in ov:
-        tick_dur = max(0.1, float(ov.get("tick_dur", hold * 0.75)))
-        u_t = ease_out_cubic(c01(tau / tick_dur))
-        val = int(round(lerp(float(ov["from_val"]), float(ov["to_val"]), u_t)))
-        text = text.replace("{val}", f"{val:,}") if "{val}" in text else f"{text} {val:,}".strip()
-
-    if kind == "slam_stamp":
-        u_s = c01(tau / 0.11)
-        sc = lerp(2.1, 1.0, ease_out_cubic(u_s))
-        alpha = c01(tau / 0.04) * (1.0 - c01((tau - hold) / 0.12))
-        rot = float(ov.get("rot", -7.0))
-        col = ov.get("color", "#C62828")
-        ckey = (kind, text, int(px * 1.15), col, font_path)
-        if ckey not in _overlay_cache:
-            _overlay_cache[ckey] = render_text(text, font_path, int(px * 1.15), color=col, chip=(244, 239, 230, 235), stroke_fill=col, stroke_width=2)
-        simg = _overlay_cache[ckey]
-    elif kind == "speech_bubble":
-        p = ease_out_back(c01(tau / 0.14))
-        sc = 0.70 + 0.30 * p
-        alpha = c01(tau / 0.05) * (1.0 - c01((tau - hold) / 0.12))
-        rot = 0.0
-        ckey = (kind, text, px, "#1E1E1E", font_path)
-        if ckey not in _overlay_cache:
-            _overlay_cache[ckey] = render_text(text, font_path, px, color="#1E1E1E", chip=(250, 246, 238, 242))
-        simg = _overlay_cache[ckey]
-    else:  # parchment_card
-        p = ease_out_back(c01(tau / 0.14))
-        sc = 0.80 + 0.20 * p
-        alpha = c01(tau / 0.05) * (1.0 - c01((tau - hold) / 0.12))
-        rot = float(ov.get("rot", 0.0))
-        ckey = (kind, text, px, "#231F20", font_path)
-        if ckey not in _overlay_cache:
-            _overlay_cache[ckey] = render_text(text, font_path, px, color="#231F20", chip=(244, 236, 220, 240))
-        simg = _overlay_cache[ckey]
-
-    sh, sw = simg.shape[:2]
-    out_img, ax, ay = xform(simg, sw * sc, sh * sc, [0.5, 0.5], angle=rot)
-    cx, cy = ov.get("pos", [0.5, 0.18])
-    blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
 
 # ------------------------------------------------------------------ transitions
@@ -1765,10 +1688,6 @@ def derive_events(bp):
                 duration=round(max(d[1] for d in dis) - min(d[0] for d in dis), 3))
             add(max(d[1] for d in dis), "disintegration_end", s["id"], intensity=2)
 
-        for st in s.get("stamps", []):
-            add(v0 + st["at"], "stamp", st["text"], intensity=2, duration=st.get("hold", 1.4))
-            if st.get("key_number") or re.search(r"[\d$%]", st["text"]):
-                add(v0 + st["at"], "key_number", st["text"], intensity=3)
         for ch in s.get("charts", []):
             add(v0 + ch["at"], "chart_tick", s["id"], intensity=1, note="start")
             add(v0 + ch["at"] + ch.get("dur", 1.0), "chart_tick", s["id"], intensity=1, note="end")
