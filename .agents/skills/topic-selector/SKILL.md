@@ -40,8 +40,8 @@ Do **NOT** enforce a rigid `1M+ views` floor that kills hidden gems. Instead, ev
 
 Score each of the top 3 candidates strictly out of **40 points** (**greenlight ONLY `32+/40`**):
 
-1. **2-Second "Wait, WHAT?!" Hook Shock (`/10`):** Does sentence 1 immediately trigger curiosity via human greed, cleverness, humiliation, or an absurd number—with zero leading date?
-2. **3-Beat Twist & Irony Payoff (`/10`):** Does the story have a real **Setup -> Escalating Loophole/Backfire -> Deadpan Ironic Payoff** (reject flat "company made mistake -> lost money" summaries)?
+1. **2-Second "Wait, WHAT?!" Open-Loop Hook (`/10`):** Does sentence 1 immediately trigger curiosity via human greed, cleverness, humiliation, or an absurd number—with zero leading date and without spoiling the twist upfront?
+2. **3-Beat Twist, Midpoint Re-Hook & Irony Payoff (`/10`):** Does the story have a sharp **Setup -> Midpoint Re-Hook/Reversal (45–50% mark) -> Deadpan Ironic Payoff** (reject flat "company made mistake -> lost money" summaries)?
 3. **Mixed-Media Visual Playground (`/10` — CRITICAL):** Does the story naturally supply **6+ distinct, hyper-visual physical settings, crowds, vehicles, maps, or props** for our 2.5D collage pipeline? (Kill abstract legal/finance stories trapped in offices.)
 4. **Freshness & Format-Gap Arbitrage (`/10`):** Is it genuinely under-covered in Shorts (zero blacklist clichés, low Shorts saturation, strong outlier or Reddit/web proof)?
 
@@ -49,7 +49,7 @@ Score each of the top 3 candidates strictly out of **40 points** (**greenlight O
 
 For the #1 winning topic (`>= 32/40`), verify **5 to 6 concrete facts** from primary/reputable web sources so `script-writer` and `designer` never guess:
 - Exact real-world names, locations, dates (for context, never as sentence-1 opener), amounts, and mechanisms.
-- The exact 3-beat narrative arc (Hook -> Twist/Escalation -> Ironic Payoff).
+- The exact 3-beat narrative handoff for `script-writer`: **Open-Loop Hook Seed** (withholds the "how"/twist) -> **Midpoint Re-Hook / Reversal** (the 45–50% complication) -> **Deadpan Closer Seed (`<= 10 words`)**.
 - **6+ Concrete Visual Props / Settings** mapped directly for `designer` (e.g., VIP airport lounge buffet, boarding-pass date-change loop, shocked airline clerk, 100% refund receipt).
 
 ## Step 5 - Output Format
@@ -59,8 +59,9 @@ For the #1 winning topic (`>= 32/40`), verify **5 to 6 concrete facts** from pri
    - **Topic Title & Lane**
    - **Validation Proof:** Exact YouTube/web search proof and why the Shorts format gap is wide open.
    - **Target Format:** `Format A (45–60s)`, `Format B (3–5 min)`, or `Format C (10–15 min)`.
-   - **Opening Hook Angle (Zero Leading Date, Story-Matched POV):** A <= 3-second action/consequence hook.
-   - **3-Beat Arc & Verified Fact Bank:** 5–6 concrete verified facts + the ironic payoff.
+   - **Open-Loop Hook Seed (Zero Leading Date, Story-Matched POV):** A <= 3-second action/stakes opener that withholds the "how" or final twist.
+   - **Midpoint Re-Hook & Deadpan Closer Seed:** The exact 45–50% reversal beat + a `<= 10-word` ironic payoff concept.
+   - **Verified Fact Bank:** 5–6 concrete verified facts, numbers, and source-checked details.
    - **Visual Playground Preview:** 6+ distinct physical scenes/props ready for Mixed-Media Kinetic Collage.
 
 ## Gotchas
