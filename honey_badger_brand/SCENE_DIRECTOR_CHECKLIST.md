@@ -1,6 +1,6 @@
 # Ground-Up Scene Director & Pre-Drive Mute-Test Audit Checklist
 
-> **Purpose:** Reusable, topic-agnostic directorial ruleset and multi-subagent audit workflow for every Mixed-Media Kinetic Collage video. Technical validators (`validate_blueprint.py`, `anti_slop_gates.py`) catch geometry, collision, watermark, and subtitle bugs—**this checklist enforces real storytelling, shot-scale variety, literal staging, and frame-by-frame visual clarity** so every scene hits hero-gag quality rather than falling back on templates.
+> **Purpose:** Reusable, topic-agnostic directorial ruleset and multi-subagent audit workflow for every Mixed-Media Kinetic Collage video. Technical validators (`validate_blueprint.py`, `anti_slop_gates.py`) catch geometry, collision, watermark, and subtitle bugs—**this checklist enforces real storytelling, visual gags, character banter, shot-scale variety, literal staging, and frame-by-frame visual clarity** so every scene hits hero-gag quality rather than falling back on boring textbook templates.
 
 ---
 
@@ -8,7 +8,7 @@
 
 Never design, animate, and deliver in one uncritical pass. Every video MUST pass through **three distinct subagent gates**:
 
-1. **Subagent 1 — Line-to-Scene Director (Stage 5, before prompts):** Builds each scene from the ground up from its single spoken line, enforcing literal nouns, plurality, shot-scale variety, and continuity.
+1. **Subagent 1 — Line-to-Scene Director (Stage 5, before prompts):** Builds each scene from the ground up from its single spoken line, enforcing literal nouns, plurality, visual gags/banter, shot-scale variety, and continuity.
 2. **Subagent 2 — Asset Noun-Integrity Auditor (Stage 7.5, before animation):** Verifies every generated plate/sprite actually depicts the requested nouns, plurality, watermark cleanliness, and style cohesion before animation begins.
 3. **Subagent 3 — Pre-Drive Mute-Test Story Critic (Stage 9.5, HARD BLOCKER before Drive upload):** Inspects 100% of rendered scenes (`25%` and `75%` frames) paired with their exact spoken lines and blocks Drive upload until every scene passes all 6 director checks.
 
@@ -31,7 +31,13 @@ Run every single scene through these rules **before** writing `prompts.json` or 
   - Purchase / transaction / sale / acquisition -> show **both buyer and seller** (or clear brand/country/rival visual cue for the buyer), not just one side sliding a box off-screen.
   - Print / media / documents (*"newspaper ads"*, *"classifieds"*, *"contract"*, *"ledger"*) -> show the **actual zoomed-in printed page/columns** as the visual stage, not a blank rolled paper behind a generic white box.
 
-### 2. Dynamic Shot-Scale & Camera-Zoom Grammar
+### 2. Comedy, Visual Gags & Pattern-Interrupt Quota (BAN Boring PowerPoint Mode)
+- [ ] **3–4 Visual Gags / "Say A, Show B" Contrasts:** Never just illustrate nouns literally like a children's picture book. Pair deadpan/serious narration with petty, ironic, or exaggerated character acting (e.g., grand prestige line over frantic scrubbing; smug villain sipping coffee; devastating phone call reaction).
+- [ ] **2–3 Character Banter / Reaction Bubbles (`comic_bubble`, 2–4 words max):** Give characters punchy on-screen attitude (`"NO WAY"`, `"SCOOPED."`, `"ARE YOU SERIOUS"`, `"FREE LUNCH"`) placed cleanly beside/above the head without touching eyes/mouths.
+- [ ] **At Least 1 Tight Deadpan Reaction Slam (`<= 1.0s`, zoom `1.35–1.50`):** Cut straight into an unblinking, panicked, or smug face to land a comedic beat.
+- [ ] **At Least 1 Rapid-Fire Escalation Beat & 1 Hard Silence Drop:** Break flatline pacing with a quick `0.6–0.9s` multi-cut escalation sequence and flag at least 1 hard `0.3–0.8s` BGM silence drop right before the midpoint twist or final punchline.
+
+### 3. Dynamic Shot-Scale & Camera-Zoom Grammar
 Stop stamping every character at the exact same bottom-center `world_h: 0.42` framing. Deliberately vary shot size and camera moves across consecutive scenes:
 - [ ] **Speaker / Reaction Zoom-In:** When a character speaks, schemes, realizes something, or delivers a punchline, **zoom in tighter** (`1.00 -> 1.25–1.40` or closer framing `world_h: 0.44–0.50`) so their facial expression owns the frame.
 - [ ] **Zoom-Out Context Reveal:** Start zoomed in on a person, hand, price tag, or doorway (`1.48–1.58`), then **pull out to `1.00`** to reveal the full shop, crowded street, packed warehouse, or chaos around them.
@@ -39,20 +45,20 @@ Stop stamping every character at the exact same bottom-center `world_h: 0.42` fr
 - [ ] **Wide Multi-Person / Spatial Staging:** Pull back with smaller scaled characters (`world_h: 0.24–0.36`) when showing groups, rooms, or people moving through a real space.
 - [ ] **No 3 Identical Shot Sizes in a Row:** Adjacent scenes must alternate shot scale (e.g., Macro Insert -> Tight Reaction -> Wide Crowd -> Top-Down Diagram).
 
-### 3. Spatial Awareness, Destination Motion & Zero Collisions
+### 4. Spatial Awareness, Destination Motion & Zero Collisions
 - [ ] **Move Subjects *Into* or *Toward* Their Real Destination:** If the line says people *"rushed into stores"*, animate the crowd moving **into the shop doorway** (or scaling/funneling through the entrance)—never sliding horizontally *past* the door and off the edge of the screen.
 - [ ] **Zero Prop-on-Head, FX-on-Face, or Sticker-on-Building Collisions:** Never perch a background object on top of a character's head, never stamp `comic_fx` (sparkles, lightning, stars) over eyes/mouths (always anchor above the head crown or clearly to the side), and never paste a white-bordered cutout of a building on top of a photo of the same building.
 - [ ] **Ground Objects in Physical Contact:** Props (boxes, phones, envelopes, gavels, cash) must interact with hands, counters, or tables—never float disembodied in mid-air or overlap another character's neck/shoulder.
 
-### 4. Head-to-Body Proportion, Collar Tuck & Scale Calibration
+### 5. Head-to-Body Proportion, Collar Tuck & Scale Calibration
 - [ ] **Flush Collar Tuck (`use_neck_uv: true`, `lock_camera: true`):** Every 2D head must tuck deeply enough over the shirt collar rim (`neck_pad >= 0.036`) that **zero hollow grey/empty collar cavities** ever show beneath the chin, and `lock_camera: true` must be set so heads never detach sideways during pans/zooms.
 - [ ] **No One-Size-Fits-All Head Scale:** Measure `head_w / shoulder_w` visually on a test composite for each body rig before full render (target `0.36–0.44` for grounded editorial collage) so broad-shouldered figures never look pin-headed and slim figures never look bobble-headed.
 
-### 5. Figure-Ground Readability on Mobile (9:16 Phone Screen)
+### 6. Figure-Ground Readability on Mobile (9:16 Phone Screen)
 - [ ] **High Contrast for Focal Props:** Any moving focal object (vehicle on a map, product on a factory belt, object on a desk) must pop clearly against its plate.
 - [ ] **Zero Colliding Graphics & 100% Word-Synced Subtitles:** Never let a starburst, stamp, dust cloud, or falling prop overlap a text label, face, or the subtitle band. Every video MUST render 100% word-synced `subtitles[]` (zero-subtitle renders are an automatic FAIL).
 
-### 6. Anti-Repetition & Story Continuity
+### 7. Anti-Repetition & Story Continuity
 - [ ] **4-Scene Gag & Layout Cooldown:** Never repeat the same animation mechanic (e.g., `stack_pile`, map flyover, centered desk shot) within 4 scenes.
 - [ ] **Hero Prop Cap (`<= 2x` per Short):** Never reuse the same prop sprite more than **2 times** across a 60s Short unless it is an explicit narrative callback with a completely different visual gag.
 - [ ] **Strict Story Continuity:** Never put an item in a character's hands *before* the story says they bought/received it, and never recycle an old room when the script moves to a new company, country, or phase.
@@ -75,10 +81,10 @@ Before writing `animation_blueprint.json`, inspect every generated image against
 
 | # | Audit Check | Pass Criteria |
 |---|-------------|---------------|
-| 1 | **Mute Comprehension & Location Fit** | Watching on mute, a viewer immediately understands the spoken line's literal subject, plurality, and action on a matching plate (zero indoor props on outdoor roads, zero duplicate building stickers). |
+| 1 | **Mute Comprehension, Appeal & Visual Gags** | Watching on mute, a viewer immediately gets the spoken line's literal subject AND sees genuine comedic acting/banter/visual irony (3–4 visual gags + 2–3 short reaction bubbles — never a flat PowerPoint illustration). |
 | 2 | **Proportions, Collar Tuck & Rigging** | Heads tuck flush over collars (zero hollow grey collar holes, zero sideways detachment), consistent 2D heads (no mixed real faces), zero FX/props colliding with eyes/mouths/heads, zero surviving corner watermarks. |
-| 3 | **Shot-Scale & Zoom Variety** | Clear variation across adjacent scenes (zoom-in on speaker/reaction, zoom-out to reveal space, macro inserts, wide group shots — never flat static framing across the whole video). |
-| 4 | **Spatial & Motion Logic** | Characters and props move toward their real target with clean separation (zero actors/props piled on top of each other). |
+| 3 | **Shot-Scale & Zoom Variety** | Clear variation across adjacent scenes (zoom-in on speaker/reaction, zoom-out to reveal space, macro inserts, wide group shots, deadpan reaction slam — never flat static framing across the whole video). |
+| 4 | **Spatial & Motion Logic** | Characters and props move toward their real target on a matching location plate with clean separation (zero actors/props piled on top of each other, zero indoor props on outdoor roads). |
 | 5 | **Zero Lazy Repetition** | No repeated gag mechanics, empty-chair templates, or recycled maps/boxes across nearby scenes. |
 | 6 | **Subtitle Presence & Scene Sync** | Crisp subtitles are visibly rendered across 100% of scenes with zero stray words bleeding from neighboring scenes and zero clipped card borders. |
 

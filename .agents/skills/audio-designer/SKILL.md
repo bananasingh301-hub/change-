@@ -1,15 +1,15 @@
 ---
 name: audio-designer
-description: Standalone 100% local-only audio engine for Mixed-Media Kinetic Collage explainer videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then plans and renders background music, sound effects, ambience, silence drops, LUFS-normalized ducking (-21 dB bed under speech, >= 18 dB VO-to-BGM SNR), and the final -14 LUFS master strictly from local assets. Outputs audio_plan.json, a mastered final_audio.wav, and final_audio_report.json.
+description: Standalone 100% local-only audio engine for Mixed-Media Kinetic Collage explainer videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then plans and renders background music, sound effects, ambience, mandatory comedic silence drops, LUFS-normalized ducking (-21 dB bed under speech, >= 18 dB VO-to-BGM SNR), and the final -14 LUFS master strictly from local assets. Outputs audio_plan.json, a mastered final_audio.wav, and final_audio_report.json.
 ---
 
 # Audio Designer
 
-Turns the visual blueprint into a broadcast-clean, voice-first sound mix. Pipeline position: `script-writer` -> TTS voiceover (`.wav` + word timestamps) -> `designer` (`scene_blueprint.json`) -> `animator` (`silent.mp4` + `events.json`) -> `audio-designer` (`final_audio.wav` + `final.mp4`) -> Stage 9.5 Mute-Test Audit.
+Turns the visual blueprint into a broadcast-clean, voice-first sound mix with real comedic timing. Pipeline position: `script-writer` -> TTS voiceover (`.wav` + word timestamps) -> `designer` (`scene_blueprint.json`) -> `animator` (`silent.mp4` + `events.json`) -> `audio-designer` (`final_audio.wav` + `final.mp4`) -> Stage 9.5 Mute-Test Audit.
 
 ## Scope
 
-- **In scope:** local library indexing (`index_library.py`), choosing and placing local music/SFX/ambience from `audio_library/manifest.json`, creative pitch/filter/reverb variation, silence drops, LUFS-normalized ducking, levels, mastering, and SNR verification (`anti_slop_gates.py check-audio`).
+- **In scope:** local library indexing (`index_library.py`), choosing and placing local music/SFX/ambience from `audio_library/manifest.json`, creative pitch/filter/reverb variation, comedic silence drops, LUFS-normalized ducking, levels, mastering, and SNR verification (`anti_slop_gates.py check-audio`).
 - **Out of scope:** writing the script, designing scenes or prompts, generating the voiceover, fetching external APIs, or synthesizing fallback audio.
 
 ## Inputs and Outputs
@@ -54,12 +54,12 @@ Local library rules:
 | `cut` with J-cut / L-cut | ambience/music bridge | 0.3–1.0s across visual cut | per bed levels |
 | `punch_in` / zoom-out reveal | subtle riser or comic pop | ends cleanly on the visual beat | -10 dB |
 | `crossfade` / `chapter_break` | music swap (0.35s crossfade) | new track fades in 0.5–1.5s early | bed |
-| `card_pop` / `ink_markup` / `price_tag` | crisp UI pop or stamp hit | frame-exact on pop start | -12 to -8 dB |
-| `key_number` / midpoint re-hook | optional silence drop (0.2–0.5s) + low thud in gap | thud lands before the word, never on syllable | -8 to -6 dB |
+| `card_pop` / `ink_markup` / `price_tag` / `comic_bubble` | crisp UI pop or stamp hit | frame-exact on pop start | -12 to -8 dB |
+| `key_number` / midpoint twist / deadpan punchline | **mandatory silence drop (`0.3–0.8s`)** + optional low thud in gap | thud lands before the word, never on syllable | -8 to -6 dB |
 | `prop_move` (vehicle, door, crowd) | foley/whoosh scaled to motion | pan from `wx`, soften highs if far | -14 to -8 dB |
 | plain cut | silence | none | n/a |
 
-## 4. Music & Ducking Rules (Anti-Slop SNR Locked)
+## 4. Music, Ducking & Pattern-Interrupt Rules (Anti-Slop SNR Locked)
 
 - **LUFS-Normalized Before Ducking:** `mix_audio.py` RMS-matches BGM to VO speech RMS first, then applies `bed_db` and `open_db`—never apply a blind fixed dB gain to an un-normalized hot track.
 - **Mandatory Bed & Open Levels:**
@@ -67,7 +67,7 @@ Local library rules:
   - **`open_db: -12.0`** during pauses, intro, and outro.
   - **Vocal EQ Pocket:** **`-4.5 dB` at `2.2 kHz`** (`Q = 0.8`), plus `35 Hz` high-pass.
 - **Track Scope:** Format A (Shorts): 1 cohesive track; Format B: 1–2 tracks; Format C: 1 per chapter (4–6).
-- **Silence Drop:** Cut music and ambience dead (15 ms ramp), hold `0.2–0.6s`, return with 80 ms release. Use sparingly (max 1 per 40s, at least 8s apart) for big twists or punchlines. Never place SFX inside a `silence_drops` window.
+- **Mandatory Comedic Silence Drop (Pattern Interrupt):** On every Format A Short, include **1–2 hard `silence_drops` (`0.3–0.8s`, 15 ms ramp in, 80 ms release, at least 8s apart)** right before the midpoint twist or final deadpan punchline so the video has real comedic peaks and valleys instead of a flatline music bed. Never place SFX inside a `silence_drops` window.
 - **Outro Tail:** Format A uses `tail_s: 0.45` with a smooth `0.3s` `out_fade`; Format B/C use `1.5–3.0s` tail.
 
 ## 5. SFX & Ambience Rules
@@ -115,7 +115,9 @@ Local library rules:
     }
   ],
   "ambience": [],
-  "silence_drops": [],
+  "silence_drops": [
+    {"start": 23.4, "end": 24.0}
+  ],
   "sfx": [
     {
       "t": 4.20,
@@ -140,4 +142,4 @@ Local library rules:
 3. Verify hard SNR + loudness gates via `anti_slop_gates.py check-audio`:
    - **`VO_LUFS - BGM_ducked_LUFS >= 18.0 dB`**
    - **Master `-14.0 ± 0.5 LUFS`**, **True Peak `<= -1.0 dBTP`**, zero clipping.
-   - Zero SFX inside `silence_drops`, `>= 40%` silent cuts, no SFX stepping on stressed syllables.
+   - At least 1 comedic silence drop on Format A Shorts, zero SFX inside `silence_drops`, `>= 40%` silent cuts, no SFX stepping on stressed syllables.

@@ -1,6 +1,6 @@
 ---
 name: designer
-description: Design complete Mixed-Media Kinetic Collage visual blueprints (realistic photo plates + solid studio backdrops, waist-up acting photo bodies, locked 2x2/3x2 flat-vector 2D cartoon head expression sheets, Layer 3 foreground occluders, real kinetic moving vehicles/props/characters, procedural UI screens, and controlled stickman narrator scenes) and camera-matched image prompts for the Python 2.5D pipeline.
+description: Design complete Mixed-Media Kinetic Collage visual blueprints (realistic photo plates + solid studio backdrops, waist-up acting photo bodies, locked 2x2/3x2 flat-vector 2D cartoon head expression sheets, Layer 3 foreground occluders, Say-A-Show-B visual gags, character banter speech bubbles, real kinetic moving vehicles/props/characters, procedural UI screens, and controlled stickman narrator scenes) and camera-matched image prompts for the Python 2.5D pipeline.
 ---
 # Designer
 
@@ -19,11 +19,11 @@ Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a re
 - **Layer 2 — Locked Flat-Vector 2D Cartoon Head PNG Sheets (`Template W2B`) + `comic_fx`:**
   - **ONE EXPRESSION SHEET PER CHARACTER (MANDATORY):** NEVER prompt separate standalone Flow images for each facial expression of the same character. Prompt ONE **`2x2` (4 expressions) or `3x2` (6 expressions) grid sheet** per recurring character on solid `#FF00FF` so face shape, hair, skin color, and uniform `#000000` black outline stay 100% identical. `asset_qc.py slice-grid` slices and width-normalizes every cell automatically.
   - **STRICTLY CHIN-UP ONLY:** Zero scarves, collars, ties, or shoulders inside any head PNG.
-  - Mount heads onto Layer 1 photo bodies via `attach_to` using calibrated collar anchors (`asset_qc.py detect-neck`) and per-character calibrated **`head_w / shoulder_w` ratios (`0.36–0.44`)** — never apply one blind head `world_h` to all bodies. Pin with `lock_camera: true` and swap expressions via `POSE_SEQUENCE`.
+  - Mount heads onto Layer 1 photo bodies via `attach_to` using calibrated collar anchors (`asset_qc.py detect-neck`) and per-character calibrated **`head_w / shoulder_w` ratios (`0.36–0.44`)** — never apply one blind head `world_h` to all bodies. Pin with `use_neck_uv: true` and `lock_camera: true`, and swap expressions via `POSE_SEQUENCE`.
 - **Layer 3 — Foreground Occluders (`Template W2C`):**
   - Whenever a character sits at a table/desk, works behind a counter/monitor, peeks through a window, or stands behind bars/doors, place the foreground occluder on **`layer: 3`** so it physically occludes the character's lower body.
 - **Classic Stickman Narrator (Strict Channel-Differentiator Quota):**
-  - Sourced strictly from `global_assets/narrator/manifest.json` (`mouthless: true`, Rhubarb Lip Sync). Never write image prompts for the narrator and NEVER put narrator sprites in `scenes[].actors[]`.
+  - Sourced strictly from `global_assets/narrator/manifest.json`. Never write image prompts for the narrator and NEVER put narrator sprites in `scenes[].actors[]`.
   - **Exact Scene Count Quota (Never Consecutive):** Format A (`9:16`): **0–2 scenes** (`0` default for pure `@curiousmotionz` story flow); Format B (`16:9`): **3 scenes**; Format C (`16:9`): **5–6 scenes**. Always reuse the active story plate with `plate_fx: {"blur": 12}`.
 
 ## Ground-Up Line-to-Scene Direction (`SCENE_DIRECTOR_CHECKLIST.md`)
@@ -37,24 +37,29 @@ Design EVERY scene from scratch from its single spoken line before writing any p
      - *"court"* / *"hearing"* -> stage **judge + bench + opposing sides** (NEVER 1 shouting person with a floating gavel).
      - *"newspaper ads"* / *"forged letters"* / *"contract"* -> show a **macro photo of the actual printed page/desk** paired with crisp procedural `doc_card` text (NEVER a blank prop + generic white box).
    - **Strict Story Continuity:** Never place a purchased/stolen object in a character's hands before the story says they got it.
-2. **Dynamic Shot-Scale & Camera-Zoom Grammar (Zero Identical Framing):**
+2. **Mandatory Comedy, Visual Gags & Character Banter (BAN Picture-Book Illustration):**
+   - Never just illustrate every noun like a PowerPoint slide. Every Format A Short MUST include:
+     - **3–4 True Visual Gags / "Say A, Show B" Irony Beats:** Pair serious or deadpan narration with petty, exaggerated, or ironic physical acting (e.g., narrator praises a grand breakthrough while the character furiously scrubs a mess; smug villain sipping coffee while chaos erupts; character's soul leaving their body on a devastating reveal).
+     - **2–3 Short Comedic Speech / Thought Bubbles (`comic_bubble`, 2–4 words max):** Give characters punchy in-scene banter and reactions (`"ARE YOU KIDDING"`, `"SCOOPED."`, `"FREE SANDWICH"`, `"NOT AGAIN"`) positioned cleanly beside/above the head (zero face overlap).
+     - **Pattern-Interrupt Beats:** Include **at least 1 tight deadpan reaction slam** (`<= 1.0s`, zoom `1.35–1.50` onto an unblinking or wide-eyed expression) and **at least 1 rapid-fire escalation beat** (3–4 quick `0.6–0.9s` cuts showing repeated attempts/failures) so pacing has real peaks and valleys.
+3. **Dynamic Shot-Scale & Camera-Zoom Grammar (Zero Identical Framing):**
    - Deliberately alternate shot scales across adjacent scenes (never 3 identical waist-up shots in a row):
      - **Tight Speaking / Reaction Zoom-Ins:** `1.00 -> 1.25–1.40` pushing in as a character pitches, schemes, or reacts.
      - **Macro-to-Wide Zoom-Out Context Reveals:** `1.48–1.58 -> 1.00` starting tight on a window, object, newspaper, or price tag and pulling out to reveal the full room, shop, or crowd.
      - **Macro Detail Inserts:** Zero talking head — tight editorial photo of the key physical document, product, or evidence (`1.00 -> 1.10`).
      - **Wide Multi-Person Group Action:** Scaled-down actors (`world_h: 0.24–0.36`) moving through a real environment.
-3. **2D Projection Lock, Destination-Aware Motion & Mobile Contrast:**
+4. **2D Projection Lock, Destination-Aware Motion & Mobile Contrast:**
    - Tag every plate/sprite with `projection` (`flat_2d_side`, `flat_2d_front`, `top_down`, `z_perspective`). Never slide a 2D side-view sprite horizontally across a Z-axis vanishing-point road/track photo.
    - Move characters and objects **into/toward** their real destination (e.g., rushing into shop doors, marching toward a landmark), never aimlessly sliding past them.
    - Ensure high figure-ground contrast on mobile (e.g., bright white/gold vehicle + glowing route line + origin/destination pins over a dark navy/slate map).
-4. **Anti-Repetition Quotas & Micro-Beat Velocity:**
-   - **Format A (`9:16`):** Scenes run **1.2s to 3.5s** with a fresh visual micro-beat firing **at least every 1.2s**.
+5. **Anti-Repetition Quotas & Micro-Beat Velocity:**
+   - **Format A (`9:16`):** Scenes run **0.8s to 3.5s** with a fresh visual micro-beat firing **at least every 1.2s**.
    - **Quotas:** Waist-up character scenes `<= 55%` (`>= 45%` pure prop/diagram/wide-group/macro scenes), `<= 2` consecutive scenes per `character_id`, `<= 3` reuses of any body sprite, `<= 2` reuses of any hero prop, and **4-scene cooldown** on repeating any gag mechanic (e.g., `stack_pile`, map flyover, desk shot).
    - **1–2 Signature Custom Hero Gags per Video:** Flag 1–2 iconic 2–3s visual punchlines for `custom_fx.py` (animated glowing route arcs, raining banknotes, sliding reveals).
 
 ## Hard Bans
 
-- **ZERO AI-Generated Text Props:** Never prompt Google Flow to draw readable boarding passes, ID cards, receipts, phone screens, calendars, or signs. Use procedural `cards[]` (`doc_card`, `phone_ui`, `calendar_grid`, `calendar_flip`, `price_tag`, `flip_counter`, `vs_split`, `ink_markup`) with concise text that fits comfortably inside card margins.
+- **ZERO AI-Generated Text Props:** Never prompt Google Flow to draw readable boarding passes, ID cards, receipts, phone screens, calendars, or signs. Use procedural `cards[]` (`doc_card`, `phone_ui`, `calendar_grid`, `calendar_flip`, `price_tag`, `flip_counter`, `vs_split`, `ink_markup`, `comic_bubble`) with concise text that fits comfortably inside card margins.
 - **ZERO Floating Clipart Metaphors:** Props interact with real hands/surfaces — never hover over chests or foreheads.
 - **ZERO Legacy Banner/Overlay Slop:** No top-level `stamps[]`, `overlays[]`, `widgets[]`, or `enter: "slam"`.
 - **Chroma Safety (`#FF00FF`):** Zero pink, purple, violet, magenta, salmon, or cool grey-violet shadows inside any `#FF00FF` sprite.
