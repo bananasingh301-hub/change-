@@ -111,7 +111,7 @@ def detect_neck_anchor(rgba_path: str) -> dict:
 
     ys, xs = np.where(alpha)
     if len(ys) == 0:
-        return {"neck_x": 0.5, "neck_y": 0.05, "shoulder_w_frac": 0.7, "recommended_head_ratio": 0.48}
+        return {"neck_x": 0.5, "neck_y": 0.05, "shoulder_w_frac": 0.7, "recommended_head_width_rel_body": 0.28}
 
     top_y = int(ys.min())
     bot_y = int(ys.max())
@@ -135,8 +135,8 @@ def detect_neck_anchor(rgba_path: str) -> dict:
         shoulder_w_px = float(w * 0.72)
 
     shoulder_w_frac = max(0.25, min(1.0, shoulder_w_px / float(max(w, 1))))
-    # CuriousMotions ratio: cartoon head width ~ 0.46-0.54x shoulder width
-    head_w_rel_body = round(shoulder_w_frac * 0.50, 3)
+    # CuriousMotions ratio: cartoon head width ~ 0.36-0.44x shoulder width
+    head_w_rel_body = round(shoulder_w_frac * 0.40, 3)
 
     return {
         "file": os.path.basename(rgba_path),
@@ -251,7 +251,7 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
             hi = Image.open(hp_png).convert("RGBA")
             info = anchors.get(b_sp) or detect_neck_anchor(bp_png)
             # Composite head onto body at detected neck anchor
-            target_hw = max(24, int(bi.width * float(info.get("recommended_head_width_rel_body", 0.42))))
+            target_hw = max(24, int(bi.width * float(info.get("recommended_head_width_rel_body", 0.36))))
             target_hh = max(24, int(hi.height * (target_hw / max(hi.width, 1))))
             hi_r = hi.resize((target_hw, target_hh), Image.LANCZOS)
             pad_top = int(target_hh * 1.05)
