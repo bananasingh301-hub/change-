@@ -4,16 +4,20 @@ Systemic Anti-Slop Quality Gates for CuriousMotions-style Mixed-Media Kinetic Co
 
 Subcommands:
   check-blueprint <animation_blueprint.json>
-      Enforces 8 hard, topic-agnostic gates:
+      Enforces 12 hard, topic-agnostic gates:
         1. 2D vs Z-axis projection lock (no horizontal 2D sprites crossing z_perspective plates)
         2. Card-vs-Face (character_head) bounding-box overlap detection (>12% = FAIL)
         3. Spatial collision awareness: Prop-vs-Head (>15%), Body-vs-Body (>45%), comic_fx-on-Face
-        4. Mandatory Subtitles coverage (>= 60% of video duration; zero-subtitle = FAIL)
+        4. Mandatory Subtitles coverage (>= 55% of video duration; zero-subtitle = FAIL)
         5. Bottom-right plate watermark scan (detects surviving Gemini stars / Flow AI badges)
         6. Character scale bloat cap (waist-up body world_h <= 0.48)
         7. Character repetition & talking-head ratio cap (<=55% waist-up, <=2 consec, <=3 body reuse)
         8. CuriousMotions camera dynamics (>=1 zoom-out reveal & >=2 dynamic camera zoom moves on Shorts)
            + head rig lock_camera check
+        9. Cross-scene subtitle bleed lock (no subtitle cue straddling a scene cut by > 0.15s)
+       10. Unoccluded floating cutout lock (no waist-up/thigh-up body floating above y=0.95 without Layer 3 occluder)
+       11. Camera-zoom hero prop retention (no non-ambient hero prop pushed off-screen by active camera zoom)
+       12. Pixel-exact document markup lock (no standalone ink_markup overlapping a doc_card; use doc_card.annotations[])
 
   qa-sheets <video.mp4> <animation_blueprint.json> <out_dir>
       Extracts 2 frames per scene (25% and 75%) across 100% of scenes (zero skipped scenes)
@@ -114,9 +118,9 @@ def check_blueprint(bp_path):
         sid = s["id"]
         actors = s.get("actors") or []
         actors_by_id = {a["id"]: a for a in actors if isinstance(a, dict) and a.get("id")}
-        head_rects = []  # (id, x0, y0, x1, y1, h_wh, parent_id)
-        body_rects = []  # (id, layer, x0, y0, x1, y1)
-        prop_rects = []  # (id, layer, parent_id, interact_target, x0, y0, x1, y1)
+        head_rects = []
+        body_rects = []
+        prop_rects = []
 
         for a in actors:
             role = a.get("role", "")
@@ -165,7 +169,7 @@ def check_blueprint(bp_path):
                 if ov > 0.12:
                     errors.append(f"[{sid}] cards[{ci}] ({ckind}) overlaps head '{hid}' by {ov:.0%}")
 
-        # 3a. Prop-vs-Head Collision (blocks antennas on heads, pigeons on faces, medals on necks)
+        # 3a. Prop-vs-Head Collision
         for pid_p, play, patt, pinter, px0, py0, px1, py1 in prop_rects:
             pbox = (px0, py0, px1, py1)
             for hid, hx0, hy0, hx1, hy1, _, hparent in head_rects:
@@ -189,8 +193,7 @@ def check_blueprint(bp_path):
                     if (ix1 - ix0) / min_w > 0.45:
                         errors.append(f"[{sid}] spatial collision: characters '{id1}' and '{id2}' overlap horizontally by {(ix1-ix0)/min_w:.0%} (spread wx slots apart)")
 
-        # 3c. comic_fx-vs-Face Interior Collision (blocks sparkles/lightning stamped on eyes or mouths)
-        above_fx = {"stars_above", "question_mark", "lightbulb", "angry_steam", "sleep_zzz"}
+        # 3c. comic_fx-vs-Face Interior Collision
         head_by_id = {h[0]: h for h in head_rects}
         for fi, fx in enumerate(s.get("fx") or []):
             if fx.get("kind") != "comic_fx":
@@ -272,7 +275,7 @@ def check_blueprint(bp_path):
             if cnt > 3:
                 errors.append(f"[meta] body pose spam: '{bs}' reused {cnt}x (max 3)")
 
-    # 8. CuriousMotions Camera Dynamics (Hard Gate on Format A Shorts >= 6 scenes)
+    # 8. CuriousMotions Camera Dynamics
     zoom_out_reveals = 0
     dynamic_zooms = 0
     for s in scenes:
@@ -289,6 +292,117 @@ def check_blueprint(bp_path):
             errors.append("[meta] 0 macro-to-wide zoom-out camera reveals (require >=1 reveal zooming >=0.15 out, e.g. 1.50->1.00)")
         if dynamic_zooms < 2:
             errors.append(f"[meta] flat static camera: only {dynamic_zooms} scene(s) with >=0.12 zoom movement (require >=2 dynamic zoom-in/zoom-out scenes)")
+
+    # 9. Cross-Scene Subtitle Bleed Lock
+    if subs and len(scenes) >= 2:
+        for i in range(len(scenes) - 1):
+            cut_t = float(scenes[i].get("end", 0.0))
+            sid_a = scenes[i].get("id", f"s{i+1:02d}")
+            sid_b = scenes[i + 1].get("id", f"s{i+2:02d}")
+            for cue in subs:
+                c0 = float(cue.get("start", 0.0))
+                c1 = float(cue.get("end", 0.0))
+                ctext = str(cue.get("text", "")).strip()
+                if not ctext:
+                    continue
+                if c0 < cut_t - 0.15 and c1 > cut_t + 0.15:
+                    errors.append(
+                        f"[subtitles] cue '{ctext}' ({c0:.2f}s..{c1:.2f}s) bleeds across scene cut "
+                        f"{sid_a}->{sid_b} at {cut_t:.2f}s (run build_subtitles.py --scenes)"
+                    )
+
+    # 10, 11, 12. Per-Scene Floating Cutout, Camera-Zoom Hero Prop Retention & Doc-Card Markup Lock
+    for s in scenes:
+        sid = s["id"]
+        s_dur = max(0.1, float(s.get("end", 0.0)) - float(s.get("start", 0.0)))
+        actors = s.get("actors") or []
+
+        occ_boxes = []
+        for a in actors:
+            if int(a.get("layer", 1)) == 3:
+                occ_boxes.append(_actor_bbox(a, sprites, W, H))
+
+        # 10. Unoccluded Floating Waist-Up / Thigh-Up Cutout
+        for a in actors:
+            if a.get("role") != "character" or a.get("allow_floating"):
+                continue
+            is_cutout = (
+                a.get("framing") in ("waist_up", "thigh_up")
+                or str(a.get("sprite", "")).startswith("body_")
+            )
+            if not is_cutout:
+                continue
+            bx0, by0, bx1, by1 = _actor_bbox(a, sprites, W, H)
+            if by1 < 0.95:
+                bw = max(1e-6, bx1 - bx0)
+                occluded = False
+                for ox0, oy0, ox1, oy1 in occ_boxes:
+                    h_ov = max(0.0, min(bx1, ox1) - max(bx0, ox0)) / bw
+                    if h_ov >= 0.35 and oy0 <= by1 + 0.03 and oy1 >= by1 - 0.06:
+                        occluded = True
+                        break
+                if not occluded:
+                    errors.append(
+                        f"[{sid}] unoccluded floating cutout: character '{a['id']}' bottom edge y={by1:.2f} "
+                        f"floats above frame bottom with no Layer 3 occluder (ground wy>=1.00 or add Layer 3 desk/counter)"
+                    )
+
+        # 11. Camera-Zoom Off-Screen Hero Prop
+        ckeys = (s.get("camera") or {}).get("keys") or []
+        if ckeys:
+            peak_k = max(ckeys, key=lambda k: float(k.get("zoom", 1.0)))
+            z_peak = float(peak_k.get("zoom", 1.0))
+            if z_peak > 1.05:
+                cam_cx = float(peak_k.get("x", 0.5))
+                cam_cy = float(peak_k.get("y", 0.5))
+                tk = float(peak_k.get("t", s_dur))
+                half_w = 0.5 / z_peak
+                half_h = 0.5 / z_peak
+                vx0, vx1 = cam_cx - half_w, cam_cx + half_w
+                vy0, vy1 = cam_cy - half_h, cam_cy + half_h
+                for a in actors:
+                    if a.get("role") != "prop" or int(a.get("layer", 1)) == 3:
+                        continue
+                    if a.get("ambient") or a.get("allow_offscreen"):
+                        continue
+                    a_start = float(a.get("start", 0.0))
+                    a_end = float(a.get("end", s_dur))
+                    if not (a_start <= tk <= a_end + 0.05):
+                        continue
+                    px0, py0, px1, py1 = _actor_bbox(a, sprites, W, H)
+                    pcx, pcy = 0.5 * (px0 + px1), 0.5 * (py0 + py1)
+                    if not (vx0 <= pcx <= vx1 and vy0 <= pcy <= vy1):
+                        errors.append(
+                            f"[{sid}] camera-zoom off-screen hero prop: prop '{a['id']}' center "
+                            f"({pcx:.2f}, {pcy:.2f}) falls outside zoomed viewport "
+                            f"(zoom={z_peak:.2f}, cam=({cam_cx:.2f}, {cam_cy:.2f}))"
+                        )
+
+        # 12. Standalone ink_markup Overlapping doc_card
+        cards = s.get("cards") or []
+        doc_cards = []
+        for ci, c in enumerate(cards):
+            if c.get("kind") == "doc_card":
+                cpos = c.get("pos") or [0.5, 0.36]
+                cw = float(c.get("width_frac", 0.72 if H > W else 0.38))
+                ch = 0.24
+                ct0 = float(c.get("at", 0.0))
+                ct1 = ct0 + float(c.get("dur", 1.8))
+                doc_cards.append((ci, float(cpos[0]), float(cpos[1]), cw, ch, ct0, ct1))
+        for mi, c in enumerate(cards):
+            if c.get("kind") != "ink_markup":
+                continue
+            mpos = c.get("pos") or [0.5, 0.45]
+            mx, my = float(mpos[0]), float(mpos[1])
+            mt0 = float(c.get("at", 0.0))
+            mt1 = mt0 + float(c.get("dur", 1.6))
+            for di, dx, dy, dw, dh, dt0, dt1 in doc_cards:
+                time_ov = min(mt1, dt1) > max(mt0, dt0)
+                if time_ov and abs(mx - dx) <= dw * 0.55 + 0.06 and abs(my - dy) <= dh * 0.55 + 0.06:
+                    errors.append(
+                        f"[{sid}] standalone ink_markup cards[{mi}] overlaps doc_card cards[{di}] "
+                        f"(use doc_card.annotations[] with line_idx and optional target_text for pixel-exact text alignment)"
+                    )
 
     for w in warnings:
         print("WARN ", w)
