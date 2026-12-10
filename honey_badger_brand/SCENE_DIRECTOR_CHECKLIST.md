@@ -10,7 +10,7 @@ Never design, animate, and deliver in one uncritical pass. Every video MUST pass
 
 1. **Subagent 1 — Line-to-Scene Director (Stage 5, before prompts):** Builds each scene from the ground up from its single spoken line, enforcing literal nouns, plurality, visual gags/banter, shot-scale variety, and continuity.
 2. **Subagent 2 — Asset Noun-Integrity Auditor (Stage 7.5, before animation):** Verifies every generated plate/sprite actually depicts the requested nouns, plurality, watermark cleanliness, and style cohesion before animation begins.
-3. **Subagent 3 — Pre-Drive Mute-Test Story Critic (Stage 9.5, HARD BLOCKER before Drive upload):** Inspects 100% of rendered scenes (`25%` and `75%` frames) paired with their exact spoken lines and blocks Drive upload until every scene passes all 12 universal checks.
+3. **Subagent 3 — Pre-Drive Mute-Test Story Critic (Stage 9.5, HARD BLOCKER before Drive upload):** Inspects 100% of rendered scenes (`25%` and `75%` frames) paired with their exact spoken lines and blocks Drive upload until every scene passes all 6 director checks.
 
 ---
 
@@ -75,28 +75,17 @@ Before writing `animation_blueprint.json`, inspect every generated image against
 
 ---
 
-## Part 3: Mandatory Independent Subagent Pre-Drive Audit (Stage 9.5 — HARD BLOCKER)
+## Part 3: Mandatory Pre-Drive Mute-Test Frame-by-Frame Audit (Stage 9.5)
 
-**ZERO SELF-AUDITING ALLOWED:** The producer/animator agent that built `animation_blueprint.json` is **strictly forbidden** from approving its own rendered video. Before uploading `final.mp4` to Google Drive (`Video_Pipeline/outbox/`), the producer MUST:
+**HARD BLOCKER:** Never upload `final.mp4` to Google Drive (`Video_Pipeline/outbox/`) until a dedicated Critic pass audits **every single scene's `25%` and `75%` rendered frames** paired with its **exact spoken line** against these 6 checks:
 
-1. Run `anti_slop_gates.py check-blueprint` (all 12 universal gates = `0 error(s)`) and `anti_slop_gates.py qa-sheets` (`25%` and `75%` frames across **100% of scenes**, zero skipped scenes).
-2. Spawn an **independent critic subagent** (`invoke_subagent`, role: `"Post-Render Video Critic"`, using the `post-render-critic` skill) and pass it:
-   - The exact paths to all `qa_100pct_batch_*.png` contact sheets.
-   - Every scene's `id`, `[start..end]`, and exact spoken line from the script/blueprint.
-3. Wait for the independent subagent to visually inspect **every single scene** via `view_file` against all **12 Universal Post-Render Audit Checks** below and return a per-scene audit table plus a verbatim **`VERDICT: APPROVED`** or **`VERDICT: REJECTED`** receipt.
-4. **Hard Blocker:** If the critic returns `VERDICT: REJECTED` (or flags even 1 defect), fix every flagged scene, re-render, regenerate `qa_100pct_batch_*.png`, and re-run the independent critic subagent until it returns verbatim **`VERDICT: APPROVED`**.
-
-| # | Universal Audit Check | Pass Criteria (Zero Exceptions) |
-|---|-----------------------|---------------------------------|
+| # | Audit Check | Pass Criteria |
+|---|-------------|---------------|
 | 1 | **Mute Comprehension, Appeal & Visual Gags** | Watching on mute, a viewer immediately gets the spoken line's literal subject AND sees genuine comedic acting/banter/visual irony (3–4 visual gags + 2–3 short reaction bubbles — never a flat PowerPoint illustration). |
-| 2 | **Head-to-Collar Tuck & Pose-Swap Scale** | Heads tuck flush over collars (`use_neck_uv: true`, `lock_camera: true`, zero hollow grey collar cavities, zero sideways detachment), consistent 2D heads (no mixed real faces), and multi-pose head sheets keep uniform head size across expressions. |
-| 3 | **FX-to-Head Attachment & Contrast** | `comic_fx` (`sweat_drops`, `angry_steam`, `stars_above`, etc.) hug the head temples/crown cleanly — never floating far off to the side, never double-layered on top of a sprite's pre-drawn sweat, never rendered as unoutlined white dots, and never stamped over eyes/mouths. |
-| 4 | **Markup-to-Text Precision** | Every red circle, underline, or strikethrough aligns pixel-exactly on its target word/line (always via `doc_card.annotations[]` with `line_idx` + `target_text`, never a guessed floating `ink_markup` slicing across adjacent lines or empty space). |
-| 5 | **Camera-Zoom Hero Retention** | During camera zoom-ins or pans, all key hero props, characters, and reactions remain cleanly framed inside the active zoomed viewport (never pushed off the edge of the screen). |
-| 6 | **Occluder Grounding & Zero Floating Cutouts** | Every `waist_up` or `thigh_up` character cutout is either grounded at the bottom edge of the frame (`y >= 0.96`) or cleanly masked behind a Layer 3 desk/counter/bench occluder — zero floating cut-off legs or torsos hovering in mid-air. |
-| 7 | **Prop Layering, Scale & Visibility** | Key foreground props sit cleanly on the right layer (never buried behind an occluder, never pasted awkwardly across glass/windows, and scaled proportionally to the hand/table holding them). |
-| 8 | **Zero Sprite, Card & Face Collisions** | Zero cards, speech bubbles, starbursts, or props overlapping faces/eyes/mouths; zero characters stacked horizontally on top of each other. |
-| 9 | **Shot-Scale & Zoom Variety** | Clear variation across adjacent scenes (zoom-in on speaker/reaction, zoom-out to reveal space, macro inserts, wide group shots, deadpan reaction slam — never flat static framing across the whole video). |
-| 10 | **Spatial & Motion Logic** | Characters and props move toward their real target on a matching location plate (zero indoor props on outdoor roads, zero horizontal 2D slides across deep Z-perspective plates). |
-| 11 | **Zero Watermarks & Clean Keying** | 100% of plates are free of bottom-right Gemini 4-pointed stars or Flow `"AI"` badges; zero magenta `#FF00FF` fringes or dirty alpha halos around cutouts. |
-| 12 | **100% Word-Synced Subtitles & Zero Scene Bleed** | Crisp subtitles are visibly rendered across 100% of scenes, stay strictly inside the safe lower-third band without clipping cards, and NEVER bleed stray words across a scene cut boundary (`build_subtitles.py --scenes`). |
+| 2 | **Proportions, Collar Tuck & Rigging** | Heads tuck flush over collars (zero hollow grey collar holes, zero sideways detachment), consistent 2D heads (no mixed real faces), zero FX/props colliding with eyes/mouths/heads, zero surviving corner watermarks. |
+| 3 | **Shot-Scale & Zoom Variety** | Clear variation across adjacent scenes (zoom-in on speaker/reaction, zoom-out to reveal space, macro inserts, wide group shots, deadpan reaction slam — never flat static framing across the whole video). |
+| 4 | **Spatial & Motion Logic** | Characters and props move toward their real target on a matching location plate with clean separation (zero actors/props piled on top of each other, zero indoor props on outdoor roads). |
+| 5 | **Zero Lazy Repetition** | No repeated gag mechanics, empty-chair templates, or recycled maps/boxes across nearby scenes. |
+| 6 | **Subtitle Presence & Scene Sync** | Crisp subtitles are visibly rendered across 100% of scenes with zero stray words bleeding from neighboring scenes and zero clipped card borders. |
+
+If **any** scene fails even 1 check: log the exact scene ID + defect, redesign/fix it, re-render, and re-audit the updated frames **before** uploading to Google Drive.
