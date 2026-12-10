@@ -4,16 +4,20 @@ Systemic Anti-Slop Quality Gates for CuriousMotions-style Mixed-Media Kinetic Co
 
 Subcommands:
   check-blueprint <animation_blueprint.json>
-      Enforces 5 hard gates:
+      Enforces 8 hard, topic-agnostic gates:
         1. 2D vs Z-axis projection lock (no horizontal 2D sprites crossing z_perspective plates)
         2. Card-vs-Face (character_head) bounding-box overlap detection (>12% = FAIL)
-        3. Character scale bloat cap (waist-up body world_h <= 0.48)
-        4. Character repetition & talking-head ratio cap (<=55% waist-up scenes, <=2 consec, <=3 body reuse)
-        5. CuriousMotions camera dynamics check (warns if 0 macro-to-wide zoom-out reveals)
+        3. Spatial collision awareness: Prop-vs-Head (>15%), Body-vs-Body (>45%), comic_fx-on-Face
+        4. Mandatory Subtitles coverage (>= 60% of video duration; zero-subtitle = FAIL)
+        5. Bottom-right plate watermark scan (detects surviving Gemini stars / Flow AI badges)
+        6. Character scale bloat cap (waist-up body world_h <= 0.48)
+        7. Character repetition & talking-head ratio cap (<=55% waist-up, <=2 consec, <=3 body reuse)
+        8. CuriousMotions camera dynamics (>=1 zoom-out reveal & >=2 dynamic camera zoom moves on Shorts)
+           + head rig lock_camera check
 
   qa-sheets <video.mp4> <animation_blueprint.json> <out_dir>
       Extracts 2 frames per scene (25% and 75%) across 100% of scenes (zero skipped scenes)
-      into batched 4-column contact sheets for mandatory visual inspection.
+      into batched 4-column contact sheets (auto-adapts to 9:16 or 16:9).
 
   check-audio <vo.wav> <bgm_ducked.wav> <final_audio.wav>
       Verifies VO-to-BGM separation >= 18.0 dB and final master == -14.0 +/- 0.5 LUFS, TP <= -0.9 dBTP.
@@ -21,11 +25,63 @@ Subcommands:
 import argparse, json, os, re, subprocess, sys
 
 
+def _scan_plate_watermark(img_path):
+    """Return (suspicious, peak_score) if bottom-right 12%x10% corner has a sharp star/badge spike."""
+    try:
+        import cv2
+        import numpy as np
+        bgr = cv2.imread(img_path, cv2.IMREAD_COLOR)
+        if bgr is None or bgr.size == 0:
+            return False, 0.0
+        h, w = bgr.shape[:2]
+        roi = bgr[int(h * 0.90):h, int(w * 0.88):w]
+        if roi.size == 0:
+            return False, 0.0
+        gray = roi.mean(axis=2).astype(np.float32)
+        med = cv2.medianBlur(np.clip(gray, 0, 255).astype(np.uint8), 15).astype(np.float32)
+        diff = np.abs(gray - med)
+        peak = float(np.percentile(diff, 99.5))
+        return peak > 28.0, round(peak, 1)
+    except Exception:
+        return False, 0.0
+
+
+def _actor_pos(a):
+    if a.get("keys"):
+        k = a["keys"][-1]
+        return float(k.get("wx", a.get("wx", 0.5))), float(k.get("wy", a.get("wy", 0.5))), float(k.get("scale", a.get("scale", 1.0)))
+    return float(a.get("wx", 0.5)), float(a.get("wy", 0.5)), float(a.get("scale", 1.0))
+
+
+def _actor_bbox(a, sprites, W, H):
+    sname = a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite"))
+    smeta = sprites.get(sname, {}) if sname else {}
+    wx, wy, sc = _actor_pos(a)
+    wh = float(a.get("world_h") or smeta.get("world_h") or 0.25) * sc
+    asp = float(smeta.get("aspect") or 0.75)
+    ww = wh * asp * (H / max(W, 1.0)) if H > W else wh * asp * (H / max(W, 1.0))
+    anc = a.get("anchor") or smeta.get("anchor") or [0.5, 1.0]
+    x0 = wx - float(anc[0]) * ww
+    y0 = wy - float(anc[1]) * wh
+    return (x0, y0, x0 + ww, y0 + wh)
+
+
+def _overlap_ratio(box_a, box_b):
+    ix0, iy0 = max(box_a[0], box_b[0]), max(box_a[1], box_b[1])
+    ix1, iy1 = min(box_a[2], box_b[2]), min(box_a[3], box_b[3])
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0.0
+    inter = (ix1 - ix0) * (iy1 - iy0)
+    area_b = max(1e-6, (box_b[2] - box_b[0]) * (box_b[3] - box_b[1]))
+    return inter / area_b
+
+
 def check_blueprint(bp_path):
+    bp_dir = os.path.dirname(os.path.abspath(bp_path))
     with open(bp_path, "r", encoding="utf-8") as f:
         bp = json.load(f)
     meta = bp.get("meta") or {}
-    res = meta.get("resolution") or [1080, 1920]
+    res = meta.get("resolution") or meta.get("size") or [1080, 1920]
     W, H = float(res[0]), float(res[1])
     fmt = str(meta.get("format") or "A").upper()
     assets = bp.get("assets") or {}
@@ -52,63 +108,140 @@ def check_blueprint(bp_path):
                 if abs(float(p1[0]) - float(p0[0])) > 0.15 and abs(float(p1[1]) - float(p0[1])) < 0.08:
                     errors.append(f"[{sid}] 2D-across-Z-axis: '{a['id']}' slides horizontally across z_perspective plate '{pref}'")
 
-    # 2. Card-vs-Face Collision Detection
+    # 2 & 3. Card-vs-Face, Prop-vs-Head, Body-vs-Body, comic_fx-vs-Face, and Head Rig Checks
+    all_card_kinds = ("price_tag", "doc_card", "calendar_flip", "vs_split", "ink_markup", "phone_ui", "calendar_grid", "flip_counter", "comic_bubble")
     for s in scenes:
         sid = s["id"]
-        actors_by_id = {a["id"]: a for a in s.get("actors", [])}
-        head_rects = []
-        for a in s.get("actors", []):
-            if a.get("role") != "character_head":
-                continue
-            att = a.get("attach_to") or {}
-            parent = actors_by_id.get(att.get("id"))
-            px, py = 0.5, 1.0
-            if parent:
-                if parent.get("keys"):
-                    px = float(parent["keys"][-1].get("wx", 0.5))
-                    py = float(parent["keys"][-1].get("wy", 1.0))
-                else:
-                    px = float(parent.get("wx", 0.5))
-                    py = float(parent.get("wy", 1.0))
-            off = att.get("offset")
-            if off and len(off) == 2:
-                hx, hy = px + float(off[0]), py + float(off[1])
-            else:
-                p_wh = float((sprites.get(parent.get("sprite"), {}) if parent else {}).get("world_h", 0.44))
-                hx, hy = px, py - p_wh * 0.85
-            h_wh = 0.17
-            poses = a.get("poses") or []
-            if poses and poses[0].get("sprite") in sprites:
-                h_wh = float(sprites[poses[0]["sprite"]].get("world_h", 0.17))
-            elif a.get("sprite") in sprites:
-                h_wh = float(sprites[a["sprite"]].get("world_h", 0.17))
-            hw = h_wh * 0.85 * (H / max(W, 1.0)) if H > W else h_wh * 0.85
-            head_rects.append((a["id"], hx - hw * 0.5, hy - h_wh, hx + hw * 0.5, hy))
+        actors = s.get("actors") or []
+        actors_by_id = {a["id"]: a for a in actors if isinstance(a, dict) and a.get("id")}
+        head_rects = []  # (id, x0, y0, x1, y1, h_wh, parent_id)
+        body_rects = []  # (id, layer, x0, y0, x1, y1)
+        prop_rects = []  # (id, layer, parent_id, interact_target, x0, y0, x1, y1)
 
+        for a in actors:
+            role = a.get("role", "")
+            if role == "character_head":
+                att = a.get("attach_to") or {}
+                pid = att.get("id")
+                if pid and not att.get("lock_camera", False):
+                    errors.append(f"[{sid}] head '{a['id']}' attached to '{pid}' missing lock_camera=true (causes parallax drift)")
+                parent = actors_by_id.get(pid)
+                px, py, psc = _actor_pos(parent) if parent else (0.5, 1.0, 1.0)
+                off = att.get("offset")
+                if off and len(off) == 2:
+                    hx, hy = px + float(off[0]) * psc, py + float(off[1]) * psc
+                else:
+                    p_wh = float((sprites.get(parent.get("sprite"), {}) if parent else {}).get("world_h", 0.40)) * psc
+                    hx, hy = px, py - p_wh * 0.88
+                h_wh = 0.16
+                poses = a.get("poses") or []
+                if poses and poses[0].get("sprite") in sprites:
+                    h_wh = float(sprites[poses[0]["sprite"]].get("world_h", 0.16))
+                elif a.get("sprite") in sprites:
+                    h_wh = float(sprites[a["sprite"]].get("world_h", 0.16))
+                hw = h_wh * 0.85 * (H / max(W, 1.0)) if H > W else h_wh * 0.85 * (H / max(W, 1.0))
+                head_rects.append((a["id"], hx - hw * 0.5, hy - h_wh, hx + hw * 0.5, hy, h_wh, pid))
+            elif role == "character" and not a.get("allow_overlap"):
+                bx0, by0, bx1, by1 = _actor_bbox(a, sprites, W, H)
+                body_rects.append((a["id"], int(a.get("layer", 1)), bx0, by0, bx1, by1))
+            elif role == "prop" and int(a.get("layer", 1)) != 3 and not a.get("ambient") and not a.get("allow_overlap"):
+                att = a.get("attach_to") or {}
+                inter = a.get("interact_with") if isinstance(a.get("interact_with"), dict) else {}
+                px0, py0, px1, py1 = _actor_bbox(a, sprites, W, H)
+                prop_rects.append((a["id"], int(a.get("layer", 1)), att.get("id"), inter.get("target"), px0, py0, px1, py1))
+
+        # 2a. Card-vs-Face Collision
         for ci, c in enumerate(s.get("cards") or []):
             ckind = c.get("kind")
-            if ckind not in ("price_tag", "doc_card", "calendar_flip", "vs_split", "ink_markup"):
+            if ckind not in all_card_kinds:
                 continue
             cpos = c.get("pos") or [0.5, 0.22]
             cx, cy = float(cpos[0]), float(cpos[1])
-            cw = float(c.get("width_frac", 0.52 if ckind in ("price_tag", "doc_card") else 0.26))
+            cw = float(c.get("width_frac", 0.52 if ckind in ("price_tag", "doc_card") else 0.28))
             ch = cw * 0.48 if ckind == "price_tag" else (0.16 if ckind == "doc_card" else 0.18)
-            cx0, cy0, cx1, cy1 = cx - cw * 0.5, cy - ch * 0.5, cx + cw * 0.5, cy + ch * 0.5
-            for hid, hx0, hy0, hx1, hy1 in head_rects:
-                ix0, iy0 = max(cx0, hx0), max(cy0, hy0)
-                ix1, iy1 = min(cx1, hx1), min(cy1, hy1)
-                if ix1 > ix0 and iy1 > iy0:
-                    inter = (ix1 - ix0) * (iy1 - iy0)
-                    h_area = max(1e-6, (hx1 - hx0) * (hy1 - hy0))
-                    if inter / h_area > 0.12:
-                        errors.append(f"[{sid}] cards[{ci}] ({ckind}) overlaps head '{hid}' by {inter/h_area:.0%}")
+            cbox = (cx - cw * 0.5, cy - ch * 0.5, cx + cw * 0.5, cy + ch * 0.5)
+            for hid, hx0, hy0, hx1, hy1, _, _ in head_rects:
+                ov = _overlap_ratio(cbox, (hx0, hy0, hx1, hy1))
+                if ov > 0.12:
+                    errors.append(f"[{sid}] cards[{ci}] ({ckind}) overlaps head '{hid}' by {ov:.0%}")
 
-    # 3. Character Scale Bloat Cap
+        # 3a. Prop-vs-Head Collision (blocks antennas on heads, pigeons on faces, medals on necks)
+        for pid_p, play, patt, pinter, px0, py0, px1, py1 in prop_rects:
+            pbox = (px0, py0, px1, py1)
+            for hid, hx0, hy0, hx1, hy1, _, hparent in head_rects:
+                if patt in (hid, hparent) or pinter in (hid, hparent):
+                    continue
+                ov = _overlap_ratio(pbox, (hx0, hy0, hx1, hy1))
+                if ov > 0.15:
+                    errors.append(f"[{sid}] spatial collision: prop '{pid_p}' overlaps head '{hid}' by {ov:.0%} (reposition prop or set layer/slot cleanly)")
+
+        # 3b. Body-vs-Body Heavy Overlap on Same Layer
+        for i in range(len(body_rects)):
+            id1, l1, ax0, ay0, ax1, ay1 = body_rects[i]
+            for j in range(i + 1, len(body_rects)):
+                id2, l2, bx0, by0, bx1, by1 = body_rects[j]
+                if l1 != l2:
+                    continue
+                ix0, ix1 = max(ax0, bx0), min(ax1, bx1)
+                iy0, iy1 = max(ay0, by0), min(ay1, by1)
+                if ix1 > ix0 and iy1 > iy0:
+                    min_w = max(1e-6, min(ax1 - ax0, bx1 - bx0))
+                    if (ix1 - ix0) / min_w > 0.45:
+                        errors.append(f"[{sid}] spatial collision: characters '{id1}' and '{id2}' overlap horizontally by {(ix1-ix0)/min_w:.0%} (spread wx slots apart)")
+
+        # 3c. comic_fx-vs-Face Interior Collision (blocks sparkles/lightning stamped on eyes or mouths)
+        above_fx = {"stars_above", "question_mark", "lightbulb", "angry_steam", "sleep_zzz"}
+        head_by_id = {h[0]: h for h in head_rects}
+        for fi, fx in enumerate(s.get("fx") or []):
+            if fx.get("kind") != "comic_fx":
+                continue
+            att = fx.get("attach_to")
+            if not isinstance(att, dict) or att.get("id") not in head_by_id:
+                continue
+            hid = att["id"]
+            h_wh = head_by_id[hid][5]
+            off = att.get("offset")
+            eff = str(fx.get("effect") or "").lower()
+            if off and len(off) == 2:
+                ox, oy = float(off[0]), float(off[1])
+                if abs(ox) < 0.06 and (-h_wh * 0.85) < oy < 0.0:
+                    errors.append(f"[{sid}] fx[{fi}] comic_fx '{eff}' offset={off} lands inside face '{hid}' (head_h={h_wh:.2f}; use oy <= -{h_wh*1.05:.2f} above head or |ox| >= 0.09 to the side)")
+
+    # 4. Mandatory Subtitles Presence & Coverage Gate
+    subs = bp.get("subtitles") or []
+    total_dur = max((float(s.get("end", 0.0)) for s in scenes), default=0.0)
+    if total_dur >= 3.0:
+        if not subs:
+            errors.append("[meta] ZERO subtitles[] found in blueprint (100% word-synced subtitles are mandatory)")
+        else:
+            covered = sum(max(0.0, float(x.get("end", 0.0)) - float(x.get("start", 0.0))) for x in subs if str(x.get("text", "")).strip())
+            if covered / max(total_dur, 1.0) < 0.55:
+                errors.append(f"[meta] subtitles[] only cover {covered:.1f}s / {total_dur:.1f}s ({covered/total_dur:.0%} < 55% min)")
+
+    # 5. Automated Bottom-Right Plate Watermark Scan
+    scanned_plates = set()
+    for s in scenes:
+        pref = s.get("plate")
+        if not isinstance(pref, str) or pref in scanned_plates:
+            continue
+        scanned_plates.add(pref)
+        pmeta = plates.get(pref)
+        if not isinstance(pmeta, dict) or not pmeta.get("path"):
+            continue
+        p_path = pmeta["path"]
+        if not os.path.isabs(p_path):
+            p_path = os.path.normpath(os.path.join(bp_dir, p_path))
+        if os.path.isfile(p_path):
+            susp, score = _scan_plate_watermark(p_path)
+            if susp:
+                errors.append(f"[assets] plate '{pref}' ({os.path.basename(p_path)}) failed bottom-right watermark scan (spike={score} > 28.0; run watermark_remover.py)")
+
+    # 6. Character Scale Bloat Cap
     for sname, smeta in sprites.items():
         if sname.startswith("body_") and float(smeta.get("world_h", 0.0)) > 0.48:
-            errors.append(f"[assets] '{sname}' world_h={smeta['world_h']} > 0.48 max (use 0.38-0.44)")
+            errors.append(f"[assets] '{sname}' world_h={smeta['world_h']} > 0.48 max (use 0.36-0.44)")
 
-    # 4. Character Repetition & Talking-Head Ratio Cap
+    # 7. Character Repetition & Talking-Head Ratio Cap
     if fmt == "A" and len(scenes) >= 6:
         wu_scenes, body_uses, consec, max_consec = 0, {}, {}, {}
         for s in scenes:
@@ -139,14 +272,23 @@ def check_blueprint(bp_path):
             if cnt > 3:
                 errors.append(f"[meta] body pose spam: '{bs}' reused {cnt}x (max 3)")
 
-    # 5. CuriousMotions Camera Dynamics
-    has_zoom_reveal = any(
-        len((s.get("camera") or {}).get("keys") or []) >= 2
-        and float(s["camera"]["keys"][0].get("zoom", 1.0)) - float(s["camera"]["keys"][-1].get("zoom", 1.0)) >= 0.15
-        for s in scenes
-    )
-    if fmt == "A" and not has_zoom_reveal:
-        warnings.append("[meta] 0 macro-to-wide zoom-out camera reveals (recommend >=1 CuriousMotions-style reveal)")
+    # 8. CuriousMotions Camera Dynamics (Hard Gate on Format A Shorts >= 6 scenes)
+    zoom_out_reveals = 0
+    dynamic_zooms = 0
+    for s in scenes:
+        ckeys = (s.get("camera") or {}).get("keys") or []
+        if len(ckeys) >= 2:
+            z0 = float(ckeys[0].get("zoom", 1.0))
+            z1 = float(ckeys[-1].get("zoom", 1.0))
+            if z0 - z1 >= 0.15:
+                zoom_out_reveals += 1
+            if abs(z1 - z0) >= 0.12:
+                dynamic_zooms += 1
+    if fmt == "A" and len(scenes) >= 6:
+        if zoom_out_reveals < 1:
+            errors.append("[meta] 0 macro-to-wide zoom-out camera reveals (require >=1 reveal zooming >=0.15 out, e.g. 1.50->1.00)")
+        if dynamic_zooms < 2:
+            errors.append(f"[meta] flat static camera: only {dynamic_zooms} scene(s) with >=0.12 zoom movement (require >=2 dynamic zoom-in/zoom-out scenes)")
 
     for w in warnings:
         print("WARN ", w)

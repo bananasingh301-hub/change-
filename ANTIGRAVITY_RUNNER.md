@@ -13,27 +13,30 @@ Lean browser-orchestration playbook for Antigravity. Gemini handles all research
    ```
 3. Wait for Gemini to finish, then capture the `<slug>`, Drive folder path, and `prompts.json` list.
 
+*(Optional fast path for quick prototypes without Google Flow: ask Gemini to run Phase 1 + Phase 2 end-to-end using native image generation.)*
+
 ---
 
 ## 2. Generate Unlimited Full-Res Images in Google Flow
 
 1. Open `https://flow.google.com` in a new browser tab using the logged-in Google profile.
 2. Generate every prompt from `prompts.json` one by one at its requested `aspect_ratio`.
-3. Download each generated image and rename it to its exact `filename` from `prompts.json`.
+3. Download each generated image as standard PNG or JPG (**under 10 MB per file** so Drive fetches cleanly in Phase 2) and rename it to its exact `filename` from `prompts.json`.
 
 ---
 
 ## 3. Upload Assets to Google Drive
 
 1. Upload all downloaded images into `Video_Pipeline/projects/<slug>/raw_assets/` on Google Drive (via Google Drive for Desktop sync folder, `rclone`, `gdrive`, or Drive web upload).
-2. Verify the uploaded file count in `Video_Pipeline/projects/<slug>/raw_assets/` matches `prompts.json`.
+2. Verify the uploaded file count in `Video_Pipeline/projects/<slug>/raw_assets/` matches `prompts.json` and every file is `< 10 MB`.
 
 ---
 
-## 4. Run Phase 2 in the SAME Gemini Chat & Notify User
+## 4. Run Phase 2 in the SAME Gemini Chat (Including Stage 7.5 Regen Loop)
 
 1. Return to the **same** Gemini chat from Step 1 and send:
    ```text
-   Run curious-video-producer Phase 2 for <slug>. All images are uploaded to Google Drive at Video_Pipeline/projects/<slug>/raw_assets/. Fetch them and Video_Pipeline/audio_library/, animate, run visual QA, master audio at -14 LUFS, upload the final MP4 to Video_Pipeline/outbox/, and share the link.
+   Run curious-video-producer Phase 2 for <slug>. All images are uploaded to Google Drive at Video_Pipeline/projects/<slug>/raw_assets/. Fetch them and Video_Pipeline/audio_library/, pass Stage 7.5 Asset QC, pass anti_slop_gates.py (spatial collisions, subtitles, watermarks, camera dynamics) + Audio SNR (>= 18 dB, -14 LUFS), pass the Stage 9.5 100% Mute-Test Frame-by-Frame Audit, upload the final MP4 to Video_Pipeline/outbox/, and share the link.
    ```
-2. Wait for Gemini's final confirmation and Drive MP4 link, then notify the user that the video is ready.
+2. **If Gemini pauses at Stage 7.5 with `regen_prompts.json`:** Regenerate *only* those flagged filenames in Google Flow, overwrite them in `Video_Pipeline/projects/<slug>/raw_assets/`, and reply in the same Gemini chat: `Regenerated and uploaded the flagged assets—resume Phase 2.`
+3. Wait for Gemini's final confirmation and Drive MP4 link, then notify the user that the video is ready.

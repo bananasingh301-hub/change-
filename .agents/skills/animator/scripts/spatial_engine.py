@@ -146,7 +146,7 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool, neck_anchors: dict
             ),
         )
         framing = a.get("framing")
-        default_wh = 0.74 if framing == "waist_up" else (0.82 if framing == "thigh_up" else 0.34)
+        default_wh = 0.40 if framing == "waist_up" else (0.44 if framing == "thigh_up" else 0.34)
         world_h_val = float(a.get("world_h", default_wh))
         scale_val = float(a.get("scale", 1.0))
         est_wh = world_h_val * scale_val
@@ -270,15 +270,16 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool, neck_anchors: dict
             p_asp = float(pinfo["aspect"])
             p_anc = pinfo["anchor"]
             off_x = (float(na["neck_x"]) - float(p_anc[0])) * p_wh * p_asp * aspect_ratio_wh
-            off_y = (float(na["neck_y"]) - float(p_anc[1])) * p_wh
-            solved_entry["attach_to"] = {"id": pid, "offset": [round(off_x, 4), round(off_y, 4)]}
+            neck_pad = max(0.036, 0.095 * p_wh)
+            off_y = (float(na["neck_y"]) - float(p_anc[1])) * p_wh + neck_pad
+            solved_entry["attach_to"] = {"id": pid, "use_neck_uv": True, "lock_camera": True, "neck_pad": round(neck_pad, 4), "offset": [round(off_x, 4), round(off_y, 4)]}
             solved_entry["wx"] = round(pinfo["wx"] + off_x * pinfo["scale"], 3)
             solved_entry["wy"] = round(pinfo["wy"] + off_y * pinfo["scale"], 3)
             if "anchor" not in a:
                 solved_entry["anchor"] = [0.5, 0.92]
             if "world_h" not in a:
                 h_asp = float(solved_by_id[a["id"]]["aspect"])
-                rec_rel = float(na.get("recommended_head_width_rel_body") or (float(na.get("shoulder_w_frac", 0.7)) * 0.50))
+                rec_rel = float(na.get("recommended_head_width_rel_body") or (float(na.get("shoulder_w_frac", 0.7)) * 0.40))
                 head_wh = rec_rel * p_wh * (p_asp / max(h_asp, 0.1))
                 solved_entry["world_h"] = round(head_wh, 3)
 

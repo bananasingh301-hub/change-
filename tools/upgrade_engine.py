@@ -2,9 +2,9 @@
 """
 Idempotent engine upgrade script for bananasingh301-hub/change-.
 Applies permanent CuriousMotions Anti-Slop upgrades to:
-  - animlib.py: live neck_uv head-on-neck pinning (zero drift/double-flip)
+  - animlib.py: live neck_uv head-on-neck pinning with body-scaled collar tuck (zero hollow neck gaps)
   - render.py: grounded directional cutout drop-shadows for characters/props
-  - motion_cards.py: universal _fit_font() auto-shrink (zero clipped card text)
+  - motion_cards.py: universal _fit_font() auto-shrink + smart head-top comic_fx anchoring (zero FX on eyes/mouths)
   - mix_audio.py: -21 dB ducked BGM bed, -12 dB open, -4.5 dB vocal pocket at 2.2 kHz
 """
 import os
@@ -17,7 +17,7 @@ def patch_file(rel_path, marker, replacements):
     with open(p, "r", encoding="utf-8") as f:
         src = f.read()
     if marker in src:
-        print(f"[SKIP] {rel_path} already upgraded")
+        print(f"[SKIP] {rel_path} already upgraded ({marker})")
         return
     for old, new in replacements:
         if old not in src:
@@ -26,13 +26,13 @@ def patch_file(rel_path, marker, replacements):
         src = src.replace(old, new, 1)
     with open(p, "w", encoding="utf-8") as f:
         f.write(src)
-    print(f"[OK]   Upgraded {rel_path}")
+    print(f"[OK]   Upgraded {rel_path} ({marker})")
 
 
 def main():
     patch_file(
         ".agents/skills/animator/scripts/animlib.py",
-        "use_neck_uv",
+        "max(0.036, 0.095 * p_wh)",
         [(
             '            off = att.get("offset", [0.0, 0.0])\n'
             '            ox = (-float(off[0]) if ps["flip"] else float(off[0])) * ps["scale"] * ps["sx"]\n'
@@ -41,12 +41,13 @@ def main():
             '            p_meta = sprites.get(p_sname, {}) if p_sname else {}\n'
             '            if (att.get("use_neck_uv") or ("offset" not in att and "neck_uv" in p_meta)) and "neck_uv" in p_meta:\n'
             '                nx, ny = p_meta["neck_uv"]\n'
-            '                p_wh = float(p_meta.get("world_h", 0.44))\n'
+            '                p_wh = float(p_meta.get("world_h", 0.40))\n'
             '                p_asp = float(p_meta.get("aspect", 0.75))\n'
             '                canvas_asp = (H / float(W)) if (W and H) else (1920.0 / 1080.0)\n'
             '                bw_wx = p_wh * p_asp * canvas_asp\n'
             '                base_ox = (float(nx) - 0.5) * bw_wx\n'
-            '                base_oy = -(1.0 - float(ny)) * p_wh + float(att.get("neck_pad", 0.012))\n'
+            '                default_pad = max(0.036, 0.095 * p_wh)\n'
+            '                base_oy = -(1.0 - float(ny)) * p_wh + float(att.get("neck_pad", default_pad))\n'
             '                ox = (-base_ox if ps["flip"] else base_ox) * ps["scale"] * ps["sx"]\n'
             '                oy = base_oy * ps["scale"] * ps["sy"]\n'
             '            else:\n'
@@ -88,6 +89,26 @@ def main():
                 '        d.text((m + (tile_w - lw) / 2.0, m + max(2, int((hdr_h - l_px) * 0.42))), lbl_s, font=f_l, fill=WHITE_RGBA)'
             ),
         ],
+    )
+    patch_file(
+        ".agents/skills/animator/scripts/motion_cards.py",
+        "_fx_head_top_safe",
+        [(
+            '        off = att.get("offset") or [0.0, -0.06]\n'
+            '        cx, cy = world_to_screen(st_t["wx"] + float(off[0]), st_t["wy"] + float(off[1]), cam_layer, W, H)',
+            '        # _fx_head_top_safe: anchor comic_fx above head crown (not chin-0.06 onto eyes/mouths)\n'
+            '        t_sname = st_t.get("sprite_override") or t_act.get("sprite") or ((t_act.get("poses") or [{}])[0].get("sprite"))\n'
+            '        t_meta = sprites_meta.get(t_sname, {}) if (sprites_meta and t_sname) else {}\n'
+            '        t_wh = float(t_act.get("world_h") or t_meta.get("world_h") or 0.16) * float(st_t.get("scale", 1.0))\n'
+            '        is_head = (t_act.get("role") == "character_head") or (float((t_act.get("anchor") or t_meta.get("anchor") or [0.5, 0.5])[1]) >= 0.78)\n'
+            '        if "offset" in att and att["offset"]:\n'
+            '            off = [float(att["offset"][0]), float(att["offset"][1])]\n'
+            '            if is_head and abs(off[0]) < 0.06 and (-t_wh * 0.85) < off[1] < 0.0:\n'
+            '                off[1] = -(t_wh * 1.12)\n'
+            '        else:\n'
+            '            off = [0.0, -(t_wh * 1.12)] if is_head else [0.0, -0.08]\n'
+            '        cx, cy = world_to_screen(st_t["wx"] + off[0], st_t["wy"] + off[1], cam_layer, W, H)'
+        )],
     )
     patch_file(
         ".agents/skills/animator/scripts/render.py",
