@@ -8,7 +8,7 @@ Subcommands:
         1. 2D vs Z-axis projection lock (no horizontal 2D sprites crossing z_perspective plates)
         2. Card-vs-Face (character_head) bounding-box overlap detection (>12% = FAIL)
         3. Character scale bloat cap (waist-up body world_h <= 0.48)
-        4. Character repetition & talking-head ratio cap (<=60% waist-up scenes, <=3 consec, <=4 body reuse)
+        4. Character repetition & talking-head ratio cap (<=55% waist-up scenes, <=2 consec, <=3 body reuse)
         5. CuriousMotions camera dynamics check (warns if 0 macro-to-wide zoom-out reveals)
 
   qa-sheets <video.mp4> <animation_blueprint.json> <out_dir>
@@ -130,14 +130,14 @@ def check_blueprint(bp_path):
             for cid in chars_in_s:
                 consec[cid] = consec.get(cid, 0) + 1
                 max_consec[cid] = max(max_consec.get(cid, 0), consec[cid])
-        if wu_scenes / len(scenes) > 0.60:
-            errors.append(f"[meta] talking-head bloat: {wu_scenes}/{len(scenes)} ({wu_scenes/len(scenes):.0%}) > 60% max")
+        if wu_scenes / len(scenes) > 0.55:
+            errors.append(f"[meta] talking-head bloat: {wu_scenes}/{len(scenes)} ({wu_scenes/len(scenes):.0%}) > 55% max")
         for cid, mc in max_consec.items():
-            if mc > 3:
-                errors.append(f"[meta] character repetition: '{cid}' in {mc} consecutive scenes (max 3)")
+            if mc > 2:
+                errors.append(f"[meta] character repetition: '{cid}' in {mc} consecutive scenes (max 2)")
         for bs, cnt in body_uses.items():
-            if cnt > 4:
-                errors.append(f"[meta] body pose spam: '{bs}' reused {cnt}x (max 4)")
+            if cnt > 3:
+                errors.append(f"[meta] body pose spam: '{bs}' reused {cnt}x (max 3)")
 
     # 5. CuriousMotions Camera Dynamics
     has_zoom_reveal = any(
@@ -166,7 +166,9 @@ def qa_sheets(video_path, bp_path, out_dir):
     fps = cap.get(cv2.CAP_PROP_FPS)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     batch_sz = 10
-    tw, th = 270, 480
+    vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1080
+    vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 1920
+    tw, th = (480, 270) if vw > vh else (270, 480)
     for b_idx in range(0, len(scenes), batch_sz):
         sl = scenes[b_idx:b_idx + batch_sz]
         samples = []

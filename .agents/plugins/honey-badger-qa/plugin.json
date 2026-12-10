@@ -1,6 +1,6 @@
 {
   "name": "honey-badger-qa",
-  "displayName": "Honey Badger Spatial & Visual QA",
-  "version": "1.0.0",
-  "description": "Permanent independent read-only subagents (spatial-planner before animator, visual-qa-director after preview rendering) for the Honey Badger 2.5D animation pipeline."
+  "displayName": "Honey Badger Asset & Visual QA",
+  "version": "2.0.0",
+  "description": "Permanent independent read-only subagents (asset-qc-director at Stage 7.5 before animation, visual-qa-director at Stage 9.5 for 100% Mute-Test Frame-by-Frame Audit before Drive upload) for the Honey Badger 2.5D Mixed-Media Kinetic Collage pipeline."
 }
