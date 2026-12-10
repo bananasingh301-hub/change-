@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-youtube_research.py - Live YouTube Data API v3 demand & format-gap checker for topic-selector.
+youtube_research.py - Live YouTube Data API v3 demand, outlier-ratio & format-gap checker for topic-selector.
 
 Automatically loads the API key from:
   1. --api-key CLI argument
@@ -8,8 +8,8 @@ Automatically loads the API key from:
   3. Local key files in CWD, repo root, or E:\\google vids:
      YOUTUBE_API_KEY_shivansh, YOUTUBE_API_KEY_shivansh.txt, YOUTUBE_API_KEY, .env
 
-Usage:
-  python .agents/skills/topic-selector/scripts/youtube_research.py "man who mailed himself in a crate" --max 10
+If no API key is present (e.g., cloud sandbox), exits cleanly with JSON status "no_api_key"
+so the caller can fall back to youtube_mcp:search + google:search.
 """
 import argparse
 import json
@@ -124,12 +124,14 @@ def search_topic(query: str, api_key: str, max_results: int = 10) -> dict:
     ]
     if not video_ids:
         return {
+            "status": "ok",
             "query": query,
             "total_checked": 0,
             "shorts_count": 0,
             "long_count": 0,
             "max_short_views": 0,
             "max_long_views": 0,
+            "max_outlier_ratio": 0.0,
             "shorts_saturated": False,
             "videos": [],
         }
@@ -142,6 +144,29 @@ def search_topic(query: str, api_key: str, max_results: int = 10) -> dict:
             "key": api_key,
         },
     )
+
+    # Fetch channel subscriber counts to compute true Outlier Ratio (views / subscribers)
+    channel_ids = sorted({
+        item.get("snippet", {}).get("channelId", "")
+        for item in vr.get("items", [])
+        if item.get("snippet", {}).get("channelId")
+    })
+    subs_map: dict[str, int] = {}
+    if channel_ids:
+        cr = yt_get(
+            "channels",
+            {
+                "part": "statistics",
+                "id": ",".join(channel_ids),
+                "key": api_key,
+            },
+        )
+        for ch in cr.get("items", []):
+            cid = ch.get("id")
+            sc = int(ch.get("statistics", {}).get("subscriberCount", 0) or 0)
+            if cid:
+                subs_map[cid] = sc
+
     videos = []
     for item in vr.get("items", []):
         snip = item.get("snippet", {})
@@ -149,15 +174,24 @@ def search_topic(query: str, api_key: str, max_results: int = 10) -> dict:
         cd = item.get("contentDetails", {})
         dur_s = parse_iso_duration(cd.get("duration", ""))
         views = int(stats.get("viewCount", 0) or 0)
-        is_short = 0 < dur_s <= 61
+        title = snip.get("title", "")
+        desc = snip.get("description", "")
+        cid = snip.get("channelId", "")
+        subs = subs_map.get(cid, 0)
+        outlier_ratio = round(views / max(subs, 1), 2) if subs > 0 else 0.0
+
+        # Modern YouTube Shorts support up to 180s; classify <=61s OR <=180s tagged #short
+        is_short = (0 < dur_s <= 61) or (0 < dur_s <= 180 and "#short" in f"{title} {desc}".lower())
         videos.append({
             "video_id": item.get("id"),
-            "title": snip.get("title", ""),
+            "title": title,
             "channel": snip.get("channelTitle", ""),
+            "subscribers": subs,
             "published_at": (snip.get("publishedAt") or "")[:10],
             "duration_s": dur_s,
             "format": "Short" if is_short else "Long",
             "views": views,
+            "outlier_ratio": outlier_ratio,
             "url": f"https://www.youtube.com/watch?v={item.get('id')}",
         })
 
@@ -165,21 +199,25 @@ def search_topic(query: str, api_key: str, max_results: int = 10) -> dict:
     shorts = [v for v in videos if v["format"] == "Short"]
     longs = [v for v in videos if v["format"] == "Long"]
     high_view_shorts = [v for v in shorts if v["views"] >= 500_000]
+    best_outlier = max(videos, key=lambda v: v["outlier_ratio"], default=None)
 
     return {
+        "status": "ok",
         "query": query,
         "total_checked": len(videos),
         "shorts_count": len(shorts),
         "long_count": len(longs),
         "max_short_views": max((v["views"] for v in shorts), default=0),
         "max_long_views": max((v["views"] for v in longs), default=0),
+        "max_outlier_ratio": best_outlier["outlier_ratio"] if best_outlier else 0.0,
+        "best_outlier_title": best_outlier["title"] if best_outlier else "",
         "shorts_saturated": len(high_view_shorts) >= 2,
         "videos": videos,
     }
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Check YouTube demand & Shorts/Long format gaps via Data API v3.")
+    ap = argparse.ArgumentParser(description="Check YouTube demand, outlier ratio & Shorts/Long format gaps via Data API v3.")
     ap.add_argument("query", help="Topic search query")
     ap.add_argument("--max", type=int, default=10, help="Max results to fetch (default 10)")
     ap.add_argument("--api-key", default=None, help="Optional explicit YouTube Data API v3 key")
@@ -189,10 +227,13 @@ def main():
 
     api_key, source = resolve_api_key(args.api_key, args.config_dir)
     if not api_key:
-        sys.exit(
-            "ERROR: YouTube API key not found. Set YOUTUBE_API_KEY_shivansh env var or place "
-            "YOUTUBE_API_KEY_shivansh in E:\\google vids or repo root."
-        )
+        fallback = {
+            "status": "no_api_key",
+            "query": args.query,
+            "fallback": "Use youtube_mcp:search + google:search for live Shorts saturation and web demand verification.",
+        }
+        print(json.dumps(fallback, indent=2))
+        return
 
     result = search_topic(args.query, api_key, max_results=args.max)
     result["key_source"] = source

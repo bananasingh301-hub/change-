@@ -1,63 +1,71 @@
 ---
 name: topic-selector
-description: Research, validate, and select high-demand, low-competition video topics for stickman explainer videos prioritized around Unhinged True Blunders, Bureaucratic Absurdity, and Bizarre Real-World Incidents using live YouTube Data API v3 research (youtube_research.py) and strict anti-cliche filtering. Use whenever the user asks to find a video topic, pick what video to make next, research viral YouTube ideas, check YouTube format gaps (Shorts vs Long), or generate a topic brief for script-writer. Does NOT write the full script or design scenes.
+description: Discover, score, and validate genuinely fresh, high-retention video topics for Mixed-Media Kinetic Collage YouTube Shorts & explainers using live outlier discovery, YouTube format-gap + outlier-ratio analysis (youtube_research.py or youtube_mcp:search), an Overdone Weird-History Blacklist, and a 40-point Viral + Visual-Playground rubric. Use whenever the user asks to find a video topic, pick what video to make next, research viral YouTube ideas, check YouTube format gaps (Shorts vs Long), or generate a topic brief for script-writer. Does NOT write the full script or design scenes.
 ---
 # Topic Selector
 
-Finds under-covered, high-retention topics using live YouTube Data API v3 data (`youtube_research.py`) and turns the best candidate into a verified brief for `script-writer`. Pipeline position: `topic-selector` -> `script-writer` -> TTS voiceover -> `designer` -> Stage 5 Gatekeeper -> `animator` -> `audio-designer` mux.
+Discovers genuinely fresh, scroll-stopping, visually rich true stories—never recycled LLM listicle clichés—and turns the top validated candidate into a research-backed brief for `script-writer`. Pipeline position: `topic-selector` -> `script-writer` -> TTS voiceover -> `designer` -> Stage 5 Gatekeeper -> `animator` -> `audio-designer` mux.
 
-## Step 1 - Prioritize Unhinged True Blunders (Anti-Cliche Channel Pillars)
+## Step 1 - Live Discovery First (Zero Memory Recycling)
 
-Prioritize **Pillar 1 (Primary Lane)** for 70%+ of uploads. Only pick Pillars 2–4 when they pass the strict Anti-Cliche Filter below:
+**NEVER brainstorm topics purely from parametric memory.** Always run live discovery searches first (web search across Reddit `r/todayilearned`, `r/HobbyDrama`, `r/UnresolvedMysteries`, court/news archives, consumer loophole threads, or recent breakout storytelling videos) to surface **5–8 genuinely fresh candidates** in our high-retention lanes:
 
-1. **Unhinged True Blunders, Bureaucratic Absurdity & Bizarre Real-World Incidents (PRIMARY LANE):** Real historical, engineering, corporate, or everyday disasters where human logic or bureaucracy spiraled out of control (e.g., an athlete mailing himself across the world in a wooden crate, a charity releasing 1.5 million balloons that shut down an airport, a guy buying Google.com for $12, a town where it is literally illegal to die, a bank accidentally wiring $900M).
-2. **Weird, Testable Brain & Perception Glitches:** Specific, lesser-known psychological experiments or sensory misfires viewers can test themselves (e.g., the Strange-Face Illusion, Choice Blindness, Upside-Down Goggles experiment).
-3. **Absurd Survival Math:** Specific extreme survival edge cases driven by real engineering/physics math (e.g., surviving overnight locked inside a bank vault, living undetected inside a giant store, 60-day clockless cave isolation).
-4. **Surreal Everyday Design Traps:** Hidden laws or psychological traps built into everyday spaces (e.g., the Gruen Transfer, fake elevator close-door buttons, why plane cabin lights dim before landing).
+1. **Clever Loopholes & System Exploits (PRIMARY LANE):** Everyday people who legally outsmarted airlines, banks, lotteries, governments, or corporations for absurd rewards (free flights, free VIP meals, tax/coin loopholes, glitch payouts).
+2. **Unhinged Corporate & Bureaucratic Blunders:** Self-inflicted institutional disasters with an escalating twist and ironic public backlash.
+3. **Audacious Cons, Heists & Impostors:** High-charm or hilariously sloppy real scams with vivid physical props and unmistakable human stakes.
+4. **Absurd Survival, Endurance & Everyday Design Traps:** Lesser-known true survival edge cases or hidden psychological/design traps backed by a specific verifiable real-world incident.
 
-### Hard Anti-Cliche Ban (The Zack D. Films Filter)
-- **REJECT** recycled "Top 100 Fun Facts" trivia that 3D medical/science Shorts channels have already squeezed dry (e.g., holding in a sneeze, cracking knuckles, swallowing gum, brain freeze, why we yawn, generic "time slows down when falling").
-- If a candidate is a well-known trivia question, **kill it** unless it is rebuilt around a specific, obscure real-world incident with verifiable names, numbers, and absurd consequences.
+### Hard Overdone-Cliché Blacklist (Automatic REJECT Unless User Explicitly Requests)
+Kill BOTH recycled 3D-science trivia (holding in a sneeze, cracking knuckles, swallowing gum, brain freeze, yawning) AND the over-milked weird-history Shorts clichés that audiences have already seen 50+ times:
+- **BANNED unless explicitly requested:** Hoover Free Flights, Pepsi Harrier Jet, Balloonfest '86, Great Emu War, Victor Lustig / Eiffel Tower, D.B. Cooper, Tarrare, Man Who Bought Google.com for $12, Reg Spiers Mailing Himself in a Crate, Longyearbyen Illegal to Die, Andrew Carlssin Time Traveler, Pizza Bomber, McDonald's Coffee Lawsuit, Operation Paul Bunyan, Michael Malloy.
+- Also check `projects/` in the repo so you never repeat a topic already produced on this channel.
 
-## Step 2 - Live YouTube Data API v3 Validation (`youtube_research.py`)
+## Step 2 - Validate Format Gap & Outlier Velocity
 
-Never guess view counts or Shorts saturation. Run the local YouTube Data API v3 tool on every candidate topic (it automatically reads `YOUTUBE_API_KEY_shivansh` from `E:\google vids`, repo root, or environment variables):
+Check the top 3–4 discovered candidates using `youtube_research.py` (when `YOUTUBE_API_KEY` is available) OR `youtube_mcp:search` + `google:search` (automatic cloud fallback — never guess view counts):
 
 ```bash
 python .agents/skills/topic-selector/scripts/youtube_research.py "<candidate query>" --max 10
 ```
 
-Evaluate every candidate against the **Format-Gap Matrix**:
+Do **NOT** enforce a rigid `1M+ views` floor that kills hidden gems. Instead, evaluate **Format Gap + Outlier Opportunity**:
 
-| What `youtube_research.py` Shows | Decision & Target Format |
+| Signal Found | Decision & Target Format |
 | :--- | :--- |
-| Long video (8+ min) has 200K–5M+ views, `shorts_saturated: false` (no dominant <60s Short) | **GREENLIGHT Format A (Short, 45–60s)** |
-| Viral Short exists, but NO deep 2D/storyteller Long breakdown (5–15 min) | **GREENLIGHT Format B (3–5 min) or Format C (10–15 min)** |
-| `shorts_saturated: true` (2+ Shorts already >= 500K views from 3D trivia/explainer channels) | **REJECT for Format A** (either pivot to Format B/C deep story or pick a fresher topic) |
-| Zero demand across YouTube AND web/Reddit threads | **REJECT** |
+| Proven story interest (Reddit/web buzz OR Long video 50K–5M+ views OR small-channel outlier `views/subs >= 5x`), AND `shorts_saturated: false` (fewer than 2 dominant Shorts `>= 500K` views) | **GREENLIGHT Format A (Short, 45–60s)** |
+| Viral Short exists, but NO deep Mixed-Media storytelling Long breakdown (6–15 min) | **GREENLIGHT Format B (3–5 min) or Format C (10–15 min)** |
+| `shorts_saturated: true` (2+ high-production Shorts already `>= 500K` views) | **REJECT for Format A** (pivot to a fresher angle/format or pick another candidate) |
 
-## Step 3 - Build the Verified Incident & Fact Bank
+## Step 3 - Score Every Candidate on the 40-Point CuriousMotions Viral + Visual Rubric
 
-Run a focused research pass on the winning topic to collect **4 to 6 concrete, verifiable facts** so `script-writer` never relies on pop-science myths or vague filler ("doctors have documented cases"):
-- Exact real-world people, organizations, locations, and mechanisms (never invent dialogue or fake stats).
-- Concrete numbers (dollars, feet, minutes, PSI, temperatures, probabilities).
-- Vivid visual scale comparisons and 4–5 concrete physical props/cutaways the 2D pipeline can animate.
-- The final deadpan twist, loophole, or ironic aftermath.
+Score each of the top 3 candidates strictly out of **40 points** (**greenlight ONLY `32+/40`**):
 
-## Step 4 - Output Format
+1. **2-Second "Wait, WHAT?!" Hook Shock (`/10`):** Does sentence 1 immediately trigger curiosity via human greed, cleverness, humiliation, or an absurd number—with zero leading date?
+2. **3-Beat Twist & Irony Payoff (`/10`):** Does the story have a real **Setup -> Escalating Loophole/Backfire -> Deadpan Ironic Payoff** (reject flat "company made mistake -> lost money" summaries)?
+3. **Mixed-Media Visual Playground (`/10` — CRITICAL):** Does the story naturally supply **6+ distinct, hyper-visual physical settings, crowds, vehicles, maps, or props** for our 2.5D collage pipeline? (Kill abstract legal/finance stories trapped in offices.)
+4. **Freshness & Format-Gap Arbitrage (`/10`):** Is it genuinely under-covered in Shorts (zero blacklist clichés, low Shorts saturation, strong outlier or Reddit/web proof)?
 
-Deliver two clear sections in every response:
+## Step 4 - Build the Verified Incident & Visual Fact Bank
 
-1. **Candidate Evaluation Table:** Compare the top 3 API-checked candidates (`Topic`, `Pillar`, `API View Proof`, `Shorts Saturated?`, `Format Gap`, `Decision`).
+For the #1 winning topic (`>= 32/40`), verify **5 to 6 concrete facts** from primary/reputable web sources so `script-writer` and `designer` never guess:
+- Exact real-world names, locations, dates (for context, never as sentence-1 opener), amounts, and mechanisms.
+- The exact 3-beat narrative arc (Hook -> Twist/Escalation -> Ironic Payoff).
+- **6+ Concrete Visual Props / Settings** mapped directly for `designer` (e.g., VIP airport lounge buffet, boarding-pass date-change loop, shocked airline clerk, 100% refund receipt).
+
+## Step 5 - Output Format
+
+1. **Candidate Evaluation Table:** Compare the top 3 live-discovered candidates side-by-side (`Topic`, `Lane`, `YouTube/Web Proof & Gap`, `Hook /10`, `Twist /10`, `Visual /10`, `Gap /10`, `Total /40`, `Decision`).
 2. **Winning `script-writer` Brief:**
-   - **Topic Title and Pillar**
-   - **YouTube API Validation Proof:** Exact top video title, channel, view count, duration, and format gap returned by `youtube_research.py`.
+   - **Topic Title & Lane**
+   - **Validation Proof:** Exact YouTube/web search proof and why the Shorts format gap is wide open.
    - **Target Format:** `Format A (45–60s)`, `Format B (3–5 min)`, or `Format C (10–15 min)`.
-   - **Opening Hook Angle (Zero Leading Date, Story-Matched POV):** A <= 3-second consequence/action hook matching `script-writer` POV (third-person for true stories; second-person `"you"` for hypotheticals/brain glitches) — **NEVER** opening with a year or date.
-   - **Verified Fact Bank:** 4 to 6 concrete verifiable facts, numbers, physical props/gags, and the final deadpan payoff.
+   - **Opening Hook Angle (Zero Leading Date, Story-Matched POV):** A <= 3-second action/consequence hook.
+   - **3-Beat Arc & Verified Fact Bank:** 5–6 concrete verified facts + the ironic payoff.
+   - **Visual Playground Preview:** 6+ distinct physical scenes/props ready for Mixed-Media Kinetic Collage.
 
 ## Gotchas
 
-- Never fabricate YouTube view counts or skip running `youtube_research.py`.
-- Never greenlight recycled 3D-trivia clichés when `shorts_saturated: true`.
+- Never fabricate YouTube view counts, subscriber counts, or Reddit upvote totals—report only verified tool outputs.
+- Never approve a blacklisted overdone cliché unless the user explicitly asks for it.
+- Never greenlight a visually dry office/contract story with `< 7/10` Visual Playground score.
 - Never write the full spoken script inside `topic-selector`; hand off the structured brief to `script-writer`.
