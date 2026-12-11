@@ -2,13 +2,14 @@
 """
 build_subtitles.py - Deterministic zero-token subtitle compiler from words.json.
 
-Eliminates LLM subtitle truncation and mid-video caption gaps by grouping 100% of
-aligned spoken words from words.json into crisp, non-overlapping rhythmic subtitle cues
-(default 1-2 words for fast-paced Format A Shorts, 3-4 words for Format B/C Long-form).
+Groups 100% of aligned spoken words from words.json into crisp, non-overlapping rhythmic
+subtitle cues (default 1-2 words / <=13 chars at y=0.78 for Format A 9:16 Shorts).
+Pass --blueprint to lock every cue strictly inside its scene's [start, end] window so
+zero words ever bleed across scene cuts.
 
 Usage:
   python .agents/skills/animator/scripts/build_subtitles.py projects/<slug>/words.json \
-         --format A --out projects/<slug>/subtitles_seed.json
+         --blueprint projects/<slug>/animation_blueprint.json --format A --out projects/<slug>/subtitles_seed.json
 """
 import argparse
 import json
@@ -36,28 +37,57 @@ def load_words(path: str) -> list[dict]:
     return words
 
 
+def load_scene_windows(bp_path: str | None) -> list[tuple[float, float]]:
+    if not bp_path or not os.path.isfile(bp_path):
+        return []
+    with open(bp_path, "r", encoding="utf-8") as f:
+        bp = json.load(f)
+    wins = []
+    for s in bp.get("scenes") or []:
+        if "start" in s and "end" in s:
+            wins.append((float(s["start"]), float(s["end"])))
+    wins.sort()
+    return wins
+
+
+def _scene_idx_for(t: float, windows: list[tuple[float, float]]) -> int:
+    for i, (s0, s1) in enumerate(windows):
+        if s0 - 1e-4 <= t < s1 - 1e-4:
+            return i
+    if windows and t >= windows[-1][0]:
+        return len(windows) - 1
+    return -1
+
+
 def build_cues(
     words: list[dict],
     portrait: bool = True,
     max_words: int = 2,
-    max_chars: int = 16,
+    max_chars: int = 13,
     pause_break_s: float = 0.45,
+    scene_windows: list[tuple[float, float]] | None = None,
 ) -> list[dict]:
     if not words:
         return []
     size_frac = 0.052 if portrait else 0.048
-    y_pos = 0.74 if portrait else 0.87
+    y_pos = 0.78 if portrait else 0.87
+    windows = scene_windows or []
 
     chunks: list[list[dict]] = []
     cur: list[dict] = []
+    cur_scene = -1
     for w in words:
+        w_mid = 0.5 * (w["start"] + w["end"])
+        w_scene = _scene_idx_for(w_mid, windows) if windows else -1
         if cur:
             prev = cur[-1]
             gap = w["start"] - prev["end"]
             cur_text = " ".join(x["word"] for x in cur)
             cand_text = f"{cur_text} {w['word']}"
+            scene_changed = bool(windows) and (w_scene != cur_scene)
             should_break = (
-                len(cur) >= max_words
+                scene_changed
+                or len(cur) >= max_words
                 or len(cand_text) > max_chars
                 or gap >= pause_break_s
                 or bool(CLAUSE_END_RE.search(prev["word"]))
@@ -65,19 +95,27 @@ def build_cues(
             if should_break:
                 chunks.append(cur)
                 cur = []
+        if not cur:
+            cur_scene = w_scene
         cur.append(w)
     if cur:
         chunks.append(cur)
 
-    # Merge orphan 1-word trailing/mid chunks when safe
+    # Merge orphan 1-word chunks only within the same scene window and max_chars ceiling
     merged: list[list[dict]] = []
     for ch in chunks:
+        same_scene = True
+        if windows and merged:
+            s_prev = _scene_idx_for(0.5 * (merged[-1][-1]["start"] + merged[-1][-1]["end"]), windows)
+            s_cur = _scene_idx_for(0.5 * (ch[0]["start"] + ch[0]["end"]), windows)
+            same_scene = (s_prev == s_cur)
         if (
-            len(ch) == 1
+            same_scene
+            and len(ch) == 1
             and merged
             and len(merged[-1]) < max_words
             and (ch[0]["start"] - merged[-1][-1]["end"]) < 0.35
-            and len(" ".join(x["word"] for x in merged[-1] + ch)) <= max_chars + 2
+            and len(" ".join(x["word"] for x in merged[-1] + ch)) <= max_chars
             and not re.search(r"[.!?]$", merged[-1][-1]["word"])
         ):
             merged[-1].extend(ch)
@@ -87,20 +125,32 @@ def build_cues(
     cues: list[dict] = []
     for idx, ch in enumerate(merged):
         start = ch[0]["start"]
-        end = ch[-1]["end"]
+        end = max(ch[-1]["end"], start + 0.12)
+        if windows:
+            si = _scene_idx_for(0.5 * (ch[0]["start"] + ch[0]["end"]), windows)
+            if 0 <= si < len(windows):
+                s0, s1 = windows[si]
+                start = max(start, s0)
+                end = min(end, s1 - 0.01)
         if idx + 1 < len(merged):
             next_start = merged[idx + 1][0]["start"]
             if end > next_start - 0.01:
-                end = max(start + 0.08, round(next_start - 0.01, 3))
+                end = max(start + 0.04, round(next_start - 0.01, 3))
+        end = round(max(end, start + 0.04), 3)
+        start = round(start, 3)
         cues.append({
-            "start": round(start, 3),
-            "end": round(max(end, start + 0.12), 3),
+            "start": start,
+            "end": end,
             "text": " ".join(x["word"] for x in ch),
             "style": "normal",
             "size_frac": size_frac,
             "y": y_pos,
             "words": [
-                {"word": x["word"], "start": x["start"], "end": min(x["end"], round(max(end, start + 0.12), 3))}
+                {
+                    "word": x["word"],
+                    "start": round(max(start, min(x["start"], end - 0.02)), 3),
+                    "end": round(max(start + 0.02, min(x["end"], end)), 3),
+                }
                 for x in ch
             ],
         })
@@ -110,17 +160,19 @@ def build_cues(
 def main():
     ap = argparse.ArgumentParser(description="Deterministically build 100%-coverage subtitles[] from words.json.")
     ap.add_argument("words_json", help="Path to aligned words.json")
+    ap.add_argument("--blueprint", default=None, help="Optional animation_blueprint.json to lock cues inside scene windows")
     ap.add_argument("--format", choices=["A", "B", "C"], default="A", help="Video format (A=9:16 portrait, B/C=16:9 landscape)")
     ap.add_argument("--max-words", type=int, default=None, help="Max words per cue (default 2 for Format A Shorts, 4 for Format B/C)")
-    ap.add_argument("--max-chars", type=int, default=None, help="Max characters per cue (default 16 for Format A, 36 for Format B/C)")
+    ap.add_argument("--max-chars", type=int, default=None, help="Max characters per cue (default 13 for Format A, 36 for Format B/C)")
     ap.add_argument("--out", required=True, help="Output JSON path (or '-' for stdout)")
     args = ap.parse_args()
 
     portrait = args.format == "A"
     max_words = args.max_words if args.max_words is not None else (2 if portrait else 4)
-    max_chars = args.max_chars if args.max_chars is not None else (16 if portrait else 36)
+    max_chars = args.max_chars if args.max_chars is not None else (13 if portrait else 36)
     words = load_words(args.words_json)
-    cues = build_cues(words, portrait=portrait, max_words=max_words, max_chars=max_chars)
+    windows = load_scene_windows(args.blueprint)
+    cues = build_cues(words, portrait=portrait, max_words=max_words, max_chars=max_chars, scene_windows=windows)
 
     if args.out == "-":
         print(json.dumps(cues, indent=2))
