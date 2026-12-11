@@ -2,10 +2,17 @@
 
 Whenever the user asks to **"make a video"** (with or without a topic or format override), create `projects/<YYYY-MM-DD_slug>/` with a `state.json` checkpoint tracker and execute **Stages 1 through 9.5** sequentially—always reading the live `.agents/skills/*/SKILL.md` and `honey_badger_brand/` specs from this repo as the single source of truth. Always resume from the last completed stage in `state.json` if interrupted.
 
+## Supported Formats & Cadence
+
+- **Format A (Shorts, 9:16 `1080x1920`):** Strictly **35–45 seconds** (`2.0–2.5s` scenes), 0 random 2D stickman cameos (pure cohesive editorial collage).
+- **Format B (Mid-Form, 16:9 `1920x1080`):** **1–5 minutes** (every 2 days).
+- **Format C (Long-Form, 16:9 `1920x1080`):** **10 minutes** (every 4 days; unlocks 8+ min mid-roll ads and Shorts Related Video funnel).
+
 ## Single Source of Truth
 
 - **Visual Style & 4-Layer Sandwich:** `honey_badger_brand/style_lock.md` & `honey_badger_brand/animation_pipeline.md`
 - **Ground-Up Scene Direction & Pre-Drive Mute-Test Rubric:** `honey_badger_brand/SCENE_DIRECTOR_CHECKLIST.md`
+- **Covered Topics Registry:** `covered_topics.md` (never repeat a produced topic)
 - **Stage Skills:** `.agents/skills/{topic-selector,script-writer,designer,animator,audio-designer}/SKILL.md`
 - **Independent QA Subagents:** `.agents/plugins/honey-badger-qa/agents/{asset-qc-director,visual-qa-director}.md`
 
@@ -17,45 +24,24 @@ Whenever the user asks to **"make a video"** (with or without a topic or format 
 
 ## Workspace Map & Shared Assets
 
-- `.agents/skills/topic-selector/scripts/youtube_research.py` — Runs 3 distinct keyword searches per topic on YouTube Data API v3; drops any topic with `> 2` existing videos.
+- `.agents/skills/topic-selector/scripts/youtube_research.py` — Checks `covered_topics.md` first, runs 3 distinct keyword searches per topic on YouTube Data API v3, and drops a topic ONLY if `> 2` animated/explainer Shorts were posted in the last 6 months.
 - `.agents/skills/animator/scripts/asset_qc.py` — Stage 7.5 `2x2`/`3x2` head expression sheet slicer (`slice-grid`), OpenCV photo-body collar calibrator (`detect-neck`), and 3-sheet PNG cross-verification builder (`build-sheets`).
-- `.agents/skills/animator/scripts/render.py`, `animlib.py`, `motion_cards.py`, `validate_blueprint.py`, `spatial_engine.py`, `build_subtitles.py`, `chroma.py`, `qa_sheets.py` — Core 2.5D OpenCV/PIL/FFmpeg animation engine (live `neck_uv` pinning, cutout shadows, `_fit_font` cards, `1.0–2.4x` camera zooms, 9:16 portrait spatial solver, scene-locked subtitles, and 100% Mute-Test contact sheets).
+- `.agents/skills/animator/scripts/render.py`, `animlib.py`, `motion_cards.py`, `validate_blueprint.py`, `spatial_engine.py`, `build_subtitles.py`, `chroma.py`, `qa_sheets.py` — Core 2.5D OpenCV/PIL/FFmpeg animation engine (live `neck_uv` pinning, cutout shadows, `_fit_font` cards, `1.0–2.4x` camera zooms, 9:16 + 16:9 spatial solver, scene-locked subtitles, and 100% Mute-Test contact sheets).
 - `.agents/skills/audio-designer/scripts/index_library.py` & `mix_audio.py` — Local audio indexing and LUFS-normalized `-14 dB` ducked BGM mixing (`-14.0 ± 0.5 LUFS`, `-1.0 dBTP`, `final_audio_report.json`).
-- `global_assets/narrator/manifest.json` — Optional mouthless stickman narrator pose anchors (strict quota: **0–2 Format A**, **3 Format B**, **5–6 Format C**; never main cast).
-- `audio_library/manifest.json` — Local SFX, music, and ambience catalog (synced via Google Drive `Video_Pipeline/audio_library/` in cloud runs).
+- `audio_library/manifest.json` & `audio_library/licenses/` — Local SFX, music, ambience catalog and Pixabay `.txt` Content ID license certificates.
+- `global_assets/narrator/manifest.json` — Optional mouthless stickman narrator poses (`0` default for Format A so the editorial collage stays cohesive; optional `0..3` Format B, `0..6` Format C only if visually unified).
 - `tools/watermark_remover.py`, `tools/merge_vo.py` — Watermark cleaning and 48 kHz VO stitching.
-
-## State Checkpoint (`projects/<YYYY-MM-DD_slug>/state.json`)
-
-```json
-{
-  "slug": "",
-  "format": "A",
-  "stage_1_done": false,
-  "stage_2_done": false,
-  "stage_3_done": false,
-  "stage_4_done": false,
-  "stage_5_done": false,
-  "stage_5_approved": false,
-  "stage_6_done": false,
-  "stage_7_done": false,
-  "stage_7_5_qc_approved": false,
-  "stage_8_done": false,
-  "stage_9_done": false,
-  "stage_9_5_mute_test_approved": false
-}
-```
 
 ## Pipeline Stages (1 through 9.5)
 
-1. **Stage 1 — Topic Selection (`topic-selector`):** Follow `.agents/skills/topic-selector/SKILL.md` (live discovery first, Overdone-Cliché Blacklist, **3 different keyword searches** per topic via `youtube_research.py` or `youtube_mcp:search`—drop if `> 2` videos exist, 40-point rubric `>= 32/40`). Save `#1` brief to `projects/<slug>/topic_brief.md` (`stage_1_done: true`).
-2. **Stage 2 — Script Writing (`script-writer`):** Follow `.agents/skills/script-writer/SKILL.md` (`7–11 word` / `<= 2.5s` *in medias res* action hook with zero leading dates or passive bio warmups, `8–16 word` TTS-breath sentences, midpoint re-hook, TTS-safe spelled-out numbers, `<= 10-word` snap-cut/loop closer). Save to `projects/<slug>/script.txt` (`stage_2_done: true`).
-3. **Stage 3 — Voiceover Generation:** Generate punchy narration (`Puck` TTS or local `.wav` chunks merged via `tools/merge_vo.py` with `<= 0.03s` Frame-0 lead trim and `<= 0.10s` final-chunk tail trim), normalize to `-15 LUFS` mono 48 kHz `projects/<slug>/voiceover.wav` (`stage_3_done: true`).
-4. **Stage 4 — Word Alignment:** Run Whisper + `animlib.py align-words` -> `projects/<slug>/words.json` (`stage_4_done: true`).
-5. **Stage 5 — Ground-Up Visual Direction (`designer`) & `@shot-list-gatekeeper`:** Follow `.agents/skills/designer/SKILL.md` and `SCENE_DIRECTOR_CHECKLIST.md` Part 1 (Format A scenes **2.0–2.5s**, Frame-0 mid-action `s01` with zero empty-room warmup or stickman intro, deep `1.0–2.4x` zoom & panoramic multi-zone contrast choreography plus slow pushes, calibrated waist-up bodies & head-to-shoulder ratio `0.36–0.44`). Output `scene_blueprint.json` + `prompts.json` and pass the 1-line-per-scene shot list through `@shot-list-gatekeeper` until `VERDICT: APPROVED` (`stage_5_done: true`, `stage_5_approved: true`).
-6. **Stage 6 — Image Generation:** Generate all `prompts.json` plates and `#FF00FF` sprites via Google Flow (Antigravity Drive bridge) or native image generation, unpacking into `projects/<slug>/raw_assets/` (`stage_6_done: true`).
-7. **Stage 7 — Watermark Removal, Sheet Slicing & Neck Calibration:** Clean raw assets (`tools/watermark_remover.py`), key single `#FF00FF` sprites (`chroma.py key`), slice `2x2`/`3x2` head sheets (`asset_qc.py slice-grid`), and calibrate collar anchors (`asset_qc.py detect-neck`) (`stage_7_done: true`).
-8. **Stage 7.5 — MANDATORY Asset Noun-Integrity & PNG Cross-Verification Gate:** Run `asset_qc.py build-sheets` and audit `qc_01_heads_grid.png`, `qc_02_rig_mounts.png`, and `qc_03_plates_watermarks.png` via `asset-qc-director` against `SCENE_DIRECTOR_CHECKLIST.md` Part 2. Stage 8 is BLOCKED until `ASSET_QC_VERDICT: APPROVED` (`stage_7_5_qc_approved: true`).
-9. **Stage 8 — 2.5D Kinetic Animation & Silent Render (`animator`):** Follow `.agents/skills/animator/SKILL.md`. Compile 4-layer `animation_blueprint.json` (Format A `2.0–2.5s` scenes, live pixel-locked `neck_uv` pinning, `cutout_shadow: true`, `_fit_font` cards, scene-locked `build_subtitles.py --blueprint`, `1.0–2.4x` camera zooms + slow pushes, per-video `custom_fx.py`), pass `validate_blueprint.py` (`0 error(s)`), and render `silent.mp4` + `events.json` (`stage_8_done: true`).
-10. **Stage 9 — Sound Design & Mastering (`audio-designer`):** Follow `.agents/skills/audio-designer/SKILL.md`. Render `-14.0 ± 0.5 LUFS` / `-1.0 dBTP` master (`-14.0 dB` ducked BGM under VO, `-10.0 dB` open, `-4.5 dB` vocal pocket at `2.2 kHz`, Frame-0 audio punch `in_fade <= 0.05s`, Format A outro tail `<= 0.25s`) via `mix_audio.py`, inspect `final_audio_report.json`, and mux `final.mp4` (`stage_9_done: true`).
-11. **Stage 9.5 — MANDATORY Pre-Drive 100% Mute-Test Critic Audit (HARD BLOCKER):** Run `qa_sheets.py --full-video final.mp4 --blueprint animation_blueprint.json --out-prefix qa_sheets` (`25%` and `75%` across **100% of scenes**), inspect every batch sheet via `visual-qa-director` against the 6-point rubric in `SCENE_DIRECTOR_CHECKLIST.md` Part 3, and fix/re-render any failing scene BEFORE uploading `final.mp4` to Google Drive `Video_Pipeline/outbox/` (`stage_9_5_mute_test_approved: true`).
+1. **Stage 1 — Topic Selection (`topic-selector`):** Check `covered_topics.md` (never repeat), enforce the **3 Tier-1 Pillars** (*Absurd Corporate Backfires*, *Bizarre Legal & Tax Loopholes*, *Accidental Billion-Dollar Mistakes*) + **Mass-Recognizable Anchor Rule** (famous brands/places/people/blunders only), and run 3 keyword searches via `youtube_research.py` (drop only if `> 2` animated/explainer Shorts posted in the last 6 months). Save `#1` brief to `projects/<slug>/topic_brief.md`.
+2. **Stage 2 — Script Writing (`script-writer`):** Deadpan spoken script (`7–11 word` / `<= 2.5s` direct-action hook, zero leading dates, Format A `35–45s` / `95–130 words`, Format B `1–5m`, Format C `10m` / `1,550–1,750 words`, `<= 10-word` snap-cut closer + `pinned_comment.txt` dilemma question).
+3. **Stage 3 — Voiceover Generation:** Human-tuned Google TTS (`Puck` or `Charon`, natural conversational style with `<short pause>` tags, `atempo=1.02–1.05` max), merged via `tools/merge_vo.py` (`-15 LUFS` mono 48 kHz `voiceover.wav`).
+4. **Stage 4 — Word Alignment:** Whisper + `animlib.py align-words` -> `words.json`.
+5. **Stage 5 — Ground-Up Visual Direction (`designer`) & `@shot-list-gatekeeper`:** Format A scenes `2.0–2.5s`, **First 3 Seconds = Direct Action & Instant Clarity**, `1.0–2.4x` zooms & panoramic contrast choreography + slow pushes, visibly **paper-textured/editorial plates** (`AI use: No`), `0` random 2D stickman cameos -> `scene_blueprint.json` + `prompts.json` -> Gatekeeper `APPROVED`.
+6. **Stage 6 — Image Generation:** Generate all `prompts.json` plates and `#FF00FF` sprites -> `raw_assets/`.
+7. **Stage 7 — Asset Prep:** `watermark_remover.py` -> `chroma.py key` -> `asset_qc.py slice-grid` -> `asset_qc.py detect-neck`.
+8. **Stage 7.5 — Asset QC Gate:** `asset_qc.py build-sheets` -> `asset-qc-director` approves `qc_01`, `qc_02`, `qc_03`.
+9. **Stage 8 — Animation & Silent Render (`animator`):** `spatial_engine.py` (`9:16` Format A, `16:9` Format B/C) + `build_subtitles.py --blueprint` -> `animation_blueprint.json` -> `validate_blueprint.py` (`0 error(s)`) -> `render.py` -> `silent.mp4` + `events.json`.
+10. **Stage 9 — Sound Design & Mastering (`audio-designer`):** `mix_audio.py` (`-14.0 dB` ducked BGM, `-10.0 dB` open, `-4.5 dB @ 2.2 kHz`, `-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`, `<= 0.25s` tail) -> `final_audio_report.json` + `final.mp4`. Archive Pixabay `.txt` certificates in `audio_library/licenses/`.
+11. **Stage 9.5 — Pre-Drive Mute-Test Audit & Pre-Publish Hygiene:** `qa_sheets.py --full-video final.mp4 --blueprint animation_blueprint.json --out-prefix qa_sheets` -> `visual-qa-director` approves 100% of scenes -> upload **Unlisted** first for Studio Copyright Check -> pin **one sharp dilemma question** -> log topic in `covered_topics.md`.
