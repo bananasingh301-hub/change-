@@ -1,45 +1,77 @@
 ---
 name: script-writer
-description: Write high-retention, TTS-safe spoken scripts for kinetic mixed-media explainer videos across Format A Shorts (strictly 35-45s), Format B Mid-Form (1-5 min), and Format C Long-Form (10 min) using deadpan snowball storytelling, zero leading dates, <= 3-second (7-11 word) direct-action hooks, human-paced narration, verified facts only, currency-safe TTS phrasing, and <= 10-word gut-punch snap-cut or loop closers. Output raw TTS-ready paragraphs saved as script.txt.
+description: Write high-retention, TTS-safe multi-voice spoken scripts for Mixed-Media Kinetic Collage explainer videos using the Hook + Breathless Causal-Chain + Multi-Voice Character Interrupts format (direct-action Frame-0 hook with zero leading dates, relentless causal-chain connectors, 2-3 punchy 4-10 word character voice interrupts using distinct Google TTS voices, clear bad guys, emotional stakes & banter, verified facts only, and <= 10-word gut-punch closers). Format A strictly 35-45s (95-130 words). Output speaker-tagged script.txt ready for Stage 3 multi-voice TTS synthesis.
 ---
 # Script Writer
 
-Write high-retention, TTS-safe spoken scripts engineered for **kinetic mixed-media storytelling** (visualizable absurd micro-details, acting characters, crisp UI/data reveals, and deadpan comedic irony). Output **100% raw spoken paragraphs only** — zero headers, zero chapter titles, zero bold labels, zero beat tags, zero camera/lighting metadata, and zero JSON. Ready to copy-paste straight into a voice generator.
+Write high-retention, TTS-safe spoken scripts engineered for **Mixed-Media Kinetic Collage storytelling** using our finalized house format: **Direct-Action Frame-0 Hook + Breathless Causal-Chain Glue + Multi-Voice Character Interrupts**.
 
-## Step 1 - Format, Pacing & Narrative Engine
+## Step 1 - Format Durations & Narrative Engine
 
-- **Format A (Short-Form, strictly 35–45s):** 95–130 spoken words (**~2.6–2.9 words/sec** — NEVER exceed 45 seconds; punchy, human-paced deadpan storytelling with zero bloat).
-- **Format B (Mid-Form, 1–5 min, every 2 days):** 260–850 spoken words (~2.6–2.8 words/sec).
-- **Format C (Long-Form, 10 min target, every 4 days):** 1,550–1,750 spoken words (~2.6–2.8 words/sec; ideal for 8+ min mid-roll ads or bundling 3–4 related stories under one cohesive theme).
+- **Format A (Shorts, 9:16, strictly 35–45s):** **95–130 spoken words** total across narrator + character lines (**~2.6–2.9 words/sec** — NEVER exceed 45 seconds). Include **2–3 punchy character interrupts** (4–10 words each).
+- **Format B (Mid-Form, 16:9, 1–5 min, every 2 days):** **260–850 spoken words** (~2.6–2.8 words/sec) with recurring character interrupts across story beats.
+- **Format C (Long-Form, 16:9, 10 min target, every 4 days):** **1,550–1,750 spoken words** (~2.6–2.8 words/sec; ideal for 8+ min mid-roll ads or bundling 3–4 related stories under one theme).
 
-**The Deadpan Snowball Engine (BAN Choppy AI Summaries, Legal Jargon & Forced Slang):**
-- **Simple, Everyday Visual English (Zero Corporate/Legal Jargon):** Write the way a sharp friend actually speaks. Never use stiff words like *"revenue integrity unit"*, *"paragraph twelve"*, *"revoking"*, or *"companion pass"* — translate them into plain, vivid speech (*"a secret team"*, *"banning him for life"*, *"bring a guest on every flight"*).
-- **Deadpan Over Slang:** Never force cringe internet slang or try-hard profanity. Deliver absurd, outrageous true facts completely straight-faced—the contrast between the calm narrator and the unhinged behavior is what makes it hit.
-- **Unstoppable Causal Snowball Flow:** Chain beats relentlessly with natural storytelling connectors (`so`, `because`, `which is why`, `except`, `then`, `whenever`, `on top of that`, `once`, `and when`) so the viewer's brain never hits a dead stop.
-- **Hyper-Specific Visualizable Micro-Details (THE #1 RULE):** Stack **5–8 concrete, ridiculous, instantly drawable micro-details** back-to-back so every clause hands the animator a clear visual gag.
+**The 4 Pillars of Our House Script Engine:**
+1. **Direct-Action Frame-0 Hook (`<= 3.0s`, Zero Leading Dates):** Launch straight into physical action with instant visual clarity. Never open with a date/year (*"In 1997..."*), passive bio warmup (*"Meet Terry..."*), or filler (*"Did you know..."*).
+2. **Breathless Causal-Chain Glue:** Chain every narrative beat relentlessly with forward-pulling connectors (`because`, `which meant`, `so`, `as soon as`, `until`, `not only... but...`, `except`, `which worked great until`) so the viewer never hits choppy period-stops where they swipe away.
+3. **Multi-Voice Character Interrupts:** Hand the mic to story characters (lawyers, execs, judges, customers, officials) for **2–3 snappy 4–10 word lines** per Format A Short using distinct Google TTS voices. Every interrupt must inject smugness, panic, shock, or deadpan karma—never dry exposition.
+4. **Clear Bad Guys, Emotional Stakes & Banter:** Every script must have clear antagonists/villains, real stakes or karma payoff, and sharp banter—never dry Wikipedia summaries, stiff corporate/legal jargon, or cringe try-hard slang (*"bro"*, *"losing their minds"*). Stack **4–6 hyper-specific, drawable micro-details** back-to-back.
 
-## Step 2 - Universal Script Rules (All Formats)
+## Step 2 - Multi-Voice Script Format & Voice Casting
 
-1. **Raw Spoken Script Only:** Clean narration paragraphs ready for direct TTS paste. Zero headers, bold labels, or JSON.
-2. **Zero Leading Dates + Hard `7–11 Word` (`<= 3.0s`) Direct-Action Hook:**
-   - Sentence 1 MUST be **7 to 11 words max** so the hook finishes and cuts cleanly before `3.0 seconds`.
-   - Open directly on an **active physical verb + unmistakable visual** that any viewer understands instantly—never open with a year/date, passive bio setup, or *"Have you ever wondered..."* filler.
-3. **Escalating Micro-Detail Stack (Middle 60%):** Each new beat escalates absurdity higher than the last, in crisp, single-breath clauses.
-4. **Sharp Midpoint Escalation / Reversal (45–55% Runtime):** Pivot from obsession/scheme to consequence/confrontation (`once...`, `so when...`, `until...`). Ban hype filler (*"Wait, it gets crazier"*).
-5. **Show-Don't-Duplicate Visual Economy:** Describe exact absurd actions, never cheesy clipart similes or robotic LLM tropes (*"Little did they know"*, *"In a world where"*).
-6. **TTS-Safe Text Only & Currency Disambiguation:** Spell every number phonetically; zero digits (`0-9`), zero symbols (`$ £ € ¥ % & @ / #`), zero em/en-dashes. Spell *"British pounds"* explicitly so TTS never reads `lb`.
-7. **Verified Facts Only:** Every outrageous micro-detail must be 100% real and verified from `topic_brief.md` or primary sources.
-8. **Gut-Punch Snap-Cut or Loop Closer (`<= 10 Words`, Zero Legal Footnotes):** End on a hard punchline word (`<= 10 words`) so audio snap-cuts within `0.20–0.25s`, with zero morals or *"Now you know!"* endings.
+Format `script.txt` using clean speaker tags so Stage 3 can synthesize each chunk with its exact Google TTS voice and stitch them seamlessly via `tools/merge_vo.py` (`-15 LUFS` per-chunk loudness matching):
 
-## Step 3 - Final Pre-Delivery Scrub & Pinned Comment Seed
+- `[NARRATOR: Puck]` — Main causal-chain storyteller (dry, witty, human conversational storyteller).
+- `[CHARACTER: Fenrir — smug/shocked]` — Antagonist, greedy exec, smug lawyer, or shocked customer (`4–10 words`).
+- `[CHARACTER: Charon — deadpan/authority]` — Judge, official, regulator, or panicked executive (`4–10 words`).
+- `[CHARACTER: Kore]` or `[CHARACTER: Aoede]` — Female character roles when applicable (`4–10 words`).
+
+### Benchmark Reference Pattern (Format A — 116 words, ~40s)
+```text
+[NARRATOR: Puck]
+Sony's lawyers walked into court, held up a PlayStation Two, and looked the judge dead in the eye,
+
+[CHARACTER: Fenrir — smug]
+Your Honor, this is not a game console.
+
+[NARRATOR: Puck]
+Because Europe taxed game consoles at the border while office computers walked in tax free, which meant Sony had fifty million euros on the line. At first customs officers laughed it off since it literally had play in the name, so Sony doubled down and slapped an official Linux keyboard and mouse onto the console.
+
+[CHARACTER: Fenrir — smug]
+See? It is a desktop PC now.
+
+[NARRATOR: Puck]
+And they dragged that fight out for five years, until a British judge finally snapped, throwing the case out,
+
+[CHARACTER: Charon — deadpan]
+Nice try. Keep the keyboard, and pay the bill.
+```
+
+## Step 3 - Universal Script & TTS-Safety Rules
+
+1. **Clean Speaker Tags Only:** Use ONLY `[NARRATOR: ...]` and `[CHARACTER: ...]` tags to separate voice chunks. Zero chapter headers, zero camera/lighting directions, zero bold markdown, and zero JSON inside `script.txt`. (Strip `[...]` tags when sending each block to TTS.)
+2. **Simple, Everyday Visual English:** Translate corporate or legal jargon into plain, vivid speech (*"a secret team"* instead of *"revenue integrity unit"*, *"banning him for life"* instead of *"revoking"*).
+3. **Show-Don't-Duplicate Economy:** Describe exact absurd actions, not wooden color/texture audio-description of props already on screen. Hard ban on forced clipart similes (*"like stubborn wine corks"*).
+4. **TTS-Safe Text & Currency Disambiguation:**
+   - Spell out every number in spoken words. Zero digits (`0-9`), zero symbols (`$ £ € ¥ % & @ / #`), and zero em-dashes or en-dashes inside spoken lines. Use only periods, commas, and question marks.
+   - Disambiguate currency homophones: write *"thirty five British pounds"* instead of *"thirty five pound..."* so TTS and captions never confuse currency with weight (`35lb`).
+5. **Verified Facts Only:** Every historical/corporate detail must be 100% real and verified from `topic_brief.md` or primary sources. Character lines may dramatize the documented stance/reaction of a party in punchy 4–10 word banter without fabricating fake historical verbatim quotes as "exact quotes."
+6. **Gut-Punch Snap-Cut or Loop Closer (`<= 10 Words`):** End on a hard punchline (either a deadpan character closer or a snappy narrator closer `<= 10 words`) so audio snap-cuts within `0.20–0.25s`. Hard ban on morals, life lessons, *"Now you know!"*, or dry legal footnotes.
+
+## Step 4 - Final Pre-Delivery Scrub & Pinned Comment Seed
 
 Before saving `script.txt`, verify every item:
-- Zero headers, labels, digits (`0-9`), symbols (`$ £ € ¥ % & @ / #`), or em/en-dashes.
-- Format A word count sits cleanly in **95–130 words (`35–45s` strict)**; Format C targets **1,550–1,750 words (`10 min`)**.
-- Sentence 1 is strictly **`7–11 words`**, has NO leading date, and drops straight into direct physical action (`<= 3.0s`).
-- Contains **5+ hyper-specific, instantly visualizable absurd micro-details** and ends on a `<= 10-word` punchline.
-- **Pinned Dilemma Comment (`pinned_comment.txt`):** Alongside `script.txt`, write **one sharp dilemma question** to pin in the YouTube comments (e.g., *"Would you have returned the $180,000 payroll error?"*) instead of generic "subscribe" pleas.
+- Format A total word count (excluding `[...]` speaker tags) sits cleanly in **`95–130 spoken words`** (**35–45 seconds**, NEVER over 45s).
+- Zero digits (`0-9`), zero symbols (`$ £ € ¥ % & @ / #`), zero em/en-dashes, and zero currency/weight homophones inside spoken text.
+- Opening line launches straight into direct physical action (`<= 3.0s`) with zero leading dates or passive bio warmups.
+- Relentless causal-chain glue (`because`, `which meant`, `so`, `as soon as`, `until`) links beats with zero choppy period-stops.
+- Contains **2–3 punchy `4–10 word` multi-voice character interrupts** with clear bad guys, emotional stakes, and banter.
+- Ends on a `<= 10-word` gut-punch snap-cut or seamless loop closer.
+- **Pinned Comment Seed (`pinned_comment.txt`):** Alongside `script.txt` (never inside spoken text), save **one sharp dilemma question** to pin in YouTube comments instead of generic "subscribe" pleas.
 
-## Human-Tuned Google TTS Voiceover
-- **Voice:** Use human-tuned `Puck` (or `Charon`) via `text_to_speech:generate_speech` (`en-US`) with style: `"Natural, dry, human conversational storyteller, like a witty friend telling an unbelievable true story, relaxed clear phrasing with natural micro-pauses and subtle vocal emphasis, never robotic or announcer-like"`.
-- **Pacing:** Use inline `<short pause>` tags before punchlines and keep any FFmpeg speedup at `atempo=1.02–1.05` max (never robotic `1.10+` speedup).
+## Human-Tuned Google TTS Voiceover Direction (Stage 3 Handoff)
+
+- **Narrator (`Puck`):** `"Natural, dry, human conversational storyteller, like a witty friend telling an unbelievable true story, relaxed clear phrasing with natural micro-pauses and subtle vocal emphasis, never robotic or announcer-like"`.
+- **Character Voices (`Fenrir`, `Charon`, `Kore`, `Aoede`):** Match the emotion tag in the bracket (e.g., smug courtroom lawyer, disgusted shocked customer, deadpan British judge, panicked corporate exec) with snappy, natural delivery.
+- **Pacing & Stitching:** Use inline `<short pause>` tags before punchlines where needed, cap any FFmpeg speedup at `atempo=1.02–1.05` max, and merge all speaker chunks with `tools/merge_vo.py` (`-15 LUFS` per-chunk loudness matching, `48 kHz` mono PCM).
