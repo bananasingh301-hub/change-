@@ -108,9 +108,15 @@ def lint(bp, assets_dir=None, font_path=None):
     Wpx, Hpx = meta["size"]
     portrait = Hpx > Wpx
     if fmt == "A" and not portrait:
-        err("meta", f"Format A (1-min Short) MUST be vertical 9:16 portrait (got {Wpx}x{Hpx})")
+        err("meta", f"Format A (35-45s Short) MUST be vertical 9:16 portrait (got {Wpx}x{Hpx})")
     if fmt in ("B", "C") and portrait:
-        err("meta", f"Format {fmt} (5-15 min Long-form) MUST be horizontal 16:9 landscape (got {Wpx}x{Hpx})")
+        err("meta", f"Format {fmt} (16:9 Mid/Long-form) MUST be horizontal 16:9 landscape (got {Wpx}x{Hpx})")
+    if fmt == "A" and runtime > 45.5:
+        err("meta", f"Format A Short runtime {runtime:.1f}s exceeds 45s max (strictly 35-45s)")
+    if fmt == "A" and runtime < 34.5:
+        warn("meta", f"Format A Short runtime {runtime:.1f}s is below 35s target (strictly 35-45s)")
+    if fmt == "C" and (runtime < 540 or runtime > 660):
+        warn("meta", f"Format C Long-form runtime {runtime/60:.1f} min deviates from 10-min target (9-11 min ideal)")
     ceiling = meta.get("hold_ceiling_s", 5 if runtime <= 300 else 6)
     if fmt in ("B", "C") and ceiling != (5 if runtime <= 300 else 6):
         err("meta", f"hold_ceiling_s must be {5 if runtime <= 300 else 6} for a {runtime/60:.1f} min video")
@@ -1109,15 +1115,17 @@ def lint(bp, assets_dir=None, font_path=None):
             warn("meta", f"{k} is {share[k]:.0%} of runtime (target {target:.0%} +/- 3%){note}")
     pres = narr_total / total
     if fmt == "A":
-        if not (0 <= narr_scene_count <= 2):
-            err("meta", f"Format A stickman narrator scene count is {narr_scene_count} (must be 0..2)")
+        if narr_scene_count > 0:
+            warn("meta", f"Format A has {narr_scene_count} 2D stickman narrator scene(s) (0 default recommended for cohesive editorial collage)")
+        if narr_scene_count > 2:
+            err("meta", f"Format A stickman narrator scene count is {narr_scene_count} (max 2)")
         if pres > 0.10 + 1e-6:
-            err("meta", f"Format A narrator presence {pres:.0%} exceeds 10% max (target 0-10%, story cast must carry 90%+ of Shorts)")
+            err("meta", f"Format A narrator presence {pres:.0%} exceeds 10% max (story cast must carry 90%+ of Shorts)")
     else:
-        if fmt == "B" and narr_scene_count != 3:
-            err("meta", f"Format B stickman narrator scene count is {narr_scene_count} (must be exactly 3)")
-        elif fmt == "C" and not (5 <= narr_scene_count <= 6):
-            err("meta", f"Format C stickman narrator scene count is {narr_scene_count} (must be 5..6)")
+        if fmt == "B" and narr_scene_count > 3:
+            err("meta", f"Format B stickman narrator scene count is {narr_scene_count} (must be 0..3)")
+        elif fmt == "C" and narr_scene_count > 6:
+            err("meta", f"Format C stickman narrator scene count is {narr_scene_count} (must be 0..6)")
         if pres > 0.30 + 1e-6:
             err("meta", f"Format {fmt} narrator presence {pres:.0%} exceeds 30% max (target 0-30%)")
         elif pres > 0.25:
