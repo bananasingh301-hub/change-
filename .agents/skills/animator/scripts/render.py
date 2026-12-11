@@ -67,6 +67,9 @@ from animlib import (
     xform,
 )
 from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
+import motion_cards as _mc_mod
+from card_3d import install_3d_cards
+install_3d_cards(_mc_mod)
 from motion_cards import (
     derive_card_events,
     draw_comic_fx,
