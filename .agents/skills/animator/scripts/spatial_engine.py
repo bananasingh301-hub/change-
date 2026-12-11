@@ -95,7 +95,7 @@ def measure_sprite_meta(path: str, hinge_edge: str | None = None, is_center: boo
     return {"aspect": aspect, "anchor": anchor}
 
 
-def solve_scene(scene: dict, assets_dir: str, portrait: bool, neck_anchors: dict | None = None) -> dict:
+def solve_scene(scene: dict, assets_dir: str, portrait: bool = True, neck_anchors: dict | None = None, canvas_w: int = 1080, canvas_h: int = 1920) -> dict:
     plate_ref = scene.get("plate", "")
     plate_id = plate_ref if isinstance(plate_ref, str) else ""
     plate_path = os.path.join(assets_dir, "plates", f"{plate_id}.png") if plate_id else ""
@@ -113,7 +113,7 @@ def solve_scene(scene: dict, assets_dir: str, portrait: bool, neck_anchors: dict
     narr_wx = narr.get("wx", SLOT_X.get(narr_slot, 0.22))
     narr_wy = narr.get("wy", 0.84 if portrait else 0.94)
 
-    aspect_ratio_wh = (16.0 / 9.0) if portrait else (9.0 / 16.0)
+    aspect_ratio_wh = float(canvas_h) / max(float(canvas_w), 1.0)
     narr_half_w = 0.5 * 0.38 * 0.65 * aspect_ratio_wh
     placed = [(narr_wx, narr_half_w)] if narr_present else []
     solved_by_id: dict[str, dict] = {}
@@ -309,10 +309,14 @@ def main():
     with open(args.scene_blueprint, "r", encoding="utf-8") as f:
         sbp = json.load(f)
 
-    meta_size = (sbp.get("meta") or {}).get("size") or [1280, 720]
+    meta = sbp.get("meta") or {}
+    meta_size = meta.get("resolution") or meta.get("size") or [1080, 1920]
     w = int(sbp.get("width", meta_size[0]))
     h = int(sbp.get("height", meta_size[1]))
-    portrait = h > w
+    # Always enforce 9:16 portrait layout (never landscape)
+    if w >= h:
+        w, h = 1080, 1920
+    portrait = True
 
     neck_path = os.path.join(os.path.dirname(os.path.abspath(args.scene_blueprint)), "neck_anchors.json")
     neck_anchors = None
@@ -320,7 +324,7 @@ def main():
         with open(neck_path, "r", encoding="utf-8") as nf:
             neck_anchors = json.load(nf)
 
-    seeds = [solve_scene(s, args.assets_dir, portrait, neck_anchors=neck_anchors) for s in sbp.get("scenes", [])]
+    seeds = [solve_scene(s, args.assets_dir, portrait=portrait, neck_anchors=neck_anchors, canvas_w=w, canvas_h=h) for s in sbp.get("scenes", [])]
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(seeds, f, indent=2)

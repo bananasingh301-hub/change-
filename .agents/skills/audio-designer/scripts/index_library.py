@@ -357,7 +357,7 @@ def index_library(lib_dir="audio_library", extra_dirs=None):
             "source": "local",
             "license": "local",
             "reviewed": True,
-            "has_vocals": False,
+            "has_vocals": prev["has_vocals"] if isinstance(prev.get("has_vocals"), bool) else bool(subfolder.lower() == "vocals" or "vocal" in merged_tags or "vocal_sfx" in merged_tags),
             "loopable": loopable,
             "last_used_video": prev.get("last_used_video"),
         })

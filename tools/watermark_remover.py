@@ -211,7 +211,6 @@ def clean_image(
     image_path: Path,
     out_path: Path,
     chroma_magenta: bool | None = None,
-    alpha_override: float | None = None,
     radius_override: float | None = None,
     aggressive_corner: bool = False,
 ) -> None:
@@ -315,7 +314,6 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=None, help="Output file or directory")
     parser.add_argument("--in-place", action="store_true", help="Overwrite input files")
     parser.add_argument("--chroma-magenta", action="store_true", help="Force solid flat #FF00FF corner fill")
-    parser.add_argument("--alpha", type=float, default=None, help="(kept for CLI compatibility)")
     parser.add_argument("--radius", type=float, default=None, help="Override star radius")
     parser.add_argument("--aggressive-corner", action="store_true", help="Fallback bottom-right corner Telea inpaint pass for flagged plates")
     args = parser.parse_args()
@@ -334,7 +332,6 @@ def main() -> None:
             target,
             out_path,
             chroma_magenta=chroma_flag,
-            alpha_override=args.alpha,
             radius_override=args.radius,
             aggressive_corner=args.aggressive_corner,
         )
@@ -355,8 +352,7 @@ def main() -> None:
                 f,
                 out_path,
                 chroma_magenta=chroma_flag,
-                alpha_override=args.alpha,
-                radius_override=args.radius,
+                    radius_override=args.radius,
                 aggressive_corner=args.aggressive_corner,
             )
     else:
