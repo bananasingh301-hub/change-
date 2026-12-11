@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """
-youtube_research.py - Live YouTube Data API v3 saturation checker for topic-selector.
+youtube_research.py - Live YouTube Data API v3 saturation & covered-topic checker for topic-selector.
 
-Runs 3 distinct keyword searches for the same topic, deduplicates matching videos by video_id,
-and flags the topic as saturated ("decision": "DROP") if more than 2 videos already exist about it.
+Rules:
+  1. Checks covered_topics.md first: if the topic was already covered, immediately returns decision="DROP" (already_covered).
+  2. Runs 3 distinct keyword searches for the same topic and deduplicates by video_id.
+  3. Drops the topic (decision="DROP") ONLY if more than 2 (> 2) animated/explainer Shorts on that exact topic
+     were published within the last 6 months (183 days). Older Shorts (> 6 months / > 1 year) or non-animated
+     news clips do NOT disqualify a topic.
 
 Loads the API key from:
   1. --api-key CLI argument
   2. Environment variable: YOUTUBE_API_KEY
   3. Local key files in CWD or repo root: YOUTUBE_API_KEY, YOUTUBE_API_KEY.txt, .env
-
-If no API key is present, exits cleanly with JSON status "no_api_key" so the caller can fall back
-to youtube_mcp:search + google:search using the same 3-keyword saturation rule.
 """
 import argparse
+import datetime
 import json
 import os
 import re
@@ -29,6 +31,16 @@ KEY_FILENAMES = (
     ".env",
 )
 ISO_DUR_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+ANIMATED_EXPLAINER_HINTS = (
+    "animat", "stickman", "stick figure", "cartoon", "explainer", "explained",
+    "collage", "2d", "3d", "curiousmotion", "curious motion", "weird history",
+    "true story", "truestory", "facts", "history", "motion", "sketch", "doodle",
+)
+STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "about", "into", "over",
+    "when", "what", "how", "why", "who", "did", "was", "were", "are", "shorts",
+    "short", "story", "explained", "video", "youtube", "true", "absurd",
+}
 
 
 def _extract_key_from_text(text: str) -> str | None:
@@ -79,6 +91,34 @@ def resolve_api_key(cli_key: str | None = None, config_dir: str | None = None) -
     return None, "missing"
 
 
+def _tokens(text: str) -> set[str]:
+    return {
+        w for w in re.findall(r"[a-z0-9]+", (text or "").lower())
+        if len(w) >= 3 and w not in STOPWORDS
+    }
+
+
+def check_covered_topics(queries: list[str], covered_path: Path | None = None) -> str | None:
+    """Return matching line from covered_topics.md if this topic was already PRODUCED."""
+    if covered_path is None:
+        repo_root = Path(__file__).resolve().parents[4]
+        covered_path = repo_root / "covered_topics.md"
+    if not covered_path.is_file():
+        return None
+    q_tokens = _tokens(" ".join(queries))
+    if not q_tokens:
+        return None
+    for raw in covered_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = raw.strip()
+        if "PRODUCED" not in line.upper():
+            continue
+        l_tokens = _tokens(line)
+        overlap = q_tokens & l_tokens
+        if len(overlap) >= 2:
+            return line
+    return None
+
+
 def parse_iso_duration(iso_str: str) -> int:
     m = ISO_DUR_RE.match(iso_str or "")
     if not m:
@@ -87,6 +127,23 @@ def parse_iso_duration(iso_str: str) -> int:
     mn = int(m.group(2) or 0)
     s = int(m.group(3) or 0)
     return h * 3600 + mn * 60 + s
+
+
+def is_recent_date(published_at: str, max_age_days: int = 183, today: datetime.date | None = None) -> bool:
+    """Return True if published_at (YYYY-MM-DD...) is within max_age_days (default 6 months)."""
+    if not published_at or len(published_at) < 10:
+        return False
+    try:
+        pub = datetime.date.fromisoformat(published_at[:10])
+    except ValueError:
+        return False
+    ref = today or datetime.date.today()
+    return (ref - pub).days <= max_age_days
+
+
+def is_animated_explainer(title: str, desc: str, channel: str) -> bool:
+    blob = f"{title} {desc} {channel}".lower()
+    return any(hint in blob for hint in ANIMATED_EXPLAINER_HINTS)
 
 
 def yt_get(endpoint: str, params: dict) -> dict:
@@ -107,7 +164,7 @@ def build_three_queries(queries: list[str]) -> list[str]:
         return []
     base = cleaned[0]
     out = list(dict.fromkeys(cleaned))
-    fallbacks = [f"{base} shorts", f"{base} story", f"{base} explained"]
+    fallbacks = [f"{base} animated shorts", f"{base} stickman story", f"{base} explained shorts"]
     for fb in fallbacks:
         if len(out) >= 3:
             break
@@ -116,8 +173,36 @@ def build_three_queries(queries: list[str]) -> list[str]:
     return out[:3]
 
 
-def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8) -> dict:
-    """Run 3 keyword searches for the same topic, deduplicate video IDs, and drop if > 2 videos exist."""
+def evaluate_videos(videos: list[dict], max_age_days: int = 183, today: datetime.date | None = None) -> dict:
+    """Apply the > 2 recent (<= 6 months) animated/explainer Shorts saturation rule."""
+    recent_animated_shorts = []
+    for v in videos:
+        recent = is_recent_date(v.get("published_at", ""), max_age_days=max_age_days, today=today)
+        anim = is_animated_explainer(v.get("title", ""), v.get("description", ""), v.get("channel", ""))
+        v["is_recent_6m"] = recent
+        v["is_animated_explainer"] = anim
+        if v.get("format") == "Short" and recent and anim:
+            recent_animated_shorts.append(v)
+
+    saturated = len(recent_animated_shorts) > 2
+    return {
+        "total_unique_videos": len(videos),
+        "shorts_count": sum(1 for v in videos if v.get("format") == "Short"),
+        "long_count": sum(1 for v in videos if v.get("format") == "Long"),
+        "recent_animated_shorts_count": len(recent_animated_shorts),
+        "max_age_days": max_age_days,
+        "saturated": saturated,
+        "decision": "DROP" if saturated else "PASS",
+        "reason": (
+            f"{len(recent_animated_shorts)} animated/explainer Shorts posted within {max_age_days} days (> 2 limit)"
+            if saturated
+            else "Within saturation threshold (<= 2 recent animated/explainer Shorts in last 6 months)"
+        ),
+    }
+
+
+def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8, max_age_days: int = 183) -> dict:
+    """Run 3 keyword searches for the same topic, deduplicate video IDs, and drop if > 2 recent animated Shorts exist."""
     query_list = build_three_queries(queries)
     seen_ids: list[str] = []
     seen_set: set[str] = set()
@@ -154,12 +239,14 @@ def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8) -
             "total_unique_videos": 0,
             "shorts_count": 0,
             "long_count": 0,
+            "recent_animated_shorts_count": 0,
+            "max_age_days": max_age_days,
             "saturated": False,
             "decision": "PASS",
+            "reason": "No matching videos found",
             "videos": [],
         }
 
-    # Fetch metadata in chunks of 50
     items_all = []
     for i in range(0, len(seen_ids), 50):
         vr = yt_get(
@@ -185,6 +272,7 @@ def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8) -
         videos.append({
             "video_id": item.get("id"),
             "title": title,
+            "description": desc[:300],
             "channel": snip.get("channelTitle", ""),
             "published_at": (snip.get("publishedAt") or "")[:10],
             "duration_s": dur_s,
@@ -194,52 +282,61 @@ def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8) -
         })
 
     videos.sort(key=lambda x: x["views"], reverse=True)
-    shorts = [v for v in videos if v["format"] == "Short"]
-    longs = [v for v in videos if v["format"] == "Long"]
-    saturated = len(videos) > 2
-
+    summary = evaluate_videos(videos, max_age_days=max_age_days)
     return {
         "status": "ok",
         "queries": query_list,
         "per_query_counts": per_query_counts,
-        "total_unique_videos": len(videos),
-        "shorts_count": len(shorts),
-        "long_count": len(longs),
-        "saturated": saturated,
-        "decision": "DROP" if saturated else "PASS",
+        **summary,
         "videos": videos,
     }
 
 
 def main():
     ap = argparse.ArgumentParser(
-        description="Run 3 distinct keyword searches on YouTube Data API v3; drop topic if > 2 videos exist."
+        description="Check covered_topics.md and run 3 keyword searches on YouTube Data API v3; drop if > 2 recent (<= 6 mo) animated/explainer Shorts exist."
     )
     ap.add_argument("queries", nargs="+", help="1 to 3 keyword queries for the same topic (auto-expands to 3 if fewer given)")
     ap.add_argument("--max", type=int, default=8, help="Max results per query (default 8)")
+    ap.add_argument("--months", type=float, default=6.0, help="Recency window in months (default 6.0 = 183 days)")
+    ap.add_argument("--covered-file", default=None, help="Optional path to covered_topics.md")
     ap.add_argument("--api-key", default=None, help="Optional explicit YouTube Data API v3 key")
     ap.add_argument("--config-dir", default=None, help="Optional directory containing YOUTUBE_API_KEY")
     ap.add_argument("--out", default=None, help="Optional JSON output path")
     args = ap.parse_args()
 
+    covered_hit = check_covered_topics(args.queries, Path(args.covered_file) if args.covered_file else None)
+    if covered_hit:
+        res = {
+            "status": "ok",
+            "queries": build_three_queries(args.queries),
+            "decision": "DROP",
+            "reason": f"already_covered: {covered_hit}",
+            "saturated": True,
+        }
+        print(json.dumps(res, indent=2))
+        return
+
     api_key, source = resolve_api_key(args.api_key, args.config_dir)
+    max_age_days = max(1, int(round(args.months * 30.5)))
     if not api_key:
         fallback = {
             "status": "no_api_key",
             "queries": build_three_queries(args.queries),
-            "fallback": "Run 3 different keyword searches via youtube_mcp:search + google:search; drop the topic if > 2 videos already exist.",
+            "max_age_days": max_age_days,
+            "fallback": "Run 3 different keyword searches via youtube_mcp:search + google:search; drop ONLY if > 2 animated/explainer Shorts were posted in the last 6 months.",
         }
         print(json.dumps(fallback, indent=2))
         return
 
-    result = search_topic_multi(args.queries, api_key, max_results=args.max)
+    result = search_topic_multi(args.queries, api_key, max_results=args.max, max_age_days=max_age_days)
     result["key_source"] = source
     payload = json.dumps(result, indent=2)
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             f.write(payload)
-        print(f"Saved YouTube saturation check ({result['total_unique_videos']} unique videos -> {result['decision']}) -> {args.out}")
+        print(f"Saved YouTube saturation check ({result['recent_animated_shorts_count']} recent animated Shorts -> {result['decision']}) -> {args.out}")
     else:
         print(payload)
 
