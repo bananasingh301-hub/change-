@@ -1,17 +1,18 @@
 ---
 name: topic-selector
-description: Discover, score, and validate high-stakes, visceral video topics anchored in heavyweight human figures or iconic events (survival, danger, billionaire/founder egos, rulers/historical legends, betrayal, or jaw-dropping absurdity—never dry real-estate trivia or faceless corporate PR stunts) using covered_topics.md deduplication, Flexible Anchor Reveal timing (Sentence 1 OR delayed reveal in Sentences 2-4), and a 3-Keyword 6-Month YouTube Saturation Filter (drop ONLY if > 2 animated/explainer Shorts were posted in the last 6 months). Use whenever the user asks to find a video topic, pick what video to make next, or generate a topic brief for script-writer.
+description: Discover, score, and validate high-stakes, visceral video topics anchored in heavyweight human figures or iconic events (survival, danger, billionaire/founder egos, rulers/historical legends, betrayal, or jaw-dropping absurdity—never dry real-estate trivia, faceless corporate PR stunts, or science/science history/scientists unless strictly everyday science) using covered_topics.md deduplication, Flexible Anchor Reveal timing (Sentence 1 OR delayed reveal in Sentences 2-4), and a 3-Keyword 6-Month YouTube Saturation Filter (drop ONLY if > 2 animated/explainer Shorts were posted in the last 6 months). Use whenever the user asks to find a video topic, pick what video to make next, or generate a topic brief for script-writer.
 ---
 # Topic Selector
 
-Discovers high-retention true stories with **genuine human stakes, danger, ego, survival, betrayal, or jaw-dropping absurdity**—anchored in heavyweight human figures or iconic world events (either directly or through an unknown protagonist who collides with a major person, place, or historic happening). Never pitch dry real-estate/corporate trivia or faceless PR stunts, and never repeat any topic in `covered_topics.md`.
+Discovers high-retention true stories with **genuine human stakes, danger, ego, survival, betrayal, or jaw-dropping absurdity**—anchored in heavyweight human figures or iconic world events (either directly or through an unknown protagonist who collides with a major person, place, or historic happening). Never pitch dry real-estate/corporate trivia, faceless PR stunts, or science/science-history/scientist topics (unless strictly everyday science), and never repeat any topic in `covered_topics.md`.
 
 ## Mandatory 3 Tier-1 Content Pillars & Visceral Stakes Rule
 
 1. **Billionaire & Founder Egos, Feuds & Obsessions** (visceral spite, rivalries, or unhinged obsessions—e.g., Enzo Ferrari vs. Lamborghini, Howard Hughes, Henry Ford—never dry real-estate or tax-filing trivia).
-2. **Rulers, Dictators & Historical Legends Doing Unhinged Things** (e.g., Julius Caesar, Napoleon, Cleopatra, Genghis Khan, Kim Jong Il, Nikola Tesla, Einstein — always framed in advertiser-safe storytelling; avoid YouTube yellow-icon triggers).
+2. **Rulers, Dictators & Historical Legends Doing Unhinged Things** (e.g., Julius Caesar, Napoleon, Cleopatra, Genghis Khan, Kim Jong Il — always framed in advertiser-safe storytelling; avoid YouTube yellow-icon triggers).
 3. **High-Stakes Survival, Betrayal & Wild History Colliding With an Iconic Event or Figure** — an unknown person or everyday protagonist is welcome **ONLY** when they collide with a massive historical event, legendary place, or famous figure with instant visceral stakes (e.g., Tsutomu Yamaguchi walking into work between Hiroshima and Nagasaki). **HARD BAN** on boring real-estate deals, dry legal paperwork, or faceless corporate ads with random employees.
 
+- **HARD BAN on Science, Science History & Scientists (Everyday Science Exception Only):** Never pitch science topics, science history, lab discoveries, or stories about scientists (e.g., no Einstein, Tesla, astronomy, physics, or academic science). The **only** exception is **everyday science** tied directly to relatable everyday life or objects.
 - **Flexible Reveal Timing (Do NOT Hardcode the Famous Name in Sentence 1):** Never force every video to start with a celebrity's name in Sentence 1. Open on an intriguing unknown protagonist or archetype in direct physical action and **drop the heavyweight person/place/event in Sentences 2–4** for a second retention spike—or open directly on the famous name only when the contrast itself is instant shock/comedy.
 - **Zero-Repeat Rule (`covered_topics.md`):** Check `covered_topics.md` FIRST (also enforced automatically by `youtube_research.py`). Once a topic is marked `PRODUCED`, it must **never** be covered again.
 - **Smart 6-Month Saturation Filter (`youtube_research.py`):** Run **3 distinct keyword searches** per candidate topic (`python .agents/skills/topic-selector/scripts/youtube_research.py "<q1>" "<q2>" "<q3>"`). Drop the topic (`decision: "DROP"`) **ONLY if more than 2 (`> 2`) animated/explainer Shorts** on that exact angle were posted **within the last 6 months (0.5 years)**. Older Shorts (`> 6 months` / `> 1 year`) or non-animated news clips do NOT disqualify the topic.
@@ -37,7 +38,7 @@ Score the surviving top 3 candidates strictly out of **40 points** (**greenlight
 1. **Visceral Direct-Action Hook & Anchor Reveal (`/10`):** Does sentence 1 immediately freeze a scrolling thumb with high-stakes physical action (zero leading dates), connecting cleanly to a heavyweight person or iconic event in Sentence 1 or Sentences 2–4?
 2. **Escalating Causal Chain, Stakes & Natural Dialogue (`/10`):** Does it have real tension, conflict, or absurdity, **5+ escalating micro-details**, and natural (never forced) character dialogue opportunities?
 3. **Mixed-Media Visual Playground (`/10` — CRITICAL):** Does it naturally supply **6+ distinct, hyper-visual physical settings, crowds, vehicles, maps, or props** for our 2.5D collage pipeline?
-4. **True Freshness & Low 6-Month Saturation (`/10`):** Passed the 3-Keyword 6-Month Saturation Filter (`<= 2` animated/explainer Shorts in last 6 months), zero `covered_topics.md` overlap, advertiser-safe framing.
+4. **True Freshness & Low 6-Month Saturation (`/10`):** Passed the 3-Keyword 6-Month Saturation Filter (`<= 2` animated/explainer Shorts in last 6 months), zero `covered_topics.md` overlap, advertiser-safe framing, zero banned science/scientist topics.
 
 ## Step 4 - Build the Verified Micro-Detail Fact Bank
 
@@ -63,6 +64,7 @@ For the #1 winning topic (`>= 32/40`), verify **6+ concrete, visualizable micro-
 ## Gotchas
 
 - Never fabricate YouTube search counts or view counts—report only verified tool outputs.
+- Never pitch science topics, science history, or scientists unless strictly everyday science.
 - Never pitch dry real-estate/corporate trivia or faceless PR stunts starring random unnamed employees.
 - Never hardcode the famous name into Sentence 1 when a delayed reveal in Sentences 2–4 creates a stronger curiosity gap.
 - Never write the full spoken script inside `topic-selector`; hand off the structured brief to `script-writer`.
