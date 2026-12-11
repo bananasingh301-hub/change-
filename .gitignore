@@ -1,16 +1,11 @@
-# Excluded per user request: scraper, sound_design, PNGs, and project files
-scraper/
-sound_design/
-projects/
-Sep 30 - 13_12/
-downloads/
-*.png
-*.PNG
-
 # API keys & local secrets (NEVER commit)
 YOUTUBE_API_KEY*
 .env
 .env.*
+
+# Local working projects & temp downloads
+projects/
+downloads/
 
 # Python bytecode & OS junk
 __pycache__/

@@ -18,11 +18,10 @@ Function signatures:
         # Mutate `st` in place (wx, wy, scale, sx, sy, angle, alpha, clip_rect, tint, visible).
         pass
 """
-import math
 import numpy as np
 from PIL import Image, ImageDraw
 
-from animlib import blit, c01, ease_in_out_cubic, ease_out_back, ease_out_cubic, lerp, premult, xform
+from animlib import blit, c01, ease_in_out_cubic, ease_out_back, ease_out_cubic, lerp, premult
 from motion_cards import INK_RGBA, WHITE_RGBA, get_font
 
 
