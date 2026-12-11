@@ -74,13 +74,6 @@ def pop_overshoot(tau: float, dur: float = 0.16) -> float:
     return max(0.0, float(ease_out_back(tau / max(dur, 1e-4))))
 
 
-def squash_inflate_scale(tau: float, dur: float = 0.6, from_s: float = 1.0, to_s: float = 1.35) -> tuple[float, float]:
-    """Elastic bulge/inflate (sx, sy) with subtle volume overshoot."""
-    u = c01(tau / max(dur, 1e-4))
-    p = ease_out_back(u)
-    sx = lerp(from_s, to_s, p)
-    sy = lerp(from_s, 1.0 + (to_s - 1.0) * 0.45, p)
-    return sx, sy
 
 
 def _exit_alpha_scale(local_t: float, t_start: float, t_end: float, fade_out: float = 0.10) -> tuple[float, float]:
@@ -109,6 +102,15 @@ def _format_counter(val: float, prefix: str = "", suffix: str = "", decimals: in
     else:
         num_s = f"{int(round(val)):,}"
     return f"{prefix}{num_s}{suffix}"
+
+
+def _fit_font(font_path, text, max_w, max_px, min_px=12):
+    px = max(min_px, int(max_px))
+    f = get_font(font_path, px)
+    while text and f.getlength(text) > max_w and px > min_px:
+        px = max(min_px, int(px * 0.88))
+        f = get_font(font_path, px)
+    return f, px
 
 
 def _draw_doc_card(canvas, card, local_t, font_path, W, H):
@@ -146,10 +148,10 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
     if not title and not lines:
         lines = [str(card.get("text") or "")]
 
-    title_px = max(16, int(round(card_w * 0.082)))
-    line_px = max(14, int(round(card_w * 0.068)))
-    f_title = get_font(card.get("font") or font_path, title_px)
-    f_line = get_font(card.get("font") or font_path, line_px)
+    max_text_w = max(60, card_w - pad_x * 2)
+    f_title, title_px = _fit_font(card.get("font") or font_path, title, max_text_w, max(16, int(round(card_w * 0.082))), min_px=12)
+    longest_ln = max(lines, key=len) if lines else ""
+    f_line, line_px = _fit_font(card.get("font") or font_path, longest_ln, max_text_w, max(14, int(round(card_w * 0.068))), min_px=11)
 
     cur_y = pad_y
     title_y = cur_y
@@ -776,9 +778,9 @@ def _draw_calendar_flip(canvas, card, local_t, font_path, W, H):
         d = ImageDraw.Draw(im, "RGBA")
         d.rounded_rectangle(box, radius=8, fill=WHITE_RGBA, outline=INK_RGBA, width=3)
         d.rounded_rectangle([m, m, m + tile_w, m + hdr_h], radius=8, fill=accent, outline=INK_RGBA, width=3)
-        f_l = get_font(card.get("font") or font_path, max(12, int(hdr_h * 0.62)))
+        f_l, l_px = _fit_font(card.get("font") or font_path, lbl_s, tile_w * 0.86, max(12, int(hdr_h * 0.62)), min_px=10)
         lw = f_l.getlength(lbl_s)
-        d.text((m + (tile_w - lw) / 2.0, m + int(hdr_h * 0.16)), lbl_s, font=f_l, fill=WHITE_RGBA)
+        d.text((m + (tile_w - lw) / 2.0, m + max(2, int((hdr_h - l_px) * 0.42))), lbl_s, font=f_l, fill=WHITE_RGBA)
         v_px = max(20, int(body_h * 0.64))
         f_v = get_font(card.get("font") or font_path, v_px)
         while f_v.getlength(val_s) > tile_w * 0.84 and v_px > 14:
@@ -1070,8 +1072,18 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
         from animlib import eval_actor
         t_act = actors_map[att["id"]]
         st_t = eval_actor(t_act, local_t, actors_map, sprites_meta, H, W=W)
-        off = att.get("offset") or [0.0, -0.06]
-        cx, cy = world_to_screen(st_t["wx"] + float(off[0]), st_t["wy"] + float(off[1]), cam_layer, W, H)
+        # _fx_head_top_safe: anchor comic_fx above head crown (not onto eyes/mouths)
+        t_sname = st_t.get("sprite_override") or t_act.get("sprite") or ((t_act.get("poses") or [{}])[0].get("sprite"))
+        t_meta = sprites_meta.get(t_sname, {}) if (sprites_meta and t_sname) else {}
+        t_wh = float(t_act.get("world_h") or t_meta.get("world_h") or 0.16) * float(st_t.get("scale", 1.0))
+        is_head = (t_act.get("role") == "character_head") or (float((t_act.get("anchor") or t_meta.get("anchor") or [0.5, 0.5])[1]) >= 0.78)
+        if "offset" in att and att["offset"]:
+            off = [float(att["offset"][0]), float(att["offset"][1])]
+            if is_head and abs(off[0]) < 0.06 and (-t_wh * 0.85) < off[1] < 0.0:
+                off[1] = -(t_wh * 1.12)
+        else:
+            off = [0.0, -(t_wh * 1.12)] if is_head else [0.0, -0.08]
+        cx, cy = world_to_screen(st_t["wx"] + off[0], st_t["wy"] + off[1], cam_layer, W, H)
     else:
         cx, cy = world_to_screen(float(fx.get("wx", 0.5)), float(fx.get("wy", 0.4)), cam_layer, W, H)
 
