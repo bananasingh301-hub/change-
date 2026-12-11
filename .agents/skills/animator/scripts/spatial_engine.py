@@ -310,13 +310,16 @@ def main():
         sbp = json.load(f)
 
     meta = sbp.get("meta") or {}
-    meta_size = meta.get("resolution") or meta.get("size") or [1080, 1920]
+    fmt = str(meta.get("format") or "").upper()
+    default_size = [1920, 1080] if fmt in ("B", "C") else [1080, 1920]
+    meta_size = meta.get("resolution") or meta.get("size") or default_size
     w = int(sbp.get("width", meta_size[0]))
     h = int(sbp.get("height", meta_size[1]))
-    # Always enforce 9:16 portrait layout (never landscape)
-    if w >= h:
+    if fmt == "A" and w >= h:
         w, h = 1080, 1920
-    portrait = True
+    elif fmt in ("B", "C") and h > w:
+        w, h = 1920, 1080
+    portrait = h > w
 
     neck_path = os.path.join(os.path.dirname(os.path.abspath(args.scene_blueprint)), "neck_anchors.json")
     neck_anchors = None
