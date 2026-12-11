@@ -163,6 +163,11 @@ def lint(bp, assets_dir=None, font_path=None):
 
     W_ = scene_windows(bp)
     all_subs = sorted(iter_subtitles(bp, W_), key=lambda x: (x["start"], x["end"]))
+    if fmt == "A" and all_subs and W_:
+        _total_end = max(w["vend"] for w in W_)
+        _last_sub_end = max(float(x.get("end", 0.0)) for x in all_subs)
+        if _total_end - _last_sub_end > 0.30 + 1e-6:
+            err("meta", f"Format A dead outro tail {_total_end - _last_sub_end:.2f}s exceeds 0.30s max (snap-cut within 0.20-0.25s of last word)")
     narrator_pose_ids = set()
     for cand in (
         os.path.join(os.getcwd(), "global_assets", "narrator", "manifest.json"),
@@ -196,8 +201,17 @@ def lint(bp, assets_dir=None, font_path=None):
         sid = s["id"]
         dur = w["vend"] - w["vstart"]
         solo = w["trans_start"] - w["vstart"]
-        if fmt == "A" and solo > 3.5 + 1e-6:
-            err(sid, f"Format A scene duration {solo:.2f}s exceeds 3.5s max (cuts must be 0.8-3.5s)")
+        if fmt == "A" and s is scenes[0]:
+            if (s.get("narrator") or {}).get("present") or s.get("visual_mode") in ("NARRATOR_CUT", "NARRATOR_BEAT"):
+                err(sid, "Format A s01 cannot open on a stickman narrator intro (jump straight to mid-action)")
+            _s0_actors = s.get("actors") or []
+            if _s0_actors and not any(float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15 for a in _s0_actors):
+                err(sid, "Format A s01 Frame-0 empty warmup: all actors delay entry past 0.15s (start mid-action at t=0.0s)")
+        if fmt == "A":
+            if solo < 2.0 - 1e-6:
+                err(sid, f"Format A scene duration {solo:.2f}s below 2.0s min (cuts must be 2.0-2.5s)")
+            elif solo > 2.5 + 1e-6:
+                err(sid, f"Format A scene duration {solo:.2f}s exceeds 2.5s max (cuts must be 2.0-2.5s)")
         mode = s.get("mode", "simple")
         if mode not in MODES:
             err(sid, f"mode '{mode}' invalid")
@@ -486,7 +500,7 @@ def lint(bp, assets_dir=None, font_path=None):
             att_obj = a.get("attach_to")
             if att_obj is not None:
                 if not isinstance(att_obj, dict) or not att_obj.get("id"):
-                    err(sid, f"actor '{a['id']}' attach_to must be {{id, offset}}")
+                    err(sid, f"actor '{a['id']}' attach_to must be an object with 'id'")
                 elif att_obj["id"] not in aid:
                     err(sid, f"actor '{a['id']}' attach_to target '{att_obj['id']}' not in this scene")
                 elif att_obj["id"] == a["id"]:
@@ -805,16 +819,11 @@ def lint(bp, assets_dir=None, font_path=None):
 
         # ---- camera
         for k in keys:
-            if not 1.0 <= k["zoom"] <= 1.6:
-                err(sid, f"camera zoom {k['zoom']} outside 1.0-1.6")
+            if not 1.0 <= k["zoom"] <= 2.4:
+                err(sid, f"camera zoom {k['zoom']} outside 1.0-2.4")
             hh = 0.5 / k["zoom"]
             if not (hh - 0.01 <= k["pan"][0] <= 1 - hh + 0.01 and hh - 0.01 <= k["pan"][1] <= 1 - hh + 0.01):
                 warn(sid, f"camera pan {k['pan']} at zoom {k['zoom']} is outside the clamp [{hh:.2f},{1-hh:.2f}] and will be clamped")
-        if max(k["zoom"] for k in keys) > 1.4:
-            warn(sid, "zoom above 1.4 will show sprite softness; use a higher-res plate")
-        drift = sum(abs(b["zoom"] - a["zoom"]) for a, b in zip(keys[:-1], keys[1:]) if not (abs(b["zoom"] - a["zoom"]) >= 0.15 and b["t"] - a["t"] <= 0.3))
-        if mode == "simple" and drift > 0.12:
-            warn(sid, f"drift of {drift:.2f} zoom on a simple scene (keep slow pushes <= 0.12, typically 1.00 -> 1.06)")
 
         # ---- frozen frames & FX validation
         fx = s.get("fx") or []
@@ -1104,15 +1113,10 @@ def lint(bp, assets_dir=None, font_path=None):
             err("meta", f"Format A stickman narrator scene count is {narr_scene_count} (must be 0..2)")
         if pres > 0.10 + 1e-6:
             err("meta", f"Format A narrator presence {pres:.0%} exceeds 10% max (target 0-10%, story cast must carry 90%+ of Shorts)")
-    elif fmt == "B":
-        if narr_scene_count != 3:
-            err("meta", f"Format B stickman narrator scene count is {narr_scene_count} (must be exactly 3)")
-        if pres > 0.30 + 1e-6:
-            err("meta", f"Format {fmt} narrator presence {pres:.0%} exceeds 30% max (target 0-30%)")
-        elif pres > 0.25:
-            warn("meta", f"Format {fmt} narrator presence {pres:.0%} is near the 30% ceiling (target 10-25%)")
     else:
-        if fmt == "C" and not (5 <= narr_scene_count <= 6):
+        if fmt == "B" and narr_scene_count != 3:
+            err("meta", f"Format B stickman narrator scene count is {narr_scene_count} (must be exactly 3)")
+        elif fmt == "C" and not (5 <= narr_scene_count <= 6):
             err("meta", f"Format C stickman narrator scene count is {narr_scene_count} (must be 5..6)")
         if pres > 0.30 + 1e-6:
             err("meta", f"Format {fmt} narrator presence {pres:.0%} exceeds 30% max (target 0-30%)")
