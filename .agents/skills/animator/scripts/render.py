@@ -157,6 +157,21 @@ def load_assets(bp, assets_dir):
         else:
             rgba = load_rgba_sprite(full_path, key_mode=key_mode)
             frames = [premult(rgba)]
+        if frames:
+            fh, fw = frames[0].shape[:2]
+            sp.setdefault("aspect", round(fw / max(float(fh), 1.0), 4))
+            if "neck_uv" not in sp:
+                # Auto-detect pixel collar anchor so attached heads always lock flush to the real neck
+                a_ch = frames[0][:, :, 3] > 40
+                ys, xs = np.where(a_ch)
+                if len(ys) > 0:
+                    top_y, bot_y = int(ys.min()), int(ys.max())
+                    bh = max(1, bot_y - top_y)
+                    band_end = min(fh, top_y + max(6, int(bh * 0.06)))
+                    _, top_xs = np.where(a_ch[top_y:band_end, :])
+                    nx = float(np.median(top_xs)) / max(float(fw), 1.0) if len(top_xs) else 0.5
+                    ny = float(top_y + max(2, int(bh * 0.02))) / max(float(fh), 1.0)
+                    sp["neck_uv"] = [round(nx, 4), round(ny, 4)]
         sprites[sid] = {"meta": sp, "frames": frames}
 
     mouths = {}
@@ -363,6 +378,21 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
         blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
 
+def _blit_cutout_shadow(canvas, img_pm, x, y, alpha=0.26, ox=10, oy=14, blur_k=19, clip_rect=None):
+    if img_pm is None or img_pm.size == 0 or alpha <= 0.01:
+        return
+    a_ch = img_pm[:, :, 3]
+    if a_ch.max() < 4:
+        return
+    k = blur_k if blur_k % 2 == 1 else blur_k + 1
+    pad = k // 2 + 2
+    padded = cv2.copyMakeBorder(a_ch, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0)
+    blurred = cv2.GaussianBlur(padded, (k, k), 0)
+    sh = np.zeros((blurred.shape[0], blurred.shape[1], 4), dtype=np.uint8)
+    sh[:, :, 3] = blurred
+    blit(canvas, sh, x + ox - pad, y + oy - pad, alpha=alpha, clip_rect=clip_rect)
+
+
 def render_scene_frame(
     scene, win, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=None, custom_fx=None, fx_state=None
 ):
@@ -497,6 +527,10 @@ def render_scene_frame(
                     max(2, th * 0.045 * st["shadow_k"]),
                     0.28 * st["alpha"] * st["shadow_k"],
                 )
+
+            role_cur = a.get("role", "")
+            if a.get("cutout_shadow", True) and role_cur in ("character", "character_head", "prop") and not bool(sp_meta.get("has_baked_shadow")) and st["disint"] is None:
+                _blit_cutout_shadow(canvas, img, bx - ax, by - ay, alpha=0.25 * st["alpha"], ox=int(a.get("shadow_ox", 10)), oy=int(a.get("shadow_oy", 14)), blur_k=19, clip_rect=clip_rect)
 
             if a.get("reflect") and st["disint"] is None and not st.get("clip_ground"):
                 refl = np.ascontiguousarray(img[::-1])
