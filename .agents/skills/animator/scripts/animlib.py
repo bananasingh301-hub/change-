@@ -88,10 +88,6 @@ def luminance(rgb):
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
-def contrast(h1, h2):
-    a, b = luminance(hex2rgb(h1)), luminance(hex2rgb(h2))
-    hi, lo = max(a, b), min(a, b)
-    return (hi + 0.05) / (lo + 0.05)
 
 
 # ------------------------------------------------------------------ camera
@@ -1025,9 +1021,26 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             vis.add(att["id"])
             parent_actor = actors[att["id"]]
             ps = eval_actor(parent_actor, t, actors, sprites, H, W=W, _visited=vis)
-            off = att.get("offset", [0.0, 0.0])
-            ox = (-float(off[0]) if ps["flip"] else float(off[0])) * ps["scale"] * ps["sx"]
-            oy = float(off[1]) * ps["scale"] * ps["sy"]
+            p_sname = ps.get("sprite_override") or parent_actor.get("sprite") or ((parent_actor.get("poses") or [{}])[0].get("sprite"))
+            p_meta = sprites.get(p_sname, {}) if p_sname else {}
+            use_neck = (att.get("use_neck_uv") or (a.get("role") == "character_head" and "offset" not in att)) and "neck_uv" in p_meta
+            if use_neck:
+                nx, ny = p_meta["neck_uv"]
+                p_wh = float(parent_actor.get("world_h") or p_meta.get("world_h") or 0.40)
+                p_sz = p_meta.get("size")
+                p_asp = float(p_meta.get("aspect") or ((p_sz[0] / max(float(p_sz[1]), 1.0)) if (isinstance(p_sz, (list, tuple)) and len(p_sz) == 2) else 0.75))
+                p_anc = parent_actor.get("anchor") or p_meta.get("anchor") or [0.5, 1.0]
+                canvas_asp = (H / float(W)) if (W and H) else (1920.0 / 1080.0)
+                bw_wx = p_wh * p_asp * canvas_asp
+                base_ox = (float(nx) - float(p_anc[0])) * bw_wx
+                default_pad = max(0.036, 0.095 * p_wh)
+                base_oy = (float(ny) - float(p_anc[1])) * p_wh + float(att.get("neck_pad", default_pad))
+                ox = (-base_ox if ps["flip"] else base_ox) * ps["scale"] * ps["sx"]
+                oy = base_oy * ps["scale"] * ps["sy"]
+            else:
+                off = att.get("offset", [0.0, 0.0])
+                ox = (-float(off[0]) if ps["flip"] else float(off[0])) * ps["scale"] * ps["sx"]
+                oy = float(off[1]) * ps["scale"] * ps["sy"]
             if att.get("inherit_angle", True) and abs(ps["angle"]) > 0.01:
                 rad = math.radians(ps["angle"])
                 ca, sa = math.cos(rad), math.sin(rad)
