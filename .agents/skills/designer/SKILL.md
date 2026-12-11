@@ -1,6 +1,6 @@
 ---
 name: designer
-description: Design complete Mixed-Media Kinetic Collage visual blueprints (realistic photo plates + solid studio backdrops, waist-up acting photo bodies, locked 2x2/3x2 flat-vector 2D cartoon head expression sheets, Layer 3 foreground occluders, Say-A-Show-B visual gags, character banter speech bubbles, real kinetic moving vehicles/props/characters, procedural UI screens, and controlled stickman narrator scenes) and camera-matched image prompts for the Python 2.5D pipeline.
+description: Design complete Mixed-Media Kinetic Collage visual blueprints (visibly paper-textured editorial plates + solid studio backdrops, waist-up acting photo bodies, locked 2x2/3x2 flat-vector 2D cartoon head expression sheets, Layer 3 foreground occluders, character-speaking tight cuts, Say-A-Show-B visual gags, character banter speech bubbles, real kinetic moving vehicles/props/characters, and procedural UI screens) and camera-matched image prompts for the Python 2.5D pipeline.
 ---
 # Designer
 
@@ -8,8 +8,8 @@ Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a re
 
 ## Core Visual Style Lock — Mixed-Media Kinetic Collage
 
-- **Layer 0 — World Plates & Studio Backdrops:**
-  - Crisp, realistic high-resolution photographs or detailed environmental renders matching the exact real-world setting (`Template W1`), with subtle depth-of-field blur (`plate_fx: {"blur": 4..10}`) when foreground characters take focus.
+- **Layer 0 — Paper-Textured Editorial World Plates & Studio Backdrops (`AI use: No`):**
+  - Visibly **paper-textured, editorial collage** plates matching the exact real-world setting (`Template W1` — subtle halftone/collage grain, never photorealistic depictions of real people or fake news scenes so uploads stay cleanly under YouTube `AI use: No`), with subtle depth-of-field blur (`plate_fx: {"blur": 4..10}`) when foreground characters take focus.
   - **Solid Studio Backdrops:** For reaction punchlines, comparisons, or clean data beats, use `"plate": {"solid": "#C2185B"}` (deep magenta, cobalt blue `#1565C0`, burnt orange `#D84315`, emerald `#1B5E20`, charcoal `#212121`) — no wasted Flow generation.
   - **BANNED:** Watercolor washes, colored-pencil pastel picture-book art, plain cream paper, or random unrelated locations.
 - **Layer 1 — Waist-Up Acting Photo Bodies & Movable Vehicles/Props (`Template W2A`):**
@@ -22,9 +22,8 @@ Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a re
   - Mount heads onto Layer 1 photo bodies via `attach_to` using calibrated collar anchors (`asset_qc.py detect-neck`) and per-character calibrated **`head_w / shoulder_w` ratios (`0.36–0.44`)** — never apply one blind head `world_h` to all bodies. Pin with `use_neck_uv: true` and `lock_camera: true`, and swap expressions via `POSE_SEQUENCE`.
 - **Layer 3 — Foreground Occluders (`Template W2C`):**
   - Whenever a character sits at a table/desk, works behind a counter/monitor, peeks through a window, or stands behind bars/doors, place the foreground occluder on **`layer: 3`** so it physically occludes the character's lower body.
-- **Classic Stickman Narrator (Strict Channel-Differentiator Quota):**
-  - Sourced strictly from `global_assets/narrator/manifest.json`. Never write image prompts for the narrator and NEVER put narrator sprites in `scenes[].actors[]`.
-  - **Exact Scene Count Quota (Never Consecutive):** Format A (`9:16`): **0–2 scenes** (`0` default for pure `@curiousmotionz` story flow); Format B (`16:9`): **3 scenes**; Format C (`16:9`): **5–6 scenes**. Always reuse the active story plate with `plate_fx: {"blur": 12}`.
+- **No Cheap Random 2D Stickman Cameos:**
+  - Keep Format A Shorts purely in the cohesive editorial collage aesthetic (**`0` stickman narrator scenes default in Format A**; optional `0..3` Format B and `0..6` Format C only if visually unified, sourced strictly from `global_assets/narrator/manifest.json` and never placed in `scenes[].actors[]`).
 
 ## Ground-Up Line-to-Scene Direction (`SCENE_DIRECTOR_CHECKLIST.md`)
 
@@ -37,15 +36,16 @@ Design EVERY scene from scratch from its single spoken line before writing any p
      - *"court"* / *"hearing"* -> stage **judge + bench + opposing sides** (NEVER 1 shouting person with a floating gavel).
      - *"newspaper ads"* / *"forged letters"* / *"contract"* -> show a **macro photo of the actual printed page/desk** paired with crisp procedural `doc_card` text (NEVER a blank prop + generic white box).
    - **Strict Story Continuity:** Never place a purchased/stolen object in a character's hands before the story says they got it.
-2. **Mandatory Comedy, Visual Gags & Character Banter (BAN Picture-Book Illustration):**
-   - Never just illustrate every noun like a PowerPoint slide. Every Format A Short MUST include:
-     - **3–4 True Visual Gags / "Say A, Show B" Irony Beats:** Pair serious or deadpan narration with petty, exaggerated, or ironic physical acting (e.g., narrator praises a grand breakthrough while the character furiously scrubs a mess; smug villain sipping coffee while chaos erupts; character's soul leaving their body on a devastating reveal).
-     - **2–3 Short Comedic Speech / Thought Bubbles (`comic_bubble`, 2–4 words max):** Give characters punchy in-scene banter and reactions (`"ARE YOU KIDDING"`, `"SCOOPED."`, `"FREE SANDWICH"`, `"NOT AGAIN"`) positioned cleanly beside/above the head (zero face overlap).
-     - **Pattern-Interrupt Beats:** Include **at least 1 tight deadpan reaction punch-in** (zoom `1.50–2.00x` onto an unblinking or wide-eyed expression) and **at least 1 rapid-fire micro-beat escalation** inside `2.0–2.5s` scenes so pacing has real peaks and valleys.
+2. **Character-Speaking Beat Sync, Visual Gags & Banter (BAN Picture-Book Illustration):**
+   - **Character-Speaking Beat Sync (MANDATORY When Character Voices Appear):** Whenever a natural secondary character TTS voice (`Charon`, `Fenrir`, `Kore`, `Aoede`) speaks a line, **hard-cut directly to a tight speaking/reaction shot (`1.4–2.0x`)** on that exact character with a matching expression swap (angry, smug, panicked, disgusted, deadpan) and optional 2–4 word `comic_bubble`. Never leave a wide narrator shot or map running while a character speaks.
+   - **3–4 True Visual Gags / "Say A, Show B" Irony Beats:** Pair serious or deadpan narration with petty, exaggerated, or ironic physical acting.
+   - **Short Comedic Speech / Thought Bubbles (`comic_bubble`, 2–4 words max):** Give characters punchy in-scene reactions positioned cleanly beside/above the head (zero face overlap).
+   - **Pattern-Interrupt Beats:** Include **at least 1 tight deadpan reaction punch-in** (zoom `1.50–2.00x`) and **at least 1 rapid-fire micro-beat escalation** inside `2.0–2.5s` scenes so pacing has real peaks and valleys.
 3. **Dynamic Shot-Scale & Camera-Zoom Grammar (Zero Identical Framing):**
    - Deliberately alternate shot scales across adjacent scenes (never 3 identical waist-up shots in a row):
-     - **Tight Speaking / Reaction Zoom-Ins:** `1.00 -> 1.25–1.40` pushing in as a character pitches, schemes, or reacts.
-     - **Macro-to-Wide Zoom-Out Context Reveals:** `1.48–1.58 -> 1.00` starting tight on a window, object, newspaper, or price tag and pulling out to reveal the full room, shop, or crowd.
+     - **Panoramic / Multi-Zone Contrast Zoom Journey (`1.0–2.4x`):** Start tight on Subject A -> pull out to `1.0x` to reveal full contrast -> zoom into Subject B.
+     - **Tight Speaking / Reaction Zoom-Ins:** `1.00 -> 1.40–2.00x` pushing in as a character speaks, schemes, or reacts.
+     - **Macro-to-Wide Zoom-Out Context Reveals:** `1.55–2.20 -> 1.00` starting tight on a window, object, newspaper, or price tag and pulling out to reveal the full room or crowd.
      - **Macro Detail Inserts:** Zero talking head — tight editorial photo of the key physical document, product, or evidence (`1.00 -> 1.10`).
      - **Wide Multi-Person Group Action:** Scaled-down actors (`world_h: 0.24–0.36`) moving through a real environment.
 4. **2D Projection Lock, Destination-Aware Motion & Mobile Contrast:**
@@ -66,17 +66,17 @@ Design EVERY scene from scratch from its single spoken line before writing any p
 
 ## Positive Prompt Templates (Zero Negative-Word Reliance)
 
-**Template W1 — Realistic Environmental Plate (Layer 0):**
-`Crisp, realistic high-resolution editorial photograph of [exact real-world setting, era, and lighting], authentic textures, realistic depth of field with natural subtle background blur, clean unobstructed foreground and midground action zone, [9:16 vertical OR 16:9 widescreen] aspect ratio.`
+**Template W1 — Paper-Textured Editorial World Plate (Layer 0):**
+`Visibly paper-textured editorial magazine collage backdrop of [exact real-world setting, era, and lighting], subtle halftone print grain and tactile cutout-paper aesthetic (stylized editorial collage, never raw photorealism), natural depth of field with subtle background blur, clean unobstructed foreground and midground action zone, [9:16 vertical OR 16:9 widescreen] aspect ratio.`
 
 **Template W2A — Waist-Up Acting Photo Body / Group / Movable Vehicle (`#FF00FF`, Layer 1):**
-`Solid flat uniform chroma-key magenta (#FF00FF) filling every background pixel edge to edge. Crisp realistic photographic studio cutout of [waist-up human body from collar down with no head performing exact gesture strictly below collar height OR full-body multi-person group on shared ground baseline OR crisp high-contrast vehicle/prop], sharp clean outer silhouette meeting solid #FF00FF cleanly, lighting and camera angle matching [Layer 0 plate].`
+`Solid flat uniform chroma-key magenta (#FF00FF) filling every background pixel edge to edge. Crisp editorial cutout of [waist-up human body from collar down with no head performing exact gesture strictly below collar height OR full-body multi-person group on shared ground baseline OR crisp high-contrast vehicle/prop], subtle magazine paper grain, sharp clean outer silhouette meeting solid #FF00FF cleanly, lighting and camera angle matching [Layer 0 plate].`
 
 **Template W2B — Locked Flat-Vector 2D Cartoon Head Expression Sheet (`#FF00FF`, Layer 2 — ONE per Character):**
 `Solid flat uniform chroma-key magenta (#FF00FF) filling every background pixel edge to edge. Clean evenly spaced [2x2 OR 3x2] grid of [4 OR 6] isolated 2D flat-vector cartoon caricature heads of the EXACT SAME [character description: age, hair style, hair color, skin tone], strictly chin-up floating heads with zero neck, zero collar, zero scarf, and zero clothing. Uniform bold crisp black ink outline (#000000), flat unshaded cel-shaded skin color, simple white oval eyes with black dot pupils, consistent head size across all cells. Expressions left-to-right, top-to-bottom: [1: ..., 2: ..., 3: ..., 4: ...]. Zero grid borders, zero text labels, zero pink or violet colors inside the art.`
 
 **Template W2C — Foreground Occluder Cutout (`#FF00FF`, Layer 3):**
-`Solid flat uniform chroma-key magenta (#FF00FF) filling every background pixel edge to edge. Crisp realistic photographic cutout of [wooden desk top / kitchen counter / computer monitor back / doorway frame] viewed straight-on from the foreground to sit cleanly across the lower or outer frame edge, sharp opaque silhouette meeting solid #FF00FF cleanly.`
+`Solid flat uniform chroma-key magenta (#FF00FF) filling every background pixel edge to edge. Crisp editorial paper-textured cutout of [wooden desk top / kitchen counter / computer monitor back / doorway frame] viewed straight-on from the foreground to sit cleanly across the lower or outer frame edge, sharp opaque silhouette meeting solid #FF00FF cleanly.`
 
 ## Pre-Delivery Audit & Stage 5 Gatekeeper Handoff
 
