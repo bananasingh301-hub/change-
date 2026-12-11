@@ -1,6 +1,6 @@
 # Ground-Up Scene Director & Pre-Drive Mute-Test Audit Checklist
 
-> **Purpose:** Reusable, topic-agnostic directorial ruleset and multi-subagent audit workflow for every Mixed-Media Kinetic Collage video. Technical validators (`validate_blueprint.py`, `anti_slop_gates.py`) catch geometry, collision, watermark, and subtitle bugs—**this checklist enforces real storytelling, visual gags, character banter, shot-scale variety, literal staging, and frame-by-frame visual clarity** so every scene hits hero-gag quality rather than falling back on boring textbook templates.
+> **Purpose:** Reusable, topic-agnostic directorial ruleset and multi-subagent audit workflow for every Mixed-Media Kinetic Collage video. Technical validators (`validate_blueprint.py`, `anti_slop_gates.py`) catch geometry, collision, watermark, and subtitle bugs—**this checklist enforces real storytelling, Frame-0 mid-action hooks, visual gags, character banter, shot-scale variety, literal staging, and frame-by-frame visual clarity** so every scene hits hero-gag quality rather than falling back on boring textbook templates.
 
 ---
 
@@ -8,7 +8,7 @@
 
 Never design, animate, and deliver in one uncritical pass. Every video MUST pass through **three distinct subagent gates**:
 
-1. **Subagent 1 — Line-to-Scene Director (Stage 5, before prompts):** Builds each scene from the ground up from its single spoken line, enforcing literal nouns, plurality, visual gags/banter, shot-scale variety, and continuity.
+1. **Subagent 1 — Line-to-Scene Director (Stage 5, before prompts):** Builds each scene from the ground up from its single spoken line, enforcing Frame-0 mid-action opening, literal nouns, plurality, visual gags/banter, shot-scale variety, and continuity.
 2. **Subagent 2 — Asset Noun-Integrity Auditor (Stage 7.5, before animation):** Verifies every generated plate/sprite actually depicts the requested nouns, plurality, watermark cleanliness, and style cohesion before animation begins.
 3. **Subagent 3 — Pre-Drive Mute-Test Story Critic (Stage 9.5, HARD BLOCKER before Drive upload):** Inspects 100% of rendered scenes (`25%` and `75%` frames) paired with their exact spoken lines and blocks Drive upload until every scene passes all 6 director checks.
 
@@ -17,6 +17,11 @@ Never design, animate, and deliver in one uncritical pass. Every video MUST pass
 ## Part 1: Ground-Up Scene Design Rules (Pre-Motion Checklist)
 
 Run every single scene through these rules **before** writing `prompts.json` or `animation_blueprint.json`:
+
+### 0. Frame-0 Mid-Action & `<= 3.0s` First-Cut Lock (Retention Gate)
+- [ ] **Zero-Warmup Frame 0 (`t = 0.0s`):** Scene 1 (`s01`) MUST open **already mid-action** with the hero actor and absurd prop visibly on frame and moving within `0.0–0.15s`. Hard ban on empty-room waits, off-screen slide-in delays, slow static portrait zooms, or solo stickman narrator intros on `s01`.
+- [ ] **Hard First Cut at `<= 3.0s`:** `s01` MUST be **`<= 3.0s`** (paired with the `7–11 word` *in medias res* hook) and hard-cut to a contrasting shot scale in `s02` before the 3-second mark.
+- [ ] **Zero Dead Outro Tail (`<= 0.25s`):** The final scene must snap-cut within `0.20–0.25s` of the last spoken word—never hold a 1–2 second static frame after the punchline.
 
 ### 1. Literal Noun, Plurality & Location-Cut Lock
 - [ ] **Extract Mandatory Nouns & Verbs First:** Read the scene's spoken line in isolation. List every concrete subject, location, object, and verb. Every mandatory noun must appear visibly on screen—never substitute a generic box, empty room, or white text card.
@@ -81,11 +86,11 @@ Before writing `animation_blueprint.json`, inspect every generated image against
 
 | # | Audit Check | Pass Criteria |
 |---|-------------|---------------|
-| 1 | **Mute Comprehension, Appeal & Visual Gags** | Watching on mute, a viewer immediately gets the spoken line's literal subject AND sees genuine comedic acting/banter/visual irony (3–4 visual gags + 2–3 short reaction bubbles — never a flat PowerPoint illustration). |
+| 1 | **Frame-0 Hook, Mute Comprehension & Visual Gags** | `s01` (`<= 3.0s`) starts already mid-action at `t = 0.0s` (no empty-room wait or narrator intro). Watching on mute, a viewer immediately gets each spoken line's literal subject AND sees genuine comedic acting/banter/visual irony (3–4 visual gags + 2–3 short reaction bubbles — never a flat PowerPoint illustration). |
 | 2 | **Proportions, Collar Tuck & Rigging** | Heads tuck flush over collars (zero hollow grey collar holes, zero sideways detachment), consistent 2D heads (no mixed real faces), zero FX/props colliding with eyes/mouths/heads, zero surviving corner watermarks. |
 | 3 | **Shot-Scale & Zoom Variety** | Clear variation across adjacent scenes (zoom-in on speaker/reaction, zoom-out to reveal space, macro inserts, wide group shots, deadpan reaction slam — never flat static framing across the whole video). |
 | 4 | **Spatial & Motion Logic** | Characters and props move toward their real target on a matching location plate with clean separation (zero actors/props piled on top of each other, zero indoor props on outdoor roads). |
-| 5 | **Zero Lazy Repetition** | No repeated gag mechanics, empty-chair templates, or recycled maps/boxes across nearby scenes. |
-| 6 | **Subtitle Presence & Scene Sync** | Crisp subtitles are visibly rendered across 100% of scenes with zero stray words bleeding from neighboring scenes and zero clipped card borders. |
+| 5 | **Zero Lazy Repetition & Crisp Snap-Cut End** | No repeated gag mechanics, empty-chair templates, or recycled maps/boxes across nearby scenes; final scene cuts cleanly within `<= 0.25s` of the last spoken word (zero dead tail). |
+| 6 | **Subtitle Presence & Scene Sync** | Crisp subtitles are visibly rendered across 100% of scenes with zero stray words bleeding from neighboring scenes, zero currency/unit typos (`35lb` vs `35`), and zero clipped card borders. |
 
 If **any** scene fails even 1 check: log the exact scene ID + defect, redesign/fix it, re-render, and re-audit the updated frames **before** uploading to Google Drive.

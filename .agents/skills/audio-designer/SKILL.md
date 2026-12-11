@@ -1,6 +1,6 @@
 ---
 name: audio-designer
-description: Standalone 100% local-only audio engine for Mixed-Media Kinetic Collage explainer videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then plans and renders background music, sound effects, ambience, mandatory comedic silence drops, LUFS-normalized ducking (-21 dB bed under speech, >= 18 dB VO-to-BGM SNR), and the final -14 LUFS master strictly from local assets. Outputs audio_plan.json, a mastered final_audio.wav, and final_audio_report.json.
+description: Standalone 100% local-only audio engine for Mixed-Media Kinetic Collage explainer videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then plans and renders background music, sound effects, ambience, Frame-0 opening punch, mandatory comedic silence drops, LUFS-normalized ducking (-21 dB bed under speech, >= 18 dB VO-to-BGM SNR), hard <= 0.25s Shorts outro tail cap, and the final -14 LUFS master strictly from local assets. Outputs audio_plan.json, a mastered final_audio.wav, and final_audio_report.json.
 ---
 
 # Audio Designer
@@ -9,7 +9,7 @@ Turns the visual blueprint into a broadcast-clean, voice-first sound mix with re
 
 ## Scope
 
-- **In scope:** local library indexing (`index_library.py`), choosing and placing local music/SFX/ambience from `audio_library/manifest.json`, creative pitch/filter/reverb variation, comedic silence drops, LUFS-normalized ducking, levels, mastering, and SNR verification (`anti_slop_gates.py check-audio`).
+- **In scope:** local library indexing (`index_library.py`), choosing and placing local music/SFX/ambience from `audio_library/manifest.json`, creative pitch/filter/reverb variation, Frame-0 audio punch, comedic silence drops, LUFS-normalized ducking, levels, mastering, hard Shorts tail cap (`<= 0.25s`), and SNR verification (`anti_slop_gates.py check-audio`).
 - **Out of scope:** writing the script, designing scenes or prompts, generating the voiceover, fetching external APIs, or synthesizing fallback audio.
 
 ## Inputs and Outputs
@@ -50,6 +50,7 @@ Local library rules:
 
 | Visual Event | Cue | Timing | Level (vs VO) |
 | :--- | :--- | :--- | :--- |
+| `s01` Frame-0 action (`0.0–0.2s`) | crisp impact, pop, or foley hit | hits within `0.0–0.2s` synced to opening motion | -10 to -8 dB |
 | `whip_blur` / `wipe` transition | short whoosh | peak centered on the cut (`align: "peak"`) | -10 dB |
 | `cut` with J-cut / L-cut | ambience/music bridge | 0.3–1.0s across visual cut | per bed levels |
 | `punch_in` / zoom-out reveal | subtle riser or comic pop | ends cleanly on the visual beat | -10 dB |
@@ -62,13 +63,14 @@ Local library rules:
 ## 4. Music, Ducking & Pattern-Interrupt Rules (Anti-Slop SNR Locked)
 
 - **LUFS-Normalized Before Ducking:** `mix_audio.py` RMS-matches BGM to VO speech RMS first, then applies `bed_db` and `open_db`—never apply a blind fixed dB gain to an un-normalized hot track.
+- **Frame-0 Audio Punch (Format A Shorts):** Start BGM at full ducked energy immediately (`in_fade: 0.0` to `0.05s` max — **hard ban on slow `0.5–1.0s` music fade-ins**), paired with a crisp SFX hit in `0.0–0.2s` synced to the Frame-0 mid-action visual.
 - **Mandatory Bed & Open Levels:**
   - **`bed_db: -21.0`** under active speech (range `-22` to `-19 dB`; guarantees `VO_LUFS - BGM_ducked_LUFS >= 18.0 dB`).
   - **`open_db: -12.0`** during pauses, intro, and outro.
   - **Vocal EQ Pocket:** **`-4.5 dB` at `2.2 kHz`** (`Q = 0.8`), plus `35 Hz` high-pass.
 - **Track Scope:** Format A (Shorts): 1 cohesive track; Format B: 1–2 tracks; Format C: 1 per chapter (4–6).
 - **Mandatory Comedic Silence Drop (Pattern Interrupt):** On every Format A Short, include **1–2 hard `silence_drops` (`0.3–0.8s`, 15 ms ramp in, 80 ms release, at least 8s apart)** right before the midpoint twist or final deadpan punchline so the video has real comedic peaks and valleys instead of a flatline music bed. Never place SFX inside a `silence_drops` window.
-- **Outro Tail:** Format A uses `tail_s: 0.45` with a smooth `0.3s` `out_fade`; Format B/C use `1.5–3.0s` tail.
+- **Hard Outro Tail Cap (Retention Lock):** Format A Shorts MUST cut cleanly within **`0.20–0.25s` of the last spoken word** (`tail_s: 0.20`, strict ceiling `<= 0.25s`, `out_fade: 0.15–0.20s` — **hard ban on 1–2s trailing BGM/silence tails** that bleed AVD and kill loops). Format B/C use `1.5–3.0s` tail.
 
 ## 5. SFX & Ambience Rules
 
@@ -96,7 +98,7 @@ Local library rules:
   "meta": {
     "vo_path": "voiceover.wav",
     "runtime_s": 50.0,
-    "tail_s": 0.45,
+    "tail_s": 0.20,
     "seed": 1,
     "format": "A",
     "timestamps_estimated": false
@@ -105,12 +107,12 @@ Local library rules:
     {
       "file": "audio_library/music/quirky_bed.mp3",
       "start": 0.0,
-      "end": 50.45,
+      "end": 50.20,
       "bed_db": -21.0,
       "open_db": -12.0,
       "eq_dip_db": -4.5,
-      "in_fade": 0.25,
-      "out_fade": 0.35,
+      "in_fade": 0.04,
+      "out_fade": 0.18,
       "src_offset": 0.0
     }
   ],
@@ -120,7 +122,16 @@ Local library rules:
   ],
   "sfx": [
     {
-      "t": 4.20,
+      "t": 0.10,
+      "file": "audio_library/sfx/comic_pop.mp3",
+      "gain_db": -9,
+      "align": "peak",
+      "pan": 0.0,
+      "pitch_jitter_pct": 5,
+      "event_ref": "s01_frame0_hit"
+    },
+    {
+      "t": 2.80,
       "file": "audio_library/sfx/simple_whoosh.mp3",
       "gain_db": -10,
       "align": "peak",
@@ -142,4 +153,4 @@ Local library rules:
 3. Verify hard SNR + loudness gates via `anti_slop_gates.py check-audio`:
    - **`VO_LUFS - BGM_ducked_LUFS >= 18.0 dB`**
    - **Master `-14.0 ± 0.5 LUFS`**, **True Peak `<= -1.0 dBTP`**, zero clipping.
-   - At least 1 comedic silence drop on Format A Shorts, zero SFX inside `silence_drops`, `>= 40%` silent cuts, no SFX stepping on stressed syllables.
+   - Frame-0 audio punch (`in_fade <= 0.05s` + opening SFX in `0.0–0.2s`), hard Format A outro tail `<= 0.25s`, at least 1 comedic silence drop on Format A Shorts, zero SFX inside `silence_drops`, `>= 40%` silent cuts, no SFX stepping on stressed syllables.

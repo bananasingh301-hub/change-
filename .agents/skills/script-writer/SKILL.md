@@ -1,6 +1,6 @@
 ---
 name: script-writer
-description: Write high-retention, TTS-safe spoken scripts for kinetic mixed-media explainer videos using deadpan snowball storytelling (CuriousMotions-inspired relentless causal escalation of hyper-specific, visualizable absurd micro-details in simple everyday English — zero corporate/legal jargon, zero choppy AI summaries, zero forced slang), zero leading dates, <= 3-second hooks, ~2.8-3.0 wps pacing (slightly faster than natural speech), verified facts only, and gut-punch ironic deadpan closers. Output raw TTS-ready paragraphs saved as script.txt.
+description: Write high-retention, TTS-safe spoken scripts for kinetic mixed-media explainer videos using deadpan snowball storytelling (CuriousMotions-inspired relentless causal escalation of hyper-specific, visualizable absurd micro-details in simple everyday English — zero corporate/legal jargon, zero choppy AI summaries, zero forced slang), zero leading dates, <= 3-second (7-11 word) in-medias-res action hooks, ~2.8-3.0 wps pacing (slightly faster than natural speech), verified facts only, currency-safe TTS phrasing, and <= 10-word gut-punch snap-cut or loop closers. Output raw TTS-ready paragraphs saved as script.txt.
 ---
 # Script Writer
 
@@ -21,10 +21,10 @@ Write high-retention, TTS-safe spoken scripts engineered for **kinetic mixed-med
 ## Step 2 - Universal Script Rules (All Formats)
 
 1. **Raw Spoken Script Only:** Clean narration paragraphs ready for direct TTS paste. Zero headers, bold labels, or JSON.
-2. **Zero Leading Dates + <= 3-Second Absurd-Goal / Conflict Hook:**
-   - **HARD BAN ON LEADING DATES:** NEVER open sentence 1 with a year or date (*"In nineteen ninety seven..."*, *"Back in nineteen eighty seven..."*). Omit years in Shorts unless essential, and weave them in later if needed.
-   - **Open With the Absurd Premise & Stakes:** Drop straight into a character's absurd goal, loophole, or obsession in `<= 3 seconds` while **withholding the escalating chaos and ironic payoff** so the viewer stays to see how far it goes.
-   - **Banned Openings:** Never open with *"Have you ever wondered..."*, *"Did you know..."*, *"This is the story of..."*, *"At three AM..."*, or a year/date.
+2. **Zero Leading Dates + Hard `7–11 Word` (`<= 3.0s`) *In Medias Res* Action Hook:**
+   - **HARD WORD CEILING ON SENTENCE 1 (`7–11 words`):** At `2.8–3.0 wps`, Sentence 1 MUST be **7 to 11 words max** (reject anything `> 11 words`) so the hook finishes and cuts cleanly before `3.0 seconds`.
+   - **JUMP STRAIGHT TO ACTION (*In Medias Res*):** Open directly on an **active physical verb + absurd visual** (*"He dumped sacks of live snails into London offices to dodge millions"*) while **withholding the escalating chaos and ironic payoff**.
+   - **HARD BAN ON LEADING DATES & PASSIVE WARMUPS:** NEVER open sentence 1 with a year/date (*"In nineteen ninety seven..."*), a passive bio setup (*"Meet Terry Ball..."*, *"A British shoe salesman named..."*), or narrator filler (*"Have you ever wondered..."*, *"Did you know..."*, *"This is the story of..."*, *"At three AM..."*). Omit years in Shorts unless essential, and weave them in later if needed.
 3. **Escalating Micro-Detail Stack (Middle 60%):**
    - Each new beat must escalate the absurdity higher than the last—small quirk -> obsessive routine -> outrageous bill or rule -> peak ridiculousness.
    - Keep each clause crisp and easy to picture in one breath (avoid 50-word stuffed clauses that cram 5 facts into one sentence).
@@ -34,19 +34,23 @@ Write high-retention, TTS-safe spoken scripts engineered for **kinetic mixed-med
 5. **Show-Don't-Duplicate Visual Economy (BAN Clipart Similes):**
    - Describe the **exact absurd actions**, not wooden color/texture audio-description of props the screen already shows.
    - **HARD BAN ON FORCED CLIPART SIMILES:** Never write cheesy metaphors like *"like a walk-in meat locker"* or *"like stubborn wine corks"*.
-6. **TTS-Safe Text Only:** Write every number phonetically in spoken words. Zero digits (`0-9`), zero symbols (`$ % & @ / #`), and zero em-dashes or en-dashes. Use only periods, commas, and question marks.
+6. **TTS-Safe Text Only & Currency Disambiguation:**
+   - Write every number phonetically in spoken words. Zero digits (`0-9`), zero symbols (`$ £ € ¥ % & @ / #`), and zero em-dashes or en-dashes. Use only periods, commas, and question marks.
+   - **UK / Foreign Currency Disambiguation:** Never write ambiguous currency phrases like *"thirty five pound shell companies"* that TTS or auto-captions misread as weight (`35lb`). Spell it unmistakably as *"thirty five British pounds"* or drop the unit when referring to count (*"thirty five shell companies"*).
 7. **Verified Facts Only:** Zero made-up pop-science myths, zero vague AI filler (*"scientists say"*), and zero invented quotes. Every outrageous micro-detail must be 100% real and verified from `topic_brief.md` or primary sources.
-8. **Gut-Punch Ironic Closer (Zero Legal Footnotes, Zero PSA Endings):**
+8. **Gut-Punch Snap-Cut or Loop Closer (`<= 10 Words`, Zero Legal Footnotes):**
    - Hard ban on morals, life lessons, *"Now you know!" / "To this day..."*, AND dry legal/contract footnotes (*"because paragraph twelve allowed..."*).
-   - End on the **ultimate human irony, bureaucratic double-down, or real deadpan quote**—keeping the final line crisp and devastating so it echoes after the cut.
+   - Keep the final line **`<= 10 words`**, ending either on a **hard punchline word** (so audio can snap-cut within `0.20–0.25s` with zero trailing cadence) OR **syntactically bridging back into Sentence 1** for a seamless loop.
 
-## Step 3 - Final Pre-Delivery Scrub
+## Step 3 - Final Pre-Delivery Scrub & Pinned Comment Seed
 
 Before saving `script.txt`, verify every item:
-- Zero headers, labels, digits (`0-9`), symbols (`$ % & @ / #`), or em/en-dashes.
+- Zero headers, labels, digits (`0-9`), symbols (`$ £ € ¥ % & @ / #`), or em/en-dashes.
+- Zero currency/weight homophones (`pound` vs `lb`) that could trip TTS or auto-captions.
 - Format A word count sits cleanly in `140–185 words` (`~2.8–3.0 wps`).
 - Simple, everyday visual English (zero corporate/legal jargon, zero forced slang).
-- Sentence 1 has NO leading date/year and drops straight into the absurd premise or conflict in `<= 3 seconds`.
+- Sentence 1 is strictly **`7–11 words`**, has NO leading date or passive bio warmup, and drops straight into an active physical verb + absurd visual (`<= 3.0s`).
 - Contains **5+ hyper-specific, instantly visualizable absurd micro-details** chained in an unstoppable causal snowball.
 - Clear midpoint escalation/reversal lands around 45–55% runtime.
-- Ends on a gut-punch human irony or deadpan double-down with zero legal footnotes or PSA endings.
+- Ends on a `<= 10-word` gut-punch snap-cut or seamless loop closer with zero legal footnotes or PSA endings.
+- **Optional Engagement Seed (`pinned_comment.txt`):** Alongside `script.txt` (never inside the spoken script), optionally save a single polarizing 1-line debate question for the YouTube pinned comment (e.g., *"Genius loophole or should the council have jailed him?"*) to convert high like rates into comments.
