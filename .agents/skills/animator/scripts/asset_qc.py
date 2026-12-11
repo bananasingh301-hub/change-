@@ -32,7 +32,7 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-from chroma import key_magenta, read_rgb, read_unchanged
+from chroma import key_magenta, read_rgb
 
 
 def _load_font(px: int = 18):
@@ -192,13 +192,42 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
     keyed_dir = os.path.join(assets_dir, "keyed")
     plates_dir = os.path.join(assets_dir, "plates")
 
-    # 1. qc_01_heads_grid.png — Group all head/expression PNGs side-by-side
-    head_files = sorted(
-        p for p in glob.glob(os.path.join(keyed_dir, "*.png"))
-        if any(k in os.path.basename(p).lower() for k in ("head", "face", "expr", "shock", "angry", "happy", "neutral", "sweat", "cry"))
-    )
+    sprites_meta = (bp.get("assets") or {}).get("sprites") or {}
+    def _resolve_sprite_path(sp_id: str) -> str:
+        sp_entry = sprites_meta.get(sp_id) or {}
+        rel = sp_entry.get("path")
+        if rel:
+            cand = rel if os.path.isabs(rel) else os.path.join(assets_dir, rel)
+            if os.path.isfile(cand):
+                return cand
+            bp_cand = os.path.join(os.path.dirname(os.path.abspath(blueprint_path)), rel)
+            if os.path.isfile(bp_cand):
+                return bp_cand
+        return os.path.join(keyed_dir, f"{sp_id}.png")
+
+    # 1. qc_01_heads_grid.png — Collect all character_head sprites from blueprint + keyed fallback
+    bp_head_paths = []
+    seen_hp = set()
+    for sc in bp.get("scenes", []):
+        for a in sc.get("actors", []):
+            if a.get("role") == "character_head" or (isinstance(a.get("attach_to"), dict) and "head" in str(a.get("id", "")).lower()):
+                sids = []
+                if a.get("sprite"):
+                    sids.append(a["sprite"])
+                for po in a.get("poses") or []:
+                    if po.get("sprite"):
+                        sids.append(po["sprite"])
+                for sid_h in sids:
+                    hp = _resolve_sprite_path(sid_h)
+                    if os.path.isfile(hp) and hp not in seen_hp:
+                        seen_hp.add(hp)
+                        bp_head_paths.append(hp)
+    head_files = sorted(bp_head_paths)
     if not head_files:
-        head_files = sorted(glob.glob(os.path.join(keyed_dir, "*.png")))[:24]
+        head_files = sorted(
+            p for p in glob.glob(os.path.join(keyed_dir, "*.png"))
+            if not os.path.basename(p).lower().startswith(("body_", "prop_", "occ_", "bg_"))
+        )[:36]
 
     cols_h = min(6, max(1, len(head_files)))
     rows_h = max(1, (len(head_files) + cols_h - 1) // cols_h)
@@ -244,22 +273,34 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
         r, c = divmod(i, cols_r)
         x0, y0 = 10 + c * rw_c, 48 + r * (rh_c + 34)
         dr.rectangle([x0 + 4, y0 + 4, x0 + rw_c - 4, y0 + rh_c - 4], fill=(215, 222, 230, 255), outline=(80, 84, 92, 255), width=2)
-        bp_png = os.path.join(keyed_dir, f"{b_sp}.png")
-        hp_png = os.path.join(keyed_dir, f"{h_sp}.png")
+        bp_png = _resolve_sprite_path(b_sp)
+        hp_png = _resolve_sprite_path(h_sp)
         if os.path.isfile(bp_png) and os.path.isfile(hp_png):
             bi = Image.open(bp_png).convert("RGBA")
             hi = Image.open(hp_png).convert("RGBA")
+            b_meta = sprites_meta.get(b_sp) or {}
+            h_meta = sprites_meta.get(h_sp) or {}
             info = anchors.get(b_sp) or detect_neck_anchor(bp_png)
-            # Composite head onto body at detected neck anchor
-            target_hw = max(24, int(bi.width * float(info.get("recommended_head_width_rel_body", 0.36))))
-            target_hh = max(24, int(hi.height * (target_hw / max(hi.width, 1))))
+            b_wh = float(b_meta.get("world_h") or 0.40)
+            h_wh = float(h_meta.get("world_h") or 0.0)
+            if h_wh > 0.0:
+                target_hh = max(24, int(round(bi.height * (h_wh / max(b_wh, 0.05)))))
+                target_hw = max(24, int(round(hi.width * (target_hh / max(hi.height, 1)))))
+            else:
+                target_hw = max(24, int(bi.width * float(info.get("recommended_head_width_rel_body", 0.36))))
+                target_hh = max(24, int(hi.height * (target_hw / max(hi.width, 1))))
             hi_r = hi.resize((target_hw, target_hh), Image.LANCZOS)
-            pad_top = int(target_hh * 1.05)
+            pad_top = int(target_hh * 1.10)
             comp = Image.new("RGBA", (bi.width, bi.height + pad_top), (0, 0, 0, 0))
             comp.alpha_composite(bi, (0, pad_top))
-            nx = int(bi.width * float(info.get("neck_x", 0.5)))
-            ny = pad_top + int(bi.height * float(info.get("neck_y", 0.04)))
-            comp.alpha_composite(hi_r, (nx - target_hw // 2, max(0, ny - int(target_hh * 0.90))))
+            nuv = b_meta.get("neck_uv")
+            nx_f = float(nuv[0]) if (isinstance(nuv, (list, tuple)) and len(nuv) == 2) else float(info.get("neck_x", 0.5))
+            ny_f = float(nuv[1]) if (isinstance(nuv, (list, tuple)) and len(nuv) == 2) else float(info.get("neck_y", 0.04))
+            nx = int(bi.width * nx_f)
+            neck_pad_px = int(round(bi.height * 0.095))
+            ny = pad_top + int(bi.height * ny_f) + neck_pad_px
+            h_anc_y = float((h_meta.get("anchor") or [0.5, 0.90])[1])
+            comp.alpha_composite(hi_r, (nx - target_hw // 2, max(0, ny - int(target_hh * h_anc_y))))
             _paste_fit(im_rigs, comp, (x0 + 10, y0 + 10, x0 + rw_c - 10, y0 + rh_c - 10))
         dr.text((x0 + 8, y0 + rh_c + 2), f"{b_sp[:14]} + {h_sp[:14]}", font=font_sm, fill=(240, 240, 240, 255))
     p2 = os.path.join(out_dir, "qc_02_rig_mounts.png")

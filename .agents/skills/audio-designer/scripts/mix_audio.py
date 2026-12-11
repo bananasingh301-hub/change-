@@ -181,8 +181,10 @@ def drop_env(n, drops, ramp=0.015, release=0.08):
     env = np.ones(n, dtype="float32")
     r = int(ramp * SR)
     for d in drops:
-        a = min(n, max(0, int(d["t_start"] * SR)))
-        b = min(n, max(0, int(d["t_end"] * SR)))
+        t_start = float(d.get("start", d.get("t_start", 0.0)))
+        t_end = float(d.get("end", d.get("t_end", 0.0)))
+        a = min(n, max(0, int(t_start * SR)))
+        b = min(n, max(0, int(t_end * SR)))
         if b <= a:
             continue
         a0 = max(0, a - r)
@@ -209,7 +211,7 @@ def render_music(items, n, duck, vo_rms_db):
         x = loop_to(x, dur_n, m.get("loop_xfade", 1.5))
         x = fade(x, m.get("in_fade", 0.5), m.get("out_fade", 1.0))
         x = hp(x, 35)
-        x = peaking(x, 2000, m.get("eq_dip_db", -3.0), 0.7)
+        x = peaking(x, 2200, m.get("eq_dip_db", -4.5), 0.8)
 
         start_s = m["start"]
         s = int(round(start_s * SR))
@@ -221,7 +223,7 @@ def render_music(items, n, duck, vo_rms_db):
             continue
         avail = min(len(x), n - s)
         x = x[:avail]
-        bed, opn = m.get("bed_db", -16.0), m.get("open_db", -8.0)
+        bed, opn = m.get("bed_db", -14.0), m.get("open_db", -10.0)
         d = duck[s: s + avail] if m.get("duck", True) else np.zeros(avail, dtype="float32")
         gain = 10 ** ((opn + (bed - opn) * d) / 20.0)
         place(bus, x * gain[:, None], start_s)
