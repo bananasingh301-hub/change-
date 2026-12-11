@@ -37,7 +37,7 @@ Turns `designer`'s storyboard (`scene_blueprint.json`) and cleaned assets into v
 5. **Validate, Render & Audio Master:**
    - Pass `validate_blueprint.py` (`0 error(s)`).
    - Render `silent.mp4` + `events.json` via `render.py`.
-   - Master audio via `audio-designer/scripts/mix_audio.py` (`-14.0 dB` ducked BGM under VO, `-10.0 dB` open, `-4.5 dB` vocal pocket at `2.2 kHz`, master `-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`) and verify `final_audio_report.json`.
+   - Master audio via `audio-designer/scripts/mix_audio.py` (`-11.5 dB` audible ducked BGM under VO, `-8.0 dB` open, `-2.8 dB` vocal pocket at `2.2 kHz`, dynamic mood-matched track switching at tonal pivots, master `-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`) and verify `final_audio_report.json`.
 6. **Stage 9.5 MANDATORY Pre-Drive 100% Mute-Test Frame-by-Frame Audit (HARD BLOCKER):**
    ```bash
    python .agents/skills/animator/scripts/qa_sheets.py final_<slug>.mp4 --full-video --blueprint animation_blueprint.json --out-prefix qa_sheets
@@ -59,7 +59,7 @@ Every Format A scene (`2.0–2.5s`) must hit a visible motion or micro-beat **at
 
 ## Procedural Story-Native UI (`cards[]`) & `custom_fx.py`
 
-Use `motion_cards.py` for ALL readable text UI/documents (`doc_card`, `phone_ui`, `calendar_grid`, `calendar_flip`, `price_tag`, `ink_markup`, `vs_split`, `flip_counter`, `comic_bubble`) in the top safe zone (`pos[1] <= 0.22` on `9:16`), clear of faces and bottom subtitles (`y = 0.78`). Drop a per-video `custom_fx.py` beside `animation_blueprint.json` for 1–2 bespoke visual punchlines.
+Use `motion_cards.py` for ALL readable text UI/documents (`doc_card`, `phone_ui`, `calendar_grid`, `calendar_flip`, `price_tag`, `ink_markup`, `vs_split`, `flip_counter`, `comic_bubble`) in the top safe zone (`pos[1] <= 0.22` on `9:16`), clear of faces and bottom subtitles (`y = 0.78`). **COMPULSORY 3D CARD RULE:** Every text box and motion card MUST render with a real 3D physical effect (extruded depth thickness, directional lighting + top-left specular bevel, 3D perspective yaw/pitch tilt with pop-in settle, and soft elevated drop shadow — enforced automatically by `card_3d.py` + `motion_cards.py` in `render.py`; flat 2D text boxes are strictly banned). Keep cards sparse (only key numeric/diegetic beats, never spamming a text box on every scene). Drop a per-video `custom_fx.py` beside `animation_blueprint.json` for 1–2 bespoke visual punchlines.
 
 ## Gotchas
 

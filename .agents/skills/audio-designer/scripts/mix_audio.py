@@ -211,7 +211,7 @@ def render_music(items, n, duck, vo_rms_db):
         x = loop_to(x, dur_n, m.get("loop_xfade", 1.5))
         x = fade(x, m.get("in_fade", 0.5), m.get("out_fade", 1.0))
         x = hp(x, 35)
-        x = peaking(x, 2200, m.get("eq_dip_db", -4.5), 0.8)
+        x = peaking(x, 2200, m.get("eq_dip_db", -2.8), 0.8)
 
         start_s = m["start"]
         s = int(round(start_s * SR))
@@ -223,7 +223,7 @@ def render_music(items, n, duck, vo_rms_db):
             continue
         avail = min(len(x), n - s)
         x = x[:avail]
-        bed, opn = m.get("bed_db", -14.0), m.get("open_db", -10.0)
+        bed, opn = m.get("bed_db", -11.5), m.get("open_db", -8.0)
         d = duck[s: s + avail] if m.get("duck", True) else np.zeros(avail, dtype="float32")
         gain = 10 ** ((opn + (bed - opn) * d) / 20.0)
         place(bus, x * gain[:, None], start_s)

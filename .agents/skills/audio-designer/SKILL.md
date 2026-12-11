@@ -1,6 +1,6 @@
 ---
 name: audio-designer
-description: Standalone 100% local-only audio engine for Mixed-Media Kinetic Collage explainer videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then plans and renders background music, sound effects, ambience, Frame-0 opening punch, mandatory comedic silence drops, LUFS-normalized ducking (-14 dB bed under speech, -10 dB open), hard <= 0.25s Shorts outro tail cap, and the final -14 LUFS master strictly from local assets. Outputs audio_plan.json, a mastered final_audio.wav, and final_audio_report.json.
+description: Standalone 100% local-only audio engine for Mixed-Media Kinetic Collage explainer videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then plans and renders background music, sound effects, ambience, Frame-0 opening punch, mandatory comedic silence drops, LUFS-normalized ducking (-11.5 dB audible bed under speech, -8 dB open) + dynamic mood-matched BGM track switching, hard <= 0.25s Shorts outro tail cap, and the final -14 LUFS master strictly from local assets. Outputs audio_plan.json, a mastered final_audio.wav, and final_audio_report.json.
 ---
 
 # Audio Designer
@@ -35,13 +35,13 @@ Local library rules:
 - **Strictly local only:** Never call external APIs, download tracks from the web, or synthesize procedural fallback audio (`source: "synth"`).
 - **Never leave `music` or `sfx` empty:** Pick the closest matching local asset by tag overlap, intensity, duration fit, and least-recently-used rotation (`last_used_video`).
 - **Creative variation:** Reuse local assets naturally using `pitch_pct`, `pitch_jitter_pct`, `lowpass_hz`, `max_len_s`, and `reverb` in `mix_audio.py` so repeated pops/hits never sound identical.
-- Prefer instrumental music beds (`type == "music"`, `has_vocals: false`, `reviewed: true`). Carve a **`-4.5 dB` vocal pocket at `2.2 kHz`** (default in `mix_audio.py`) so music never fights speech clarity.
+- Prefer instrumental music beds (`type == "music"`, `has_vocals: false`, `reviewed: true`). Carve a **`-2.8 dB` vocal pocket at `2.2 kHz`** (default in `mix_audio.py`) so music never fights speech clarity.
 - **Vocal SFX (`vocal_sfx`):** Place laughs, gasps, or screams cleanly on reaction beats and speech pauses — never overlapping active narration syllables.
 - Intra-video cooldown: avoid repeating the exact same unvaried SFX file within 20 seconds when another variant exists.
 
 ## 2. Priority Hierarchy
 
-1. Voiceover, always effortlessly intelligible over the `-14 dB` BGM bed (`-4.5 dB` vocal pocket at `2.2 kHz`).
+1. Voiceover, always effortlessly intelligible over the clearly audible `-11.5 dB` BGM bed (`-2.8 dB` vocal pocket at `2.2 kHz`).
 2. Story SFX tied to on-screen physical action.
 3. Background music (supporting bed, never competing with speech).
 4. Ambience.
@@ -64,11 +64,11 @@ Local library rules:
 
 - **LUFS-Normalized Before Ducking:** `mix_audio.py` RMS-matches BGM to VO speech RMS first, then applies `bed_db` and `open_db`—never apply a blind fixed dB gain to an un-normalized hot track.
 - **Frame-0 Audio Punch (Format A Shorts):** Start BGM at full ducked energy immediately (`in_fade: 0.0` to `0.05s` max — **hard ban on slow `0.5–1.0s` music fade-ins**), paired with a crisp SFX hit in `0.0–0.2s` synced to the Frame-0 mid-action visual.
-- **Mandatory Bed & Open Levels:**
-  - **`bed_db: -14.0`** under active speech (default in `mix_audio.py`, carved with `-4.5 dB` vocal pocket at `2.2 kHz`).
-  - **`open_db: -10.0`** during pauses, intro, and outro.
-  - **Vocal EQ Pocket:** **`-4.5 dB` at `2.2 kHz`** (`Q = 0.8`), plus `35 Hz` high-pass.
-- **Track Scope:** Format A (Shorts): 1 cohesive track; Format B: 1–2 tracks; Format C: 1 per chapter (4–6).
+- **Mandatory Audible Bed & Open Levels:**
+  - **`bed_db: -11.5`** under active speech (default in `mix_audio.py`, carved with `-2.8 dB` vocal pocket at `2.2 kHz` so BGM is clearly audible on phone speakers without competing with speech).
+  - **`open_db: -8.0`** during pauses, intro, and outro.
+  - **Vocal EQ Pocket:** **`-2.8 dB` at `2.2 kHz`** (`Q = 0.8`), plus `35 Hz` high-pass.
+- **Dynamic Mood-Matched BGM Switching (Compulsory):** Never blindly let one BGM track drone unchanged across conflicting story moods. Always pick the best-fitting local track(s) from `audio_library/manifest.json` by narrative mood (e.g., intrigue/betrayal setup -> revenge/reveal/climax escalation) and **switch tracks with a `0.30–0.40s` crossfade or cleanly right after a `silence_drops` beat whenever the story's emotional act pivots** (Format A Shorts: **1–2 tracks**—switch at the midpoint twist/revenge pivot when the mood shifts; Format B: **2–3 tracks**; Format C: **1 per chapter, 4–6 tracks**).
 - **Mandatory Comedic Silence Drop (Pattern Interrupt):** On every Format A Short, include **1–2 hard `silence_drops` (`0.3–0.8s`, 15 ms ramp in, 80 ms release, at least 8s apart)** right before the midpoint twist or final deadpan punchline so the video has real comedic peaks and valleys instead of a flatline music bed. Never place SFX inside a `silence_drops` window.
 - **Hard Outro Tail Cap (Retention Lock):** Format A Shorts MUST cut cleanly within **`0.20–0.25s` of the last spoken word** (`tail_s: 0.20`, strict ceiling `<= 0.25s`, `out_fade: 0.15–0.20s` — **hard ban on 1–2s trailing BGM/silence tails** that bleed AVD and kill loops). Format B/C use `1.5–3.0s` tail.
 
@@ -84,8 +84,8 @@ Local library rules:
 | Layer | Level (vs VO) | Processing |
 | :--- | :--- | :--- |
 | Voiceover | `0 dB` anchor | high-pass 80 Hz, gentle 3:1 compression |
-| Music under speech (`bed_db`) | **`-14 dB`** | ducked by VO activity (80 ms attack, 400 ms release); HPF 35 Hz; **`-4.5 dB` dip at `2.2 kHz`** |
-| Music in pauses / intro / outro (`open_db`) | **`-10 dB`** | ramps smoothly via ducking envelope |
+| Music under speech (`bed_db`) | **`-11.5 dB`** | ducked by VO activity (80 ms attack, 400 ms release); HPF 35 Hz; **`-2.8 dB` dip at `2.2 kHz`** |
+| Music in pauses / intro / outro (`open_db`) | **`-8.0 dB`** | ramps smoothly via ducking envelope |
 | Impact / story SFX | `-8 to -4 dB` | high-pass 40 Hz |
 | Transition / UI SFX | `-12 to -8 dB` | soft highs (`lowpass_hz` if harsh) |
 | Ambience | `-26 to -22 dB` | high-pass 40 Hz |
@@ -108,9 +108,9 @@ Local library rules:
       "file": "audio_library/music/quirky_bed.mp3",
       "start": 0.0,
       "end": 50.20,
-      "bed_db": -14.0,
-      "open_db": -10.0,
-      "eq_dip_db": -4.5,
+      "bed_db": -11.5,
+      "open_db": -8.0,
+      "eq_dip_db": -2.8,
       "in_fade": 0.04,
       "out_fade": 0.18,
       "src_offset": 0.0
