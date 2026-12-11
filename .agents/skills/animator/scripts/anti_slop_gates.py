@@ -4,16 +4,18 @@ Systemic Anti-Slop Quality Gates for CuriousMotions-style Mixed-Media Kinetic Co
 
 Subcommands:
   check-blueprint <animation_blueprint.json>
-      Enforces 8 hard, topic-agnostic gates:
+      Enforces 10 hard, topic-agnostic gates:
         1. 2D vs Z-axis projection lock (no horizontal 2D sprites crossing z_perspective plates)
         2. Card-vs-Face (character_head) bounding-box overlap detection (>12% = FAIL)
         3. Spatial collision awareness: Prop-vs-Head (>15%), Body-vs-Body (>45%), comic_fx-on-Face
-        4. Mandatory Subtitles coverage (>= 60% of video duration; zero-subtitle = FAIL)
+        4. Mandatory Subtitles coverage (>= 55% of video duration; zero-subtitle = FAIL)
         5. Bottom-right plate watermark scan (detects surviving Gemini stars / Flow AI badges)
         6. Character scale bloat cap (waist-up body world_h <= 0.48)
         7. Character repetition & talking-head ratio cap (<=55% waist-up, <=2 consec, <=3 body reuse)
         8. CuriousMotions camera dynamics (>=1 zoom-out reveal & >=2 dynamic camera zoom moves on Shorts)
            + head rig lock_camera check
+        9. Frame-0 Mid-Action & <= 3.0s First-Cut Gate (Format A s01 <= 3.0s, no stickman intro, no delayed empty Frame 0)
+       10. Hard Format A Outro Tail Cap (total_dur - last_word_end <= 0.30s; prevents dead outro tails)
 
   qa-sheets <video.mp4> <animation_blueprint.json> <out_dir>
       Extracts 2 frames per scene (25% and 75%) across 100% of scenes (zero skipped scenes)
@@ -289,6 +291,33 @@ def check_blueprint(bp_path):
             errors.append("[meta] 0 macro-to-wide zoom-out camera reveals (require >=1 reveal zooming >=0.15 out, e.g. 1.50->1.00)")
         if dynamic_zooms < 2:
             errors.append(f"[meta] flat static camera: only {dynamic_zooms} scene(s) with >=0.12 zoom movement (require >=2 dynamic zoom-in/zoom-out scenes)")
+
+    # 9. Frame-0 Mid-Action & <= 3.0s First-Cut Gate (Format A Shorts)
+    if fmt == "A" and scenes:
+        s0 = scenes[0]
+        s0_id = s0.get("id", "s01")
+        s0_dur = float(s0.get("end", 0.0)) - float(s0.get("start", 0.0))
+        if s0_dur > 3.0 + 1e-6:
+            errors.append(f"[{s0_id}] Format A opening hook scene is {s0_dur:.2f}s > 3.0s max (must cut to s02 before 3.0s)")
+        if (s0.get("narrator") or {}).get("present") or s0.get("visual_mode") in ("NARRATOR_CUT", "NARRATOR_BEAT"):
+            errors.append(f"[{s0_id}] Format A s01 cannot open on a stickman narrator intro (jump straight to mid-action)")
+        s0_actors = s0.get("actors") or []
+        if s0_actors:
+            has_frame0_actor = any(
+                float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15
+                for a in s0_actors
+            )
+            if not has_frame0_actor:
+                errors.append(f"[{s0_id}] Frame-0 empty warmup: all s01 actors delay entry past 0.15s (start mid-action at t=0.0s)")
+
+    # 10. Hard Format A Outro Tail Cap (<= 0.30s after last spoken subtitle)
+    if fmt == "A" and subs and total_dur >= 3.0:
+        last_word_end = max((float(x.get("end", 0.0)) for x in subs if str(x.get("text", "")).strip()), default=0.0)
+        if last_word_end > 0.0 and (total_dur - last_word_end) > 0.30 + 1e-6:
+            errors.append(
+                f"[meta] Format A dead outro tail is {total_dur - last_word_end:.2f}s "
+                f"(total={total_dur:.2f}s, last_word_end={last_word_end:.2f}s) > 0.30s max; snap-cut within 0.20-0.25s of last word"
+            )
 
     for w in warnings:
         print("WARN ", w)

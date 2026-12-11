@@ -6,6 +6,7 @@ Applies permanent CuriousMotions Anti-Slop upgrades to:
   - render.py: grounded directional cutout drop-shadows for characters/props
   - motion_cards.py: universal _fit_font() auto-shrink + smart head-top comic_fx anchoring (zero FX on eyes/mouths)
   - mix_audio.py: -21 dB ducked BGM bed, -12 dB open, -4.5 dB vocal pocket at 2.2 kHz
+  - validate_blueprint.py: Format A Frame-0 mid-action s01 <= 3.0s & dead outro tail <= 0.30s hard guardrails
 """
 import os
 
@@ -145,6 +146,37 @@ def main():
         [
             ('x = peaking(x, 2000, m.get("eq_dip_db", -3.0), 0.7)', 'x = peaking(x, 2200, m.get("eq_dip_db", -4.5), 0.8)'),
             ('bed, opn = m.get("bed_db", -16.0), m.get("open_db", -8.0)', 'bed, opn = m.get("bed_db", -21.0), m.get("open_db", -12.0)'),
+        ],
+    )
+    patch_file(
+        ".agents/skills/animator/scripts/validate_blueprint.py",
+        "Format A dead outro tail",
+        [
+            (
+                '    W_ = scene_windows(bp)\n'
+                '    all_subs = sorted(iter_subtitles(bp, W_), key=lambda x: (x["start"], x["end"]))',
+                '    W_ = scene_windows(bp)\n'
+                '    all_subs = sorted(iter_subtitles(bp, W_), key=lambda x: (x["start"], x["end"]))\n'
+                '    if fmt == "A" and all_subs and W_:\n'
+                '        _total_end = max(w["vend"] for w in W_)\n'
+                '        _last_sub_end = max(float(x.get("end", 0.0)) for x in all_subs)\n'
+                '        if _total_end - _last_sub_end > 0.30 + 1e-6:\n'
+                '            err("meta", f"Format A dead outro tail {_total_end - _last_sub_end:.2f}s exceeds 0.30s max (snap-cut within 0.20-0.25s of last word)")'
+            ),
+            (
+                '        if fmt == "A" and solo > 3.5 + 1e-6:\n'
+                '            err(sid, f"Format A scene duration {solo:.2f}s exceeds 3.5s max (cuts must be 0.8-3.5s)")',
+                '        if fmt == "A" and s is scenes[0]:\n'
+                '            if solo > 3.0 + 1e-6:\n'
+                '                err(sid, f"Format A s01 hook duration {solo:.2f}s exceeds 3.0s max (must cut before 3.0s)")\n'
+                '            if (s.get("narrator") or {}).get("present") or s.get("visual_mode") in ("NARRATOR_CUT", "NARRATOR_BEAT"):\n'
+                '                err(sid, "Format A s01 cannot open on a stickman narrator intro (jump straight to mid-action)")\n'
+                '            _s0_actors = s.get("actors") or []\n'
+                '            if _s0_actors and not any(float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15 for a in _s0_actors):\n'
+                '                err(sid, "Format A s01 Frame-0 empty warmup: all actors delay entry past 0.15s (start mid-action at t=0.0s)")\n'
+                '        if fmt == "A" and solo > 3.5 + 1e-6:\n'
+                '            err(sid, f"Format A scene duration {solo:.2f}s exceeds 3.5s max (cuts must be 0.8-3.5s)")'
+            ),
         ],
     )
 
