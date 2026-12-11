@@ -130,6 +130,56 @@ def build_batch_qa(videos, out_prefix, blueprint_path=None):
     return created
 
 
+def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
+    """Extract 2 frames per scene (25% and 75%) across 100% of scenes into batched 4-column PNG sheets."""
+    from PIL import Image, ImageDraw
+    os.makedirs(out_dir, exist_ok=True)
+    with open(blueprint_path, "r", encoding="utf-8") as f:
+        scenes = json.load(f).get("scenes") or []
+    cap = cv2.VideoCapture(video_path)
+    try:
+        if not cap.isOpened():
+            raise RuntimeError(f"Cannot open video for QA sheets: {video_path}")
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        if fps <= 0.0 or total <= 0:
+            raise RuntimeError(f"Invalid video metadata (fps={fps}, frames={total}): {video_path}")
+        batch_sz = 10
+        vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1080
+        vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 1920
+        tw, th = (480, 270) if vw > vh else (270, 480)
+        created = []
+        for b_idx in range(0, len(scenes), batch_sz):
+            sl = scenes[b_idx:b_idx + batch_sz]
+            samples = []
+            for s in sl:
+                dur = float(s["end"]) - float(s["start"])
+                for frac, tag in [(0.25, "25%"), (0.75, "75%")]:
+                    samples.append((s["id"], tag, float(s["start"]) + dur * frac))
+            cols = 4
+            rows = (len(samples) + cols - 1) // cols
+            grid = Image.new("RGB", (tw * cols, th * rows), (12, 12, 15))
+            draw = ImageDraw.Draw(grid)
+            for idx, (sid, tag, t) in enumerate(samples):
+                fno = min(total - 1, max(0, int(round(t * fps))))
+                cap.set(cv2.CAP_PROP_POS_FRAMES, fno)
+                ok, bgr = cap.read()
+                if not ok:
+                    continue
+                im = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)).resize((tw, th), Image.LANCZOS)
+                gx, gy = (idx % cols) * tw, (idx // cols) * th
+                grid.paste(im, (gx, gy))
+                draw.rectangle([gx, gy, gx + 155, gy + 24], fill=(0, 0, 0))
+                draw.text((gx + 6, gy + 4), f"{sid} {tag} @ {t:.1f}s", fill=(255, 240, 100))
+            out_p = os.path.join(out_dir, f"qa_100pct_batch_{b_idx // batch_sz + 1}.png")
+            grid.save(out_p)
+            created.append(out_p)
+            print("Saved", out_p, f"({len(samples)} frames)")
+        return created
+    finally:
+        cap.release()
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Generate QA contact sheet (+ optional onion-skin trail) or 4x3 --batch sheets.")
     ap.add_argument("videos", nargs="+", help="one preview MP4 (single mode) or up to 4+ MP4s (--batch mode)")
@@ -137,9 +187,14 @@ if __name__ == "__main__":
     ap.add_argument("--batch", action="store_true", help="stitch up to 4 scenes per 4x3 mega-contact-sheet PNG (start/mid/end)")
     ap.add_argument("--blueprint", help="optional animation_blueprint.json to emit _onion.png ONLY for PATH_MOVE/STEP_WALK/DISINTEGRATE")
     ap.add_argument("--skip-onion", action="store_true", help="skip _onion.png in single-scene mode")
+    ap.add_argument("--full-video", action="store_true", help="extract 25%% and 75%% frames across 100%% of scenes from one full video")
     a = ap.parse_args()
 
-    if a.batch or len(a.videos) > 1:
+    if a.full_video:
+        if not a.blueprint:
+            raise SystemExit("--full-video requires --blueprint <animation_blueprint.json>")
+        build_full_video_qa_sheets(a.videos[0], a.blueprint, a.out_prefix)
+    elif a.batch or len(a.videos) > 1:
         outs = build_batch_qa(a.videos, a.out_prefix, blueprint_path=a.blueprint)
         for p in outs:
             print(f"QA sheet -> {p}")

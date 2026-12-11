@@ -4,7 +4,7 @@ description: Design complete Mixed-Media Kinetic Collage visual blueprints (real
 ---
 # Designer
 
-Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a render-ready **`scene_blueprint.json`** and **`image_prompts.md`** sheet, strictly obeying `honey_badger_brand/SCENE_DIRECTOR_CHECKLIST.md` and `honey_badger_brand/ANTI_SLOP_CHECKPOINT.md`.
+Turn a spoken script (`script.txt`) and word timestamps (`words.json`) into a render-ready **`scene_blueprint.json`** and **`prompts.json`** manifest, strictly obeying `honey_badger_brand/SCENE_DIRECTOR_CHECKLIST.md` and `honey_badger_brand/style_lock.md`.
 
 ## Core Visual Style Lock — Mixed-Media Kinetic Collage
 
@@ -41,7 +41,7 @@ Design EVERY scene from scratch from its single spoken line before writing any p
    - Never just illustrate every noun like a PowerPoint slide. Every Format A Short MUST include:
      - **3–4 True Visual Gags / "Say A, Show B" Irony Beats:** Pair serious or deadpan narration with petty, exaggerated, or ironic physical acting (e.g., narrator praises a grand breakthrough while the character furiously scrubs a mess; smug villain sipping coffee while chaos erupts; character's soul leaving their body on a devastating reveal).
      - **2–3 Short Comedic Speech / Thought Bubbles (`comic_bubble`, 2–4 words max):** Give characters punchy in-scene banter and reactions (`"ARE YOU KIDDING"`, `"SCOOPED."`, `"FREE SANDWICH"`, `"NOT AGAIN"`) positioned cleanly beside/above the head (zero face overlap).
-     - **Pattern-Interrupt Beats:** Include **at least 1 tight deadpan reaction slam** (`<= 1.0s`, zoom `1.35–1.50` onto an unblinking or wide-eyed expression) and **at least 1 rapid-fire escalation beat** (3–4 quick `0.6–0.9s` cuts showing repeated attempts/failures) so pacing has real peaks and valleys.
+     - **Pattern-Interrupt Beats:** Include **at least 1 tight deadpan reaction punch-in** (zoom `1.50–2.00x` onto an unblinking or wide-eyed expression) and **at least 1 rapid-fire micro-beat escalation** inside `2.0–2.5s` scenes so pacing has real peaks and valleys.
 3. **Dynamic Shot-Scale & Camera-Zoom Grammar (Zero Identical Framing):**
    - Deliberately alternate shot scales across adjacent scenes (never 3 identical waist-up shots in a row):
      - **Tight Speaking / Reaction Zoom-Ins:** `1.00 -> 1.25–1.40` pushing in as a character pitches, schemes, or reacts.
@@ -53,7 +53,7 @@ Design EVERY scene from scratch from its single spoken line before writing any p
    - Move characters and objects **into/toward** their real destination (e.g., rushing into shop doors, marching toward a landmark), never aimlessly sliding past them.
    - Ensure high figure-ground contrast on mobile (e.g., bright white/gold vehicle + glowing route line + origin/destination pins over a dark navy/slate map).
 5. **Anti-Repetition Quotas & Micro-Beat Velocity:**
-   - **Format A (`9:16`):** Scenes run **0.8s to 3.5s** with a fresh visual micro-beat firing **at least every 1.2s**.
+   - **Format A (`9:16`):** Scenes run **2.0s to 2.5s** (`min 2.0s`, `max 2.5s`) with a fresh visual micro-beat firing **at least every 1.2s**.
    - **Quotas:** Waist-up character scenes `<= 55%` (`>= 45%` pure prop/diagram/wide-group/macro scenes), `<= 2` consecutive scenes per `character_id`, `<= 3` reuses of any body sprite, `<= 2` reuses of any hero prop, and **4-scene cooldown** on repeating any gag mechanic (e.g., `stack_pile`, map flyover, desk shot).
    - **1–2 Signature Custom Hero Gags per Video:** Flag 1–2 iconic 2–3s visual punchlines for `custom_fx.py` (animated glowing route arcs, raining banknotes, sliding reveals).
 

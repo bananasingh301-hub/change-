@@ -1,6 +1,6 @@
 # Ground-Up Scene Director & Pre-Drive Mute-Test Audit Checklist
 
-> **Purpose:** Reusable, topic-agnostic directorial ruleset and multi-subagent audit workflow for every Mixed-Media Kinetic Collage video. Technical validators (`validate_blueprint.py`, `anti_slop_gates.py`) catch geometry, collision, watermark, and subtitle bugs—**this checklist enforces real storytelling, Frame-0 mid-action hooks, visual gags, character banter, shot-scale variety, literal staging, and frame-by-frame visual clarity** so every scene hits hero-gag quality rather than falling back on boring textbook templates.
+> **Purpose:** Reusable, topic-agnostic directorial ruleset and multi-subagent audit workflow for every Mixed-Media Kinetic Collage video. Technical validator (`validate_blueprint.py`) catch geometry, collision, watermark, and subtitle bugs—**this checklist enforces real storytelling, Frame-0 mid-action hooks, visual gags, character banter, shot-scale variety, literal staging, and frame-by-frame visual clarity** so every scene hits hero-gag quality rather than falling back on boring textbook templates.
 
 ---
 
@@ -18,9 +18,9 @@ Never design, animate, and deliver in one uncritical pass. Every video MUST pass
 
 Run every single scene through these rules **before** writing `prompts.json` or `animation_blueprint.json`:
 
-### 0. Frame-0 Mid-Action & `<= 3.0s` First-Cut Lock (Retention Gate)
+### 0. Frame-0 Mid-Action & `2.0–2.5s` First-Cut Lock (Retention Gate)
 - [ ] **Zero-Warmup Frame 0 (`t = 0.0s`):** Scene 1 (`s01`) MUST open **already mid-action** with the hero actor and absurd prop visibly on frame and moving within `0.0–0.15s`. Hard ban on empty-room waits, off-screen slide-in delays, slow static portrait zooms, or solo stickman narrator intros on `s01`.
-- [ ] **Hard First Cut at `<= 3.0s`:** `s01` MUST be **`<= 3.0s`** (paired with the `7–11 word` *in medias res* hook) and hard-cut to a contrasting shot scale in `s02` before the 3-second mark.
+- [ ] **Format A Scene Pacing (`2.0–2.5s`):** Every Format A scene—including `s01`—runs **`2.0s` to `2.5s`** (never over `2.5s`), hard-cutting cleanly to a contrasting shot scale.
 - [ ] **Zero Dead Outro Tail (`<= 0.25s`):** The final scene must snap-cut within `0.20–0.25s` of the last spoken word—never hold a 1–2 second static frame after the punchline.
 
 ### 1. Literal Noun, Plurality & Location-Cut Lock
@@ -39,13 +39,14 @@ Run every single scene through these rules **before** writing `prompts.json` or 
 ### 2. Comedy, Visual Gags & Pattern-Interrupt Quota (BAN Boring PowerPoint Mode)
 - [ ] **3–4 Visual Gags / "Say A, Show B" Contrasts:** Never just illustrate nouns literally like a children's picture book. Pair deadpan/serious narration with petty, ironic, or exaggerated character acting (e.g., grand prestige line over frantic scrubbing; smug villain sipping coffee; devastating phone call reaction).
 - [ ] **2–3 Character Banter / Reaction Bubbles (`comic_bubble`, 2–4 words max):** Give characters punchy on-screen attitude (`"NO WAY"`, `"SCOOPED."`, `"ARE YOU SERIOUS"`, `"FREE LUNCH"`) placed cleanly beside/above the head without touching eyes/mouths.
-- [ ] **At Least 1 Tight Deadpan Reaction Slam (`<= 1.0s`, zoom `1.35–1.50`):** Cut straight into an unblinking, panicked, or smug face to land a comedic beat.
-- [ ] **At Least 1 Rapid-Fire Escalation Beat & 1 Hard Silence Drop:** Break flatline pacing with a quick `0.6–0.9s` multi-cut escalation sequence and flag at least 1 hard `0.3–0.8s` BGM silence drop right before the midpoint twist or final punchline.
+- [ ] **At Least 1 Tight Deadpan Reaction Punch-In (zoom `1.50–2.00x`):** Cut or punch straight into an unblinking, panicked, or smug face to land a comedic beat.
+- [ ] **At Least 1 Escalation Beat & 1 Hard Silence Drop:** Break flatline pacing with rapid visual micro-beats inside `2.0–2.5s` scenes and flag at least 1 hard `0.3–0.8s` BGM silence drop right before the midpoint twist or final punchline.
 
 ### 3. Dynamic Shot-Scale & Camera-Zoom Grammar
 Stop stamping every character at the exact same bottom-center `world_h: 0.42` framing. Deliberately vary shot size and camera moves across consecutive scenes:
-- [ ] **Speaker / Reaction Zoom-In:** When a character speaks, schemes, realizes something, or delivers a punchline, **zoom in tighter** (`1.00 -> 1.25–1.40` or closer framing `world_h: 0.44–0.50`) so their facial expression owns the frame.
-- [ ] **Zoom-Out Context Reveal:** Start zoomed in on a person, hand, price tag, or doorway (`1.48–1.58`), then **pull out to `1.00`** to reveal the full shop, crowded street, packed warehouse, or chaos around them.
+- [ ] **Panoramic / Multi-Zone Contrast Zoom Journey (`1.0–2.4x`):** Design a rich multi-subject plate placing contrasting elements on opposite sides (e.g., small underdog subject on the left vs. massive institution/force on the right). Start tightly zoomed in (`1.7–2.2x`) on Subject A -> zoom out to `1.0x` to reveal the full contrast -> zoom in (`1.7–2.2x`) on Subject B.
+- [ ] **Deep Speaker / Reaction Zoom-In & Slow Pushes:** Mix smooth slow pushes (`1.00 -> 1.08`) with bold speaker/reaction punch-ins (`1.00 -> 1.45–2.00x`) so facial expressions own the frame.
+- [ ] **Macro-to-Wide Zoom-Out Reveal:** Start zoomed in tight (`1.55–2.20x`) on a person, hand, price tag, or doorway, then **pull out to `1.00`** to reveal the full room, crowd, or chaos.
 - [ ] **Macro Detail / Object Insert:** Cut to a tight zoomed-in photo/frame of the key object (newspaper classified ad, ticket, price tag, machine part, hand signing/paying) with zero talking head cluttering it.
 - [ ] **Wide Multi-Person / Spatial Staging:** Pull back with smaller scaled characters (`world_h: 0.24–0.36`) when showing groups, rooms, or people moving through a real space.
 - [ ] **No 3 Identical Shot Sizes in a Row:** Adjacent scenes must alternate shot scale (e.g., Macro Insert -> Tight Reaction -> Wide Crowd -> Top-Down Diagram).
@@ -86,9 +87,9 @@ Before writing `animation_blueprint.json`, inspect every generated image against
 
 | # | Audit Check | Pass Criteria |
 |---|-------------|---------------|
-| 1 | **Frame-0 Hook, Mute Comprehension & Visual Gags** | `s01` (`<= 3.0s`) starts already mid-action at `t = 0.0s` (no empty-room wait or narrator intro). Watching on mute, a viewer immediately gets each spoken line's literal subject AND sees genuine comedic acting/banter/visual irony (3–4 visual gags + 2–3 short reaction bubbles — never a flat PowerPoint illustration). |
+| 1 | **Frame-0 Hook, Mute Comprehension & Visual Gags** | `s01` (`2.0–2.5s`) starts already mid-action at `t = 0.0s` (no empty-room wait or narrator intro). Watching on mute, a viewer immediately gets each spoken line's literal subject AND sees genuine comedic acting/banter/visual irony (3–4 visual gags + 2–3 short reaction bubbles — never a flat PowerPoint illustration). |
 | 2 | **Proportions, Collar Tuck & Rigging** | Heads tuck flush over collars (zero hollow grey collar holes, zero sideways detachment), consistent 2D heads (no mixed real faces), zero FX/props colliding with eyes/mouths/heads, zero surviving corner watermarks. |
-| 3 | **Shot-Scale & Zoom Variety** | Clear variation across adjacent scenes (zoom-in on speaker/reaction, zoom-out to reveal space, macro inserts, wide group shots, deadpan reaction slam — never flat static framing across the whole video). |
+| 3 | **Shot-Scale & Zoom Variety** | Clear variation across adjacent scenes (deep `1.4–2.4x` zooms, panoramic multi-zone zoom-out/zoom-in journeys, slow pushes, macro inserts, wide group shots — never flat static framing across the whole video). |
 | 4 | **Spatial & Motion Logic** | Characters and props move toward their real target on a matching location plate with clean separation (zero actors/props piled on top of each other, zero indoor props on outdoor roads). |
 | 5 | **Zero Lazy Repetition & Crisp Snap-Cut End** | No repeated gag mechanics, empty-chair templates, or recycled maps/boxes across nearby scenes; final scene cuts cleanly within `<= 0.25s` of the last spoken word (zero dead tail). |
 | 6 | **Subtitle Presence & Scene Sync** | Crisp subtitles are visibly rendered across 100% of scenes with zero stray words bleeding from neighboring scenes, zero currency/unit typos (`35lb` vs `35`), and zero clipped card borders. |

@@ -1,6 +1,6 @@
 ---
 name: audio-designer
-description: Standalone 100% local-only audio engine for Mixed-Media Kinetic Collage explainer videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then plans and renders background music, sound effects, ambience, Frame-0 opening punch, mandatory comedic silence drops, LUFS-normalized ducking (-21 dB bed under speech, >= 18 dB VO-to-BGM SNR), hard <= 0.25s Shorts outro tail cap, and the final -14 LUFS master strictly from local assets. Outputs audio_plan.json, a mastered final_audio.wav, and final_audio_report.json.
+description: Standalone 100% local-only audio engine for Mixed-Media Kinetic Collage explainer videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then plans and renders background music, sound effects, ambience, Frame-0 opening punch, mandatory comedic silence drops, LUFS-normalized ducking (-14 dB bed under speech, -10 dB open), hard <= 0.25s Shorts outro tail cap, and the final -14 LUFS master strictly from local assets. Outputs audio_plan.json, a mastered final_audio.wav, and final_audio_report.json.
 ---
 
 # Audio Designer
@@ -9,7 +9,7 @@ Turns the visual blueprint into a broadcast-clean, voice-first sound mix with re
 
 ## Scope
 
-- **In scope:** local library indexing (`index_library.py`), choosing and placing local music/SFX/ambience from `audio_library/manifest.json`, creative pitch/filter/reverb variation, Frame-0 audio punch, comedic silence drops, LUFS-normalized ducking, levels, mastering, hard Shorts tail cap (`<= 0.25s`), and SNR verification (`anti_slop_gates.py check-audio`).
+- **In scope:** local library indexing (`index_library.py`), choosing and placing local music/SFX/ambience from `audio_library/manifest.json`, creative pitch/filter/reverb variation, Frame-0 audio punch, comedic silence drops, LUFS-normalized ducking, levels, mastering, hard Shorts tail cap (`<= 0.25s`), and loudness verification (`final_audio_report.json`).
 - **Out of scope:** writing the script, designing scenes or prompts, generating the voiceover, fetching external APIs, or synthesizing fallback audio.
 
 ## Inputs and Outputs
@@ -41,7 +41,7 @@ Local library rules:
 
 ## 2. Priority Hierarchy
 
-1. Voiceover, always effortlessly intelligible (`VO_LUFS - BGM_ducked_LUFS >= 18.0 dB`).
+1. Voiceover, always effortlessly intelligible over the `-14 dB` BGM bed (`-4.5 dB` vocal pocket at `2.2 kHz`).
 2. Story SFX tied to on-screen physical action.
 3. Background music (supporting bed, never competing with speech).
 4. Ambience.
@@ -60,13 +60,13 @@ Local library rules:
 | `prop_move` (vehicle, door, crowd) | foley/whoosh scaled to motion | pan from `wx`, soften highs if far | -14 to -8 dB |
 | plain cut | silence | none | n/a |
 
-## 4. Music, Ducking & Pattern-Interrupt Rules (Anti-Slop SNR Locked)
+## 4. Music, Ducking & Pattern-Interrupt Rules
 
 - **LUFS-Normalized Before Ducking:** `mix_audio.py` RMS-matches BGM to VO speech RMS first, then applies `bed_db` and `open_db`—never apply a blind fixed dB gain to an un-normalized hot track.
 - **Frame-0 Audio Punch (Format A Shorts):** Start BGM at full ducked energy immediately (`in_fade: 0.0` to `0.05s` max — **hard ban on slow `0.5–1.0s` music fade-ins**), paired with a crisp SFX hit in `0.0–0.2s` synced to the Frame-0 mid-action visual.
 - **Mandatory Bed & Open Levels:**
-  - **`bed_db: -21.0`** under active speech (range `-22` to `-19 dB`; guarantees `VO_LUFS - BGM_ducked_LUFS >= 18.0 dB`).
-  - **`open_db: -12.0`** during pauses, intro, and outro.
+  - **`bed_db: -14.0`** under active speech (default in `mix_audio.py`, carved with `-4.5 dB` vocal pocket at `2.2 kHz`).
+  - **`open_db: -10.0`** during pauses, intro, and outro.
   - **Vocal EQ Pocket:** **`-4.5 dB` at `2.2 kHz`** (`Q = 0.8`), plus `35 Hz` high-pass.
 - **Track Scope:** Format A (Shorts): 1 cohesive track; Format B: 1–2 tracks; Format C: 1 per chapter (4–6).
 - **Mandatory Comedic Silence Drop (Pattern Interrupt):** On every Format A Short, include **1–2 hard `silence_drops` (`0.3–0.8s`, 15 ms ramp in, 80 ms release, at least 8s apart)** right before the midpoint twist or final deadpan punchline so the video has real comedic peaks and valleys instead of a flatline music bed. Never place SFX inside a `silence_drops` window.
@@ -84,8 +84,8 @@ Local library rules:
 | Layer | Level (vs VO) | Processing |
 | :--- | :--- | :--- |
 | Voiceover | `0 dB` anchor | high-pass 80 Hz, gentle 3:1 compression |
-| Music under speech (`bed_db`) | **`-21 dB`** (range `-22` to `-19`) | ducked by VO activity (80 ms attack, 400 ms release); HPF 35 Hz; **`-4.5 dB` dip at `2.2 kHz`** |
-| Music in pauses / intro / outro (`open_db`) | **`-12 dB`** | ramps smoothly via ducking envelope |
+| Music under speech (`bed_db`) | **`-14 dB`** | ducked by VO activity (80 ms attack, 400 ms release); HPF 35 Hz; **`-4.5 dB` dip at `2.2 kHz`** |
+| Music in pauses / intro / outro (`open_db`) | **`-10 dB`** | ramps smoothly via ducking envelope |
 | Impact / story SFX | `-8 to -4 dB` | high-pass 40 Hz |
 | Transition / UI SFX | `-12 to -8 dB` | soft highs (`lowpass_hz` if harsh) |
 | Ambience | `-26 to -22 dB` | high-pass 40 Hz |
@@ -108,8 +108,8 @@ Local library rules:
       "file": "audio_library/music/quirky_bed.mp3",
       "start": 0.0,
       "end": 50.20,
-      "bed_db": -21.0,
-      "open_db": -12.0,
+      "bed_db": -14.0,
+      "open_db": -10.0,
       "eq_dip_db": -4.5,
       "in_fade": 0.04,
       "out_fade": 0.18,
@@ -143,14 +143,13 @@ Local library rules:
 }
 ```
 
-## 8. Workflow & Mandatory SNR Audit
+## 8. Workflow & Loudness Audit
 
 1. Run `index_library.py` if new audio files were added, then plan `audio_plan.json` strictly from `audio_library/manifest.json`.
 2. Render and mux via `mix_audio.py`:
    ```bash
    python .agents/skills/audio-designer/scripts/mix_audio.py audio_plan.json --vo voiceover.wav --out final_audio.wav --video silent.mp4 --out-video final.mp4
    ```
-3. Verify hard SNR + loudness gates via `anti_slop_gates.py check-audio`:
-   - **`VO_LUFS - BGM_ducked_LUFS >= 18.0 dB`**
+3. Verify loudness and mix metrics in `final_audio_report.json`:
    - **Master `-14.0 ± 0.5 LUFS`**, **True Peak `<= -1.0 dBTP`**, zero clipping.
    - Frame-0 audio punch (`in_fade <= 0.05s` + opening SFX in `0.0–0.2s`), hard Format A outro tail `<= 0.25s`, at least 1 comedic silence drop on Format A Shorts, zero SFX inside `silence_drops`, `>= 40%` silent cuts, no SFX stepping on stressed syllables.
