@@ -7,7 +7,7 @@ Lean browser-orchestration playbook for Antigravity. Gemini handles all research
 1. Open a brand-new Gemini chat (**Task Mode**).
 2. Send:
    ```text
-   Run the curious-video-producer skill Phase 1 for a 60-second YouTube Short [optional topic]. Stop after outputting prompts.json and the exact Drive folder path Video_Pipeline/projects/<slug>/raw_assets/.
+   Run the curious-video-producer skill Phase 1 for a Format A YouTube Short (35-45s) [optional topic]. Stop after outputting prompts.json and the exact Drive folder path Video_Pipeline/projects/<slug>/raw_assets/.
    ```
 3. Wait for Gemini to finish, then capture the `<slug>`, Drive folder path, and `prompts.json` list.
 
@@ -28,7 +28,7 @@ Lean browser-orchestration playbook for Antigravity. Gemini handles all research
 
 1. Return to the **same** Gemini chat from Step 1 and send:
    ```text
-   Run curious-video-producer Phase 2 for <slug>. All images are uploaded to Google Drive at Video_Pipeline/projects/<slug>/raw_assets/. Fetch them and Video_Pipeline/audio_library/, pass Stage 7.5 Asset QC, pass validate_blueprint.py and mix_audio.py (-14 dB BGM, -14 LUFS master), pass the Stage 9.5 100% Mute-Test Frame-by-Frame Audit via qa_sheets.py --full-video, upload the final MP4 to Video_Pipeline/outbox/, and share the link.
+   Run curious-video-producer Phase 2 for <slug>. All images are uploaded to Google Drive at Video_Pipeline/projects/<slug>/raw_assets/. Fetch them and Video_Pipeline/audio_library/, pass Stage 7.5 Asset QC, pass validate_blueprint.py and render.py (with compulsory 3D motion cards via card_3d.py), master audio via mix_audio.py (-11.5 dB audible BGM with dynamic mood-matched track switching, -14 LUFS master), pass the Stage 9.5 100% Mute-Test Frame-by-Frame Audit via qa_sheets.py --full-video, upload the final MP4 to Video_Pipeline/outbox/, and share the link.
    ```
 2. **If Gemini pauses at Stage 7.5 with `regen_prompts.json`:** Regenerate *only* those flagged filenames in Google Flow, overwrite them in `Video_Pipeline/projects/<slug>/raw_assets/`, and reply in the same Gemini chat: `Regenerated and uploaded the flagged assets—resume Phase 2.`
 3. Wait for Gemini's final confirmation and Drive MP4 link, then notify the user that the video is ready.
