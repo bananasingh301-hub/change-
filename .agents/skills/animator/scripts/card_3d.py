@@ -19,6 +19,7 @@ CARD_3D_DEFAULTS = {
     "comic_bubble": (10, 7.0, -4.5),
     "calendar_flip": (12, 7.5, -5.0),
     "price_tag": (10, -8.0, -4.5),
+    "ink_markup": (8, 5.0, -3.5),
 }
 
 
@@ -179,19 +180,19 @@ def install_3d_cards(mc_mod) -> None:
             alpha=alpha, clip_bottom_y=clip_bottom_y, clip_rect=clip_rect,
         )
 
-    def wrapped_draw_motion_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H):
+    def wrapped_draw_motion_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=None):
         ctype = (card or {}).get("kind") or (card or {}).get("type", "")
         if ctype in CARD_3D_DEFAULTS:
-            t0 = float(card.get("start", card.get("t", 0.0)))
+            t0 = float(card.get("at", card.get("start", card.get("t", 0.0))))
             active_ctx["canvas"] = canvas
             active_ctx["card"] = card
             active_ctx["tau"] = max(0.0, float(local_t) - t0)
             try:
-                return orig_draw_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H)
+                return orig_draw_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=cam_layers)
             finally:
                 active_ctx["canvas"] = None
                 active_ctx["card"] = None
-        return orig_draw_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H)
+        return orig_draw_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=cam_layers)
 
     mc_mod.blit = wrapped_blit
     mc_mod.draw_motion_card = wrapped_draw_motion_card

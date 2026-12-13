@@ -3,7 +3,7 @@
 build_subtitles.py - Deterministic zero-token subtitle compiler from words.json.
 
 Groups 100% of aligned spoken words from words.json into crisp, non-overlapping rhythmic
-subtitle cues (default 1-2 words / <=13 chars at y=0.78 for Format A 9:16 Shorts).
+subtitle cues (default 1-2 words / <=13 chars at y=0.74 for Format A 9:16 Shorts).
 Pass --blueprint to lock every cue strictly inside its scene's [start, end] window so
 zero words ever bleed across scene cuts.
 
@@ -69,8 +69,8 @@ def build_cues(
 ) -> list[dict]:
     if not words:
         return []
-    size_frac = 0.052 if portrait else 0.048
-    y_pos = 0.78 if portrait else 0.87
+    size_frac = 0.050 if portrait else 0.048
+    y_pos = 0.74 if portrait else 0.87
     windows = scene_windows or []
 
     chunks: list[list[dict]] = []
