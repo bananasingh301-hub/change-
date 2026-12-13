@@ -12,20 +12,24 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 from animlib import (ANIMATED_CLASSES, CLASSES, DISINT_STYLES, ENTER_STYLES, SURFACES_REFLECTIVE,
+                     TRANSITIONS as ANIM_TRANSITIONS,
                      camera_resets, disint_end, eval_actor, hex2rgb, iter_subtitles,
                      normalize_camera, render_text, scene_windows)
+from motion_cards import CARD_KINDS
 
 PAPER = "#F4EFE6"
 NEUTRAL = {"#111111", "#2E2E2E", "#FFFFFF", "#F4EFE6", "#C89B3C"}
 MOOD = {"#C62828", "#2E7D32", "#1E5A8A", "#D97706"}
 PALETTE = NEUTRAL | MOOD
 STATIC_FORBIDDEN = ("enter_at", "p0", "p1", "t0", "t1", "deg_per_sec", "amp_deg", "start_at", "fps", "parent", "orient_to_path")
-TRANSITIONS = {"cut", "wipe", "crossfade", "pan", "whip_pan", "blur_cut", "whip_blur", "zoom_in", "zoom_out", "flash_cut", "paper_rip"}
+TRANSITIONS = {"cut"} | set(ANIM_TRANSITIONS.keys())
+SMOOTH_TRANSITIONS = set(ANIM_TRANSITIONS.keys())
 MODES = {"formation", "simple", "disintegration"}
 VISUAL_MODES = {"INTERACTIVE_SCENE", "NARRATOR_BEAT", "STAGE", "FULL_ART", "NARRATOR_CUT"}
 REACT_STYLES = {"bob", "beat_pop", "shake", "slide_in"}
-CARD_KINDS = {"doc_card", "flip_counter", "comic_bubble", "phone_ui", "calendar_grid", "calendar_flip", "price_tag", "ink_markup", "vs_split"}
-FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route", "paparazzi_flash", "earthquake", "red_string", "speed_lines", "vignette_pulse"}
+VIRAL_FX_KINDS = {"paparazzi_flash", "earthquake", "red_string", "speed_lines", "vignette_pulse"}
+SHOCK_FX_KINDS = VIRAL_FX_KINDS | {"comic_fx", "particle_rain", "stack_pile"}
+FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route"} | VIRAL_FX_KINDS
 
 
 def hexn(h):
@@ -117,9 +121,9 @@ def lint(bp, assets_dir=None, font_path=None):
         warn("meta", f"Format A Short runtime {runtime:.1f}s is below 35s target (strictly 35-45s)")
     if fmt == "C" and (runtime < 540 or runtime > 660):
         warn("meta", f"Format C Long-form runtime {runtime/60:.1f} min deviates from 10-min target (9-11 min ideal)")
-    ceiling = meta.get("hold_ceiling_s", 5 if runtime <= 300 else 6)
-    if fmt in ("B", "C") and ceiling != (5 if runtime <= 300 else 6):
-        err("meta", f"hold_ceiling_s must be {5 if runtime <= 300 else 6} for a {runtime/60:.1f} min video")
+    ceiling = float(meta.get("hold_ceiling_s", 2.0))
+    if ceiling > 2.0 + 1e-6:
+        err("meta", f"hold_ceiling_s={ceiling:.2f}s exceeds 2.0s hard visual ceiling (visuals > 2.0s are forbidden)")
     sprites = bp.get("assets", {}).get("sprites", {})
     plates = bp.get("assets", {}).get("plates", {})
     scenes = bp.get("scenes", [])
@@ -207,19 +211,24 @@ def lint(bp, assets_dir=None, font_path=None):
         sid = s["id"]
         dur = w["vend"] - w["vstart"]
         solo = w["trans_start"] - w["vstart"]
-        if fmt == "A" and s is scenes[0]:
-            if (s.get("narrator") or {}).get("present") or s.get("visual_mode") in ("NARRATOR_CUT", "NARRATOR_BEAT"):
-                err(sid, "Format A s01 cannot open on a stickman narrator intro (jump straight to mid-action)")
+        if s is scenes[0]:
             _s0_actors = s.get("actors") or []
-            if _s0_actors and not any(float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15 for a in _s0_actors):
-                err(sid, "Format A s01 Frame-0 empty warmup: all actors delay entry past 0.15s (start mid-action at t=0.0s)")
-        if fmt == "A":
-            if solo > 2.0 + 1e-6:
-                err(sid, f"Format A scene duration {solo:.2f}s exceeds 2.0s hard ceiling (visuals > 2.0s are forbidden)")
-            elif solo < 0.20 - 1e-6:
-                err(sid, f"Format A scene duration {solo:.2f}s below 0.20s minimum")
-            elif float(s.get("start", 0.0)) < 3.0 and solo > 0.65:
-                warn(sid, f"Opening 0-3s scene {sid} is {solo:.2f}s (target 0.25-0.50s rapid visual/angle changes in first 3s)")
+            _s0_non_ambient = [a for a in _s0_actors if not a.get("ambient") and not a.get("attach_to")]
+            if fmt == "A":
+                if (s.get("narrator") or {}).get("present") or s.get("visual_mode") in ("NARRATOR_CUT", "NARRATOR_BEAT"):
+                    err(sid, "Format A s01 cannot open on a stickman narrator intro (jump straight to mid-action)")
+                if _s0_actors and not any(float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15 for a in _s0_actors):
+                    err(sid, "Format A s01 Frame-0 empty warmup: all actors delay entry past 0.15s (start mid-action at t=0.0s)")
+            if len(_s0_non_ambient) > 5:
+                err(sid, f"s01 Frame-0 clutter: {len(_s0_non_ambient)} independent actors (keep <= 5 so eyes lock cleanly onto main subject)")
+            elif len(_s0_non_ambient) > 3:
+                warn(sid, f"s01 Frame-0 has {len(_s0_non_ambient)} independent actors (keep Frame 0 uncluttered for instant focal lock)")
+        if solo > 2.0 + 1e-6:
+            err(sid, f"Format {fmt} scene duration {solo:.2f}s exceeds 2.0s hard visual ceiling (visuals > 2.0s are forbidden)")
+        elif solo < 0.20 - 1e-6:
+            err(sid, f"Format {fmt} scene duration {solo:.2f}s below 0.20s minimum")
+        elif float(s.get("start", 0.0)) < 3.0 - 1e-6 and solo > 0.55 + 1e-6:
+            err(sid, f"Opening 0-3s scene {sid} is {solo:.2f}s (must change visuals/angles every 0.25-0.50s in first 3s)")
         mode = s.get("mode", "simple")
         if mode not in MODES:
             err(sid, f"mode '{mode}' invalid")
@@ -583,7 +592,7 @@ def lint(bp, assets_dir=None, font_path=None):
                     err(sid, f"cards[{ci}] annotations[{ai}] type='stamp' is banned (use 'underline', 'circle', or 'strikethrough')")
                 if ann.get("color"):
                     color_ok(sid, ann["color"], f"cards[{ci}] annotation")
-            has_stage_actor_motion = True
+            # Do not let fake text-box cards[] spoof living actor/prop motion
 
         for ps_id in single_pose_seqs:
             if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 2.0 and not has_stage_actor_motion:
@@ -853,6 +862,8 @@ def lint(bp, assets_dir=None, font_path=None):
                 else:
                     used_sprites.add(fsp)
                     has_stage_actor_motion = True
+            if fkind in VIRAL_FX_KINDS:
+                has_stage_actor_motion = True
             if fkind in ("grid_multiply", "map_route"):
                 has_stage_actor_motion = True
                 fsp = f.get("sprite")
@@ -871,11 +882,11 @@ def lint(bp, assets_dir=None, font_path=None):
         charts = s.get("charts") or []
         widgets = s.get("widgets") or []
         if overlays:
-            err(sid, f"overlays[] is banned (found {len(overlays)} top banner/overlay entries; use cards[] or kinetic sprites instead)")
+            err(sid, f"overlays[] is banned (found {len(overlays)} top banner/overlay entries; use kinetic sprites or viral FX instead)")
         if stamps:
-            err(sid, f"stamps[] is banned (found {len(stamps)} top banner/stamp entries; use cards[] doc_card or inline subtitle highlight_words[] instead)")
+            err(sid, f"stamps[] is banned (found {len(stamps)} top banner/stamp entries; use kinetic sprites or inline subtitle highlight_words[] instead)")
         if widgets:
-            err(sid, f"widgets[] is banned (found {len(widgets)} procedural gauge/meter entries; use story-native cards[] or real sprites instead)")
+            err(sid, f"widgets[] is banned (found {len(widgets)} procedural gauge/meter entries; use real animated sprites or viral FX instead)")
 
         chooks = s.get("custom_hooks")
         has_custom_hook = bool(s.get("custom_hook") or (isinstance(chooks, dict) and any(chooks.values())))
@@ -988,28 +999,34 @@ def lint(bp, assets_dir=None, font_path=None):
         if isinstance(pid, str) and pid:
             plate_scenes[pid].append((idx, s["id"]))
 
-    max_plate_uses = 4 if fmt == "A" else 6
-    # Check 3-second same-camera-angle hold rule across consecutive scenes
+    max_plate_uses = 3 if fmt == "A" else 6
+    # Check 3-second same-camera-angle hold rule across consecutive scenes (using normalized camera pan/zoom)
     angle_run_s = 0.0
     prev_cam_sig = None
     for s, w in zip(scenes, W_):
-        ck = (s.get("camera") or {}).get("keys") or []
-        cam_sig = (s.get("plate"), round(float(ck[0].get("zoom", 1.0)), 2) if ck else 1.0, round(float(ck[0].get("cx", 0.5)), 2) if ck else 0.5)
         dur_s = float(w["vend"] - w["vstart"])
-        if cam_sig == prev_cam_sig and len(ck) <= 1:
+        ck = normalize_camera(s.get("camera"), dur_s)
+        z0, p0 = float(ck[0]["zoom"]), ck[0]["pan"]
+        z1, p1 = float(ck[-1]["zoom"]), ck[-1]["pan"]
+        cam_changed_inside = (abs(z1 - z0) >= 0.12) or (math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.06)
+        cam_sig = (s.get("plate"), round(z0, 1), round(float(p0[0]), 1), round(float(p0[1]), 1))
+        if cam_sig == prev_cam_sig and not cam_changed_inside:
             angle_run_s += dur_s
             if angle_run_s > 3.0 + 1e-6:
-                warn(s["id"], f"same camera angle held for {angle_run_s:.2f}s (> 3.0s max — change camera angle/framing)")
+                err(s["id"], f"same camera angle held for {angle_run_s:.2f}s (> 3.0s max — change camera angle, zoom >= 0.12, or reframe)")
         else:
             prev_cam_sig = cam_sig
-            angle_run_s = dur_s
+            angle_run_s = dur_s if not cam_changed_inside else 0.0
     for pid, occs in plate_scenes.items():
-        if len(occs) > max_plate_uses:
-            err("meta", f"plate '{pid}' spammed across {len(occs)} scenes (max {max_plate_uses} for Format {fmt})")
+        is_hero_plate = bool((plates.get(pid) or {}).get("hero_plate"))
+        if not is_hero_plate and len(occs) > max_plate_uses:
+            err("meta", f"plate '{pid}' spammed across {len(occs)} scenes (max {max_plate_uses} for Format {fmt}; mark hero_plate=true only for main topic setting)")
         for (i1, sid1), (i2, sid2) in zip(occs[:-1], occs[1:]):
             if i2 == i1 + 1:
                 s2 = scenes[i2]
-                if not s2.get("plate_fx") and not (s2.get("camera") or {}).get("keys"):
+                ck2 = normalize_camera(s2.get("camera"), max(0.1, float(s2.get("end", 1.0)) - float(s2.get("start", 0.0))))
+                has_cam_move2 = abs(ck2[-1]["zoom"] - ck2[0]["zoom"]) >= 0.10 or math.hypot(ck2[-1]["pan"][0] - ck2[0]["pan"][0], ck2[-1]["pan"][1] - ck2[0]["pan"][1]) >= 0.05
+                if not s2.get("plate_fx") and not has_cam_move2:
                     warn(sid2, f"plate '{pid}' reused back-to-back from {sid1} without plate_fx (blur/tint) or camera reframe")
 
     prop_times = collections.defaultdict(list)
@@ -1031,19 +1048,54 @@ def lint(bp, assets_dir=None, font_path=None):
                     seen_in_scene.add(sp_id)
                     prop_times[sp_id].append((idx, s["id"], w["vstart"]))
     for sp_id, uses in prop_times.items():
-        if fmt == "A" and len(uses) > 2:
-            err("meta", f"prop/gag '{sp_id}' used in {len(uses)} scenes in Format A Short (max 2)")
+        if fmt == "A" and len(uses) > 1:
+            err("meta", f"filler prop/pic '{sp_id}' repeated across {len(uses)} scenes in Format A Short (only main topic, character_id, or hero_prop=true may repeat)")
         for (i1, s1, t1), (i2, s2, t2) in zip(uses[:-1], uses[1:]):
             if i2 == i1 + 1:
                 err(s2, f"prop/gag '{sp_id}' spammed in consecutive scenes ({s1} -> {s2})")
             elif fmt in ("B", "C") and (t2 - t1) < 60.0 and len(uses) > 2:
                 err(s2, f"prop/gag '{sp_id}' reused after only {t2 - t1:.0f}s (need >= 60s cooldown for callbacks in Format {fmt})")
 
-    # ---- Photo 3 #1: Fake 2D/3D text box restraint (only allow for the single most important beat)
-    if fmt == "A":
-        total_cards = sum(len(s.get("cards") or []) for s in scenes)
-        if total_cards > 1:
-            warn("meta", f"Format A Short uses {total_cards} overlay cards[] (keep <= 1; avoid text boxes except for the single most important beat)")
+    # ---- Photo 3 #1: Fake 2D/3D text box restraint (hard ERROR > 1 on Format A)
+    total_cards = sum(len(s.get("cards") or []) for s in scenes)
+    if fmt == "A" and total_cards > 1:
+        err("meta", f"Format A Short uses {total_cards} overlay cards[] (max 1; fake 2D/3D text boxes are banned except for the single most important beat)")
+    elif fmt in ("B", "C") and total_cards > max(1, int(runtime / 45.0)):
+        warn("meta", f"Format {fmt} uses {total_cards} overlay cards[] (keep <= 1 per 45s; avoid text-box spam)")
+
+    # ---- Photo 3 #7: Smooth transitions enforcement (prevent 100% jittery bare cuts)
+    if len(scenes) >= 6:
+        smooth_cnt = sum(1 for s in scenes[:-1] if (s.get("transition_out") or {}).get("type", "cut") in SMOOTH_TRANSITIONS)
+        smooth_ratio = smooth_cnt / max(len(scenes) - 1, 1)
+        if fmt == "A" and smooth_ratio < 0.25:
+            err("meta", f"only {smooth_cnt}/{len(scenes) - 1} ({smooth_ratio:.0%}) transitions are smooth (need >= 25% using zoom_in/zoom_out/whip_pan/whip_blur/flash_cut/paper_rip/blur_cut)")
+
+    # ---- Photo 4: Shock gag / viral FX + multi-voice speaking-character sync on Format A
+    if fmt == "A" and runtime >= 15.0:
+        shock_fx_cnt = sum(1 for s in scenes for f in (s.get("fx") or []) if f.get("kind") in SHOCK_FX_KINDS)
+        if shock_fx_cnt == 0:
+            err("meta", "Format A Short has 0 viral/shock FX (add >= 1 paparazzi_flash, earthquake, red_string, speed_lines, vignette_pulse, comic_fx, or particle_rain)")
+        speaking_cnt = sum(1 for s in scenes for a in (s.get("actors") or []) if a.get("speaking") or a.get("speaking_windows"))
+        if speaking_cnt == 0:
+            err("meta", "Format A Short has 0 speaking character actors (set speaking=true or speaking_windows on character heads for mandatory multi-voice TTS cuts)")
+
+    # ---- Photo 3: 25% / 50% / 75% rapid-burst pacing curve check on Format A
+    if fmt == "A" and runtime >= 20.0:
+        for pct in (0.25, 0.50, 0.75):
+            target_t = runtime * pct
+            near_burst = any(
+                (w["vstart"] <= target_t + 1.5 and w["vend"] >= target_t - 1.5) and (w["trans_start"] - w["vstart"]) <= 1.55 + 1e-6
+                for w in W_
+            )
+            if not near_burst:
+                warn("meta", f"no <= 1.5s rapid-burst scene near {int(pct * 100)}% mark ({target_t:.1f}s); add 1.5s bursts for 2-3s at 25%, 50%, 75%")
+
+    # ---- Photo 3 #3: Prop density check (flag bare/empty videos)
+    stage_scenes = [s for s in scenes if (s.get("visual_mode") or "STAGE") in ("STAGE", "INTERACTIVE_SCENE")]
+    if len(stage_scenes) >= 4:
+        sparse_cnt = sum(1 for s in stage_scenes if len(s.get("actors") or []) <= 1 and not (s.get("fx") or []))
+        if sparse_cnt / len(stage_scenes) > 0.50:
+            warn("meta", f"{sparse_cnt}/{len(stage_scenes)} stage scenes have <= 1 actor/prop and no FX (add relatable animated props so video does not look empty)")
 
     # ---- unified subtitles[] validation
     normal_frac = 0.050 if portrait else 0.048
@@ -1138,11 +1190,7 @@ def lint(bp, assets_dir=None, font_path=None):
     pres = narr_total / total
     if fmt == "A":
         if narr_scene_count > 0:
-            warn("meta", f"Format A has {narr_scene_count} 2D stickman narrator scene(s) (0 default recommended for cohesive editorial collage)")
-        if narr_scene_count > 2:
-            err("meta", f"Format A stickman narrator scene count is {narr_scene_count} (max 2)")
-        if pres > 0.10 + 1e-6:
-            err("meta", f"Format A narrator presence {pres:.0%} exceeds 10% max (story cast must carry 90%+ of Shorts)")
+            err("meta", f"Format A has {narr_scene_count} 2D stickman narrator scene(s) (strictly 0 stickman narrator scenes allowed in Format A)")
     else:
         if fmt == "B" and narr_scene_count > 3:
             err("meta", f"Format B stickman narrator scene count is {narr_scene_count} (must be 0..3)")
