@@ -1098,10 +1098,17 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
             else:
                 off = [0.0, -(t_wh * 1.08)] if is_head else [0.0, -0.08]
         cx, cy = world_to_screen(st_t["wx"] + off[0], st_t["wy"] + off[1], eff_cam, W, H)
+        cy += float(st_t.get("yoff", 0.0))
+        zoom_k = float(eff_cam[0])
+        if "size_frac" in fx:
+            size = max(48, int(round(H * float(fx["size_frac"]) * (zoom_k if contact_fx else 1.0))))
+        elif is_head and contact_fx:
+            size = max(48, int(round(t_wh * zoom_k * H * 0.92)))
+        else:
+            size = max(48, int(round(H * 0.12 * zoom_k)))
     else:
         cx, cy = world_to_screen(float(fx.get("wx", 0.5)), float(fx.get("wy", 0.4)), cam_layer, W, H)
-
-    size = max(48, int(round(H * float(fx.get("size_frac", 0.12)))))
+        size = max(48, int(round(H * float(fx.get("size_frac", 0.12)))))
     im = Image.new("RGBA", (size * 2, size * 2), (0, 0, 0, 0))
     d = ImageDraw.Draw(im, "RGBA")
     mid = size
