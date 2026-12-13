@@ -69,6 +69,8 @@ from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_
 import motion_cards as _mc_mod
 from card_3d import install_3d_cards
 install_3d_cards(_mc_mod)
+from fx_and_lint_patches import install_fx_patches, check_proportions_and_poses
+install_fx_patches(_mc_mod)
 from procedural_fx import (
     apply_living_mesh_warp,
     draw_ambient_motes,
@@ -426,38 +428,52 @@ def render_scene_frame(
                     ga = mg_alpha * (1.0 - (gi - 1) / max(mg_steps, 1)) * gst["alpha"]
                     blit(canvas, gimg, gbx - gax, gby - gay, alpha=ga, clip_rect=clip_rect)
 
-            img, ax, ay = xform(
-                src, tw, th, anchor, angle=st["angle"], flip=st["flip"], sx=st["sx"], sy=st["sy"]
-            )
-            # Living secondary animation for characters & heads (prevents frozen cutout look)
+            # Living secondary animation for characters & heads (real tilt, nod, blink & breath)
             role_live = a.get("role", "")
             att_live = a.get("attach_to")
             is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
             has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
+            live_angle = float(st["angle"])
+            live_sx, live_sy = float(st["sx"]), float(st["sy"])
+            ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
+            is_speaking = bool(a.get("speaking", False))
+            if not is_speaking and a.get("speaking_windows"):
+                is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
+
             if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
-                ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
+                if is_head_live or has_speaking_cfg:
+                    # Expressive head tilt around neck pivot (larger rhythmic nod when speaking)
+                    tilt_amp = 5.2 if is_speaking else 3.0
+                    tilt_hz = 2.4 if is_speaking else 0.85
+                    live_angle += tilt_amp * math.sin(2.0 * math.pi * tilt_hz * global_t + ph_id)
+                elif role_live == "character" and not a.get("articulated_rig"):
+                    # Subtle organic body lean around grounded feet when not using articulated_rig
+                    live_angle += 1.2 * math.sin(2.0 * math.pi * 0.45 * global_t + ph_id)
+
+            img, ax, ay = xform(
+                src, tw, th, anchor, angle=live_angle, flip=st["flip"], sx=live_sx, sy=live_sy
+            )
+
+            if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
                 # 1. Speaking jaw-bob / rhythmic mouth-talk animation when speaking=True or within speaking_windows
-                is_speaking = bool(a.get("speaking", False))
-                if not is_speaking and a.get("speaking_windows"):
-                    is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
                 if (is_head_live or has_speaking_cfg) and is_speaking:
-                    talk_wave = abs(math.sin(2.0 * math.pi * 4.8 * global_t + ph_id))
-                    sy_talk = 1.0 + 0.045 * talk_wave
-                    sx_talk = 1.0 - 0.018 * talk_wave
+                    talk_wave = abs(math.sin(2.0 * math.pi * 5.2 * global_t + ph_id))
+                    sy_talk = 1.0 + 0.055 * talk_wave
+                    sx_talk = 1.0 - 0.022 * talk_wave
                     old_h_t, old_w_t = img.shape[:2]
                     nh_t = max(2, int(round(old_h_t * sy_talk)))
                     nw_t = max(2, int(round(old_w_t * sx_talk)))
                     img = cv2.resize(img, (nw_t, nh_t), interpolation=cv2.INTER_LINEAR)
                     ay = ay * (nh_t / max(1.0, float(old_h_t)))
                     ax = ax * (nw_t / max(1.0, float(old_w_t)))
-                    by -= 3.5 * (H / 1920.0) * talk_wave
-                # 2. Periodic natural eye-blink micro-squash on character_head every ~3.2s
+                    by -= 4.5 * (H / 1920.0) * talk_wave
+                # 2. Periodic natural eye-blink micro-squash on character_head every ~2.1s (triggers even in <=2.0s shots)
                 if is_head_live and a.get("blink", True):
-                    blink_cyc = (global_t + ph_id) % 3.2
-                    if blink_cyc < 0.09:
-                        b_k = math.sin(math.pi * (blink_cyc / 0.09))
+                    blink_cyc = (global_t + (ph_id % 1.1)) % 2.1
+                    if blink_cyc < 0.11:
+                        b_k = math.sin(math.pi * (blink_cyc / 0.11))
                         old_h_b = img.shape[0]
-                        nh_b = max(2, int(round(old_h_b * (1.0 - 0.04 * b_k))))
+                        nh_b = max(2, int(round(old_h_b * (1.0 - 0.065 * b_k))))
                         img = cv2.resize(img, (img.shape[1], nh_b), interpolation=cv2.INTER_LINEAR)
                         ay = ay * (nh_b / max(1.0, float(old_h_b)))
                 # 3. Synced living breath on character body AND attached head (prevents neck separation)
@@ -666,6 +682,13 @@ def main():
     H = max(16, int(round(base_h * a.scale)) // 2 * 2)
 
     plates, sprites = load_assets(bp, a.assets_dir)
+    _prop_errs, _prop_warns = check_proportions_and_poses(bp, loaded_sprites=sprites)
+    for _pw in _prop_warns:
+        print(f'[RENDER WARN] {_pw}', file=sys.stderr)
+    for _pe in _prop_errs:
+        print(f'[RENDER PROPORTION/POSE ERROR] {_pe}', file=sys.stderr)
+    if _prop_errs and not a.force:
+        sys.exit(f"Aborting render: {len(_prop_errs)} proportion/pose error(s). Fix them or pass --force.")
 
     wins = scene_windows(bp)
     scenes = bp["scenes"]
