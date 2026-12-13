@@ -169,16 +169,32 @@ def load_assets(bp, assets_dir):
             fh, fw = frames[0].shape[:2]
             sp.setdefault("aspect", round(fw / max(float(fh), 1.0), 4))
             if "neck_uv" not in sp:
-                # Auto-detect pixel collar anchor so attached heads always lock flush to the real neck
+                # Torso-centered collar detection (immune to raised hands/props; matches asset_qc.detect_neck_anchor)
                 a_ch = frames[0][:, :, 3] > 40
                 ys, xs = np.where(a_ch)
                 if len(ys) > 0:
                     top_y, bot_y = int(ys.min()), int(ys.max())
                     bh = max(1, bot_y - top_y)
-                    band_end = min(fh, top_y + max(6, int(bh * 0.06)))
-                    _, top_xs = np.where(a_ch[top_y:band_end, :])
-                    nx = float(np.median(top_xs)) / max(float(fw), 1.0) if len(top_xs) else 0.5
-                    ny = float(top_y + max(2, int(bh * 0.02))) / max(float(fh), 1.0)
+                    ty0 = min(fh - 1, top_y + int(bh * 0.25))
+                    ty1 = min(fh, top_y + max(ty0 - top_y + 6, int(bh * 0.55)))
+                    _, torso_xs = np.where(a_ch[ty0:ty1, :])
+                    torso_cx = float(np.median(torso_xs)) if len(torso_xs) else fw * 0.5
+                    torso_w = float(np.percentile(torso_xs, 92) - np.percentile(torso_xs, 8)) if len(torso_xs) >= 10 else fw * 0.55
+                    col_half = max(6, int(torso_w * 0.13))
+                    cx0 = max(0, int(torso_cx) - col_half)
+                    cx1 = min(fw, int(torso_cx) + col_half + 1)
+                    center_ys, _ = np.where(a_ch[:, cx0:cx1])
+                    if len(center_ys) >= 4:
+                        collar_top = int(center_ys.min())
+                        band_end = min(fh, collar_top + max(6, int(bh * 0.06)))
+                        _, c_top_xs = np.where(a_ch[collar_top:band_end, cx0:cx1])
+                        nx = (float(cx0 + np.median(c_top_xs)) if len(c_top_xs) else torso_cx) / max(float(fw), 1.0)
+                        ny = float(collar_top + max(2, int(bh * 0.025))) / max(float(fh), 1.0)
+                    else:
+                        band_end = min(fh, top_y + max(6, int(bh * 0.06)))
+                        _, top_xs = np.where(a_ch[top_y:band_end, :])
+                        nx = (float(np.median(top_xs)) if len(top_xs) else fw * 0.5) / max(float(fw), 1.0)
+                        ny = float(top_y + max(2, int(bh * 0.02))) / max(float(fh), 1.0)
                     sp["neck_uv"] = [round(nx, 4), round(ny, 4)]
         sprites[sid] = {"meta": sp, "frames": frames}
 
@@ -410,7 +426,7 @@ def render_scene_frame(
     dur = max(win["vend"] - win["vstart"], 1e-3)
     keys = normalize_camera(scene.get("camera"), dur)
     z, px, py = cam_at(keys, local_t)
-    sdx, sdy = cam_shake_offset((scene.get("camera") or {}).get("shakes"), local_t, H)
+    sdx, sdy = cam_shake_offset((scene.get("camera") or {}).get("shakes") if isinstance(scene.get("camera"), dict) else None, local_t, H)
     px, py = px + sdx, py + sdy
 
     cam0 = cam_state(z, px, py, LAYER_FACTOR[0])
@@ -514,34 +530,44 @@ def render_scene_frame(
             )
             # Living secondary animation for characters & heads (prevents frozen cutout look)
             role_live = a.get("role", "")
-            if role_live in ("character", "character_head") and not a.get("static", False):
+            att_live = a.get("attach_to")
+            is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
+            has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
+            if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
                 ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
                 # 1. Speaking jaw-bob / rhythmic mouth-talk animation when speaking=True or within speaking_windows
                 is_speaking = bool(a.get("speaking", False))
                 if not is_speaking and a.get("speaking_windows"):
                     is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
-                if role_live == "character_head" and is_speaking:
+                if (is_head_live or has_speaking_cfg) and is_speaking:
                     talk_wave = abs(math.sin(2.0 * math.pi * 4.8 * global_t + ph_id))
                     sy_talk = 1.0 + 0.045 * talk_wave
                     sx_talk = 1.0 - 0.018 * talk_wave
-                    nh_t = max(2, int(round(img.shape[0] * sy_talk)))
-                    nw_t = max(2, int(round(img.shape[1] * sx_talk)))
+                    old_h_t, old_w_t = img.shape[:2]
+                    nh_t = max(2, int(round(old_h_t * sy_talk)))
+                    nw_t = max(2, int(round(old_w_t * sx_talk)))
                     img = cv2.resize(img, (nw_t, nh_t), interpolation=cv2.INTER_LINEAR)
-                    ay = ay * (nh_t / max(1.0, float(th)))
-                    ax = ax * (nw_t / max(1.0, float(tw)))
+                    ay = ay * (nh_t / max(1.0, float(old_h_t)))
+                    ax = ax * (nw_t / max(1.0, float(old_w_t)))
                     by -= 3.5 * (H / 1920.0) * talk_wave
                 # 2. Periodic natural eye-blink micro-squash on character_head every ~3.2s
-                if role_live == "character_head" and a.get("blink", True):
+                if is_head_live and a.get("blink", True):
                     blink_cyc = (global_t + ph_id) % 3.2
                     if blink_cyc < 0.09:
                         b_k = math.sin(math.pi * (blink_cyc / 0.09))
-                        nh_b = max(2, int(round(img.shape[0] * (1.0 - 0.04 * b_k))))
+                        old_h_b = img.shape[0]
+                        nh_b = max(2, int(round(old_h_b * (1.0 - 0.04 * b_k))))
                         img = cv2.resize(img, (img.shape[1], nh_b), interpolation=cv2.INTER_LINEAR)
-                        ay = ay * (nh_b / max(1.0, float(img.shape[0])))
-                # 3. Subtle living breath / cloth sway on character body
+                        ay = ay * (nh_b / max(1.0, float(old_h_b)))
+                # 3. Synced living breath on character body AND attached head (prevents neck separation)
                 if role_live == "character":
                     breath = math.sin(2.0 * math.pi * 0.55 * global_t + ph_id)
                     by += 2.2 * (H / 1920.0) * breath
+                elif is_head_live and isinstance(att_live, dict) and att_live.get("id") in actors_map:
+                    p_act_b = actors_map[att_live["id"]]
+                    if p_act_b.get("role", "") == "character" and not p_act_b.get("static", False):
+                        p_ph = (zlib.crc32(p_act_b["id"].encode()) % 1000) / 100.0
+                        by += 2.2 * (H / 1920.0) * math.sin(2.0 * math.pi * 0.55 * global_t + p_ph)
 
             if st.get("tint"):
                 img = apply_tint_pm(img, st["tint"])
@@ -660,16 +686,8 @@ def render_scene_frame(
             draw_shelf_deplete(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
         elif kind == "map_route":
             draw_map_route(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
-        elif kind == "paparazzi_flash":
-            draw_paparazzi_flash(canvas, f, local_t, W, H, seed=seed + idx)
-        elif kind == "earthquake":
-            draw_earthquake(canvas, f, local_t, W, H, seed=seed + idx)
         elif kind == "red_string":
             draw_red_string(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
-        elif kind == "speed_lines":
-            draw_speed_lines(canvas, f, local_t, W, H, seed=seed + idx)
-        elif kind == "vignette_pulse":
-            draw_vignette_pulse(canvas, f, local_t, W, H)
 
     if scene.get("custom_hook"):
         _run_hook(scene["custom_hook"])
@@ -686,6 +704,20 @@ def render_scene_frame(
     # Procedural story-native motion cards (doc_card, phone_ui, calendar_grid, vs_split, flip_counter, comic_bubble)
     for card in scene.get("cards", []):
         draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
+
+    # Full-screen camera/post viral FX run AFTER Layer 3 occluders & cards so desks/bars shake and sit beneath flashes/vignette
+    for idx, f in enumerate(scene.get("fx", [])):
+        kind = f["kind"]
+        if not (f.get("start", 0.0) <= local_t <= f.get("end", dur)):
+            continue
+        if kind == "earthquake":
+            draw_earthquake(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "paparazzi_flash":
+            draw_paparazzi_flash(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "speed_lines":
+            draw_speed_lines(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "vignette_pulse":
+            draw_vignette_pulse(canvas, f, local_t, W, H)
 
     if isinstance(chooks, dict) and chooks.get("post_cards"):
         _run_hook(chooks["post_cards"])
@@ -739,8 +771,10 @@ def main():
     scenes = bp["scenes"]
     tail_s = float(meta.get("tail_s", 0.20 if meta.get("format") == "A" else 0.0))
     if wins and tail_s > 0:
-        wins[-1]["trans_start"] += tail_s
-        wins[-1]["vend"] += tail_s
+        last_dur = wins[-1]["vend"] - wins[-1]["vstart"]
+        eff_tail = min(tail_s, max(0.0, 2.0 - last_dur))
+        wins[-1]["trans_start"] += eff_tail
+        wins[-1]["vend"] += eff_tail
 
     total_runtime = wins[-1]["vend"] if wins else float(meta["runtime_s"])
     blinks = blink_times(meta.get("seed", 1), total_runtime + 1.0)
