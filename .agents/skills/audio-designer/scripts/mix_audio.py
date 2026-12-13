@@ -42,7 +42,33 @@ def run(cmd):
     return subprocess.run(cmd, capture_output=True, text=True)
 
 
+def _resolve_audio_path(path):
+    """Resolve audio paths across sound_design/ <-> audio_library/ and trailing-space filename variants."""
+    p = str(path)
+    if os.path.exists(p):
+        return p
+    cands = []
+    if p.startswith("sound_design/"):
+        cands.append("audio_library/" + p[len("sound_design/"):])
+    elif p.startswith("audio_library/"):
+        cands.append("sound_design/" + p[len("audio_library/"):])
+    base, ext = os.path.splitext(p)
+    if base.endswith(" "):
+        cands.append(base.rstrip() + ext)
+    else:
+        cands.append(base + " " + ext)
+    for c in list(cands):
+        cb, ce = os.path.splitext(c)
+        if cb.endswith(" "):
+            cands.append(cb.rstrip() + ce)
+    for c in cands:
+        if os.path.exists(c):
+            return c
+    return p
+
+
 def load(path):
+    path = _resolve_audio_path(path)
     try:
         x, sr = sf.read(path, always_2d=True, dtype="float32")
     except Exception:
@@ -281,11 +307,15 @@ def render_sfx(items, n, vo_peak, seed=1):
             rev_len = float(s.get("reverb_len_s", 0.45))
             if rev_len not in ir_cache:
                 ir_cache[rev_len] = make_ir(rev_len)
-            mono = x.mean(axis=1)
-            tail = signal.fftconvolve(mono, ir_cache[rev_len])[: len(mono) + int(rev_len * SR)]
-            dry = np.pad(mono, (0, len(tail) - len(mono)))
-            mono = dry + wet * tail * 0.35
-            x = np.stack([mono, mono], axis=1).astype("float32")
+            ir = ir_cache[rev_len]
+            out_len = len(x) + int(rev_len * SR)
+            chans = []
+            for ch in range(x.shape[1]):
+                sig_c = x[:, ch]
+                tail_c = signal.fftconvolve(sig_c, ir)[:out_len]
+                dry_c = np.pad(sig_c, (0, len(tail_c) - len(sig_c)))
+                chans.append(dry_c + wet * tail_c * 0.35)
+            x = np.stack(chans, axis=1).astype("float32")
         if "pan" in s:
             mono = x.mean(axis=1)
             ang = (float(np.clip(s["pan"], -1, 1)) + 1) * math.pi / 4
@@ -363,7 +393,7 @@ def main():
     for grp_name, grp in (("music", music_items), ("ambience", amb_items), ("sfx", sfx_items)):
         for it in grp:
             fpath = it.get("file")
-            if not fpath or not os.path.exists(fpath):
+            if not fpath or not os.path.exists(_resolve_audio_path(fpath)):
                 missing_files.append(f"{grp_name}: {fpath}")
     if missing_files:
         sys.exit("ERROR: missing audio file(s) referenced in audio_plan.json:\n  " + "\n  ".join(missing_files))

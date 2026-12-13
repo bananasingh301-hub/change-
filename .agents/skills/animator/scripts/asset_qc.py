@@ -117,12 +117,29 @@ def detect_neck_anchor(rgba_path: str) -> dict:
     bot_y = int(ys.max())
     body_h = max(1, bot_y - top_y)
 
-    # Scan top 6% of visible body height to locate the collar opening center
-    band_top_end = min(h, top_y + max(6, int(body_h * 0.06)))
-    top_band = alpha[top_y:band_top_end, :]
-    _, top_xs = np.where(top_band)
-    neck_x_px = float(np.median(top_xs)) if len(top_xs) else w * 0.5
-    neck_y_px = float(top_y + max(2, int(body_h * 0.02)))
+    # Compute torso horizontal center from mid-torso (25%-55% height) so raised hands/props cannot hijack collar detection
+    torso_y0 = min(h - 1, top_y + int(body_h * 0.25))
+    torso_y1 = min(h, top_y + max(torso_y0 - top_y + 6, int(body_h * 0.55)))
+    _, torso_xs = np.where(alpha[torso_y0:torso_y1, :])
+    torso_cx = float(np.median(torso_xs)) if len(torso_xs) else w * 0.5
+    torso_w = float(np.percentile(torso_xs, 92) - np.percentile(torso_xs, 8)) if len(torso_xs) >= 10 else w * 0.55
+
+    # Scan central 26% column around torso_cx to locate true collar top (ignoring raised arms/hats/props off-center)
+    col_half = max(6, int(torso_w * 0.13))
+    cx0 = max(0, int(torso_cx) - col_half)
+    cx1 = min(w, int(torso_cx) + col_half + 1)
+    center_ys, center_xs = np.where(alpha[:, cx0:cx1])
+    if len(center_ys) >= 4:
+        collar_top = int(center_ys.min())
+        band_end = min(h, collar_top + max(6, int(body_h * 0.06)))
+        _, c_top_xs = np.where(alpha[collar_top:band_end, cx0:cx1])
+        neck_x_px = float(cx0 + np.median(c_top_xs)) if len(c_top_xs) else torso_cx
+        neck_y_px = float(collar_top + max(2, int(body_h * 0.025)))
+    else:
+        band_top_end = min(h, top_y + max(6, int(body_h * 0.06)))
+        _, top_xs = np.where(alpha[top_y:band_top_end, :])
+        neck_x_px = float(np.median(top_xs)) if len(top_xs) else w * 0.5
+        neck_y_px = float(top_y + max(2, int(body_h * 0.02)))
 
     # Measure shoulder span around 12%-24% down from top_y
     sh_y0 = min(h - 1, top_y + int(body_h * 0.12))
