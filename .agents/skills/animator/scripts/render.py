@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-render.py - 2.5D programmatic video renderer for the Honey Badger Stickman pipeline.
+render.py - 2.5D programmatic video renderer for the Mixed-Media Kinetic Collage pipeline.
 
 Reads animation_blueprint.json, validates it via validate_blueprint.lint(), keys #FF00FF
-sprites (including Google Flow PNG/JPG exports), composites Layer 0 / Layer 1 / Layer 2 +
-Honey Badger + Rhubarb Lip Sync + procedural motion cards (doc_card, flip_counter,
+sprites (including Google Flow PNG/JPG exports), composites Layer 0 / Layer 1 / Layer 2 / Layer 3 +
+procedural motion cards (doc_card, flip_counter,
 comic_bubble) + particle_rain/stack_pile FX + crisp dark-outlined word-synced subtitles +
 transitions, pipes raw RGB frames directly to FFmpeg (zero temp PNGs), and exports
 frame-snapped events.json for audio-designer.
@@ -39,7 +39,7 @@ from animlib import (
     TRANSITIONS,
     apply_plate_fx,
     apply_tint_pm,
-    blink_times,
+    blit,
     cam_at,
     cam_shake_offset,
     cam_state,
@@ -55,8 +55,6 @@ from animlib import (
     eval_actor,
     hex2rgb,
     iter_subtitles,
-    load_mouth_cues,
-    mouth_at,
     normalize_camera,
     premult,
     render_text,
@@ -66,6 +64,7 @@ from animlib import (
     world_to_screen,
     xform,
 )
+from asset_qc import detect_neck_anchor
 from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
 import motion_cards as _mc_mod
 from card_3d import install_3d_cards
@@ -140,7 +139,7 @@ def load_plate_mid(full_path, has_sky):
 
 
 def load_assets(bp, assets_dir):
-    """Preload and premultiply all plates, sprites, 4-frame sheets, and Rhubarb mouths."""
+    """Preload and premultiply all plates, sprites, and 4-frame sheets."""
     plates = {}
     for pid, pl in bp.get("assets", {}).get("plates", {}).items():
         base_path = os.path.join(assets_dir, pl["path"]) if assets_dir else pl["path"]
@@ -169,129 +168,11 @@ def load_assets(bp, assets_dir):
             fh, fw = frames[0].shape[:2]
             sp.setdefault("aspect", round(fw / max(float(fh), 1.0), 4))
             if "neck_uv" not in sp:
-                # Torso-centered collar detection (immune to raised hands/props; matches asset_qc.detect_neck_anchor)
-                a_ch = frames[0][:, :, 3] > 40
-                ys, xs = np.where(a_ch)
-                if len(ys) > 0:
-                    top_y, bot_y = int(ys.min()), int(ys.max())
-                    bh = max(1, bot_y - top_y)
-                    ty0 = min(fh - 1, top_y + int(bh * 0.25))
-                    ty1 = min(fh, top_y + max(ty0 - top_y + 6, int(bh * 0.55)))
-                    _, torso_xs = np.where(a_ch[ty0:ty1, :])
-                    torso_cx = float(np.median(torso_xs)) if len(torso_xs) else fw * 0.5
-                    torso_w = float(np.percentile(torso_xs, 92) - np.percentile(torso_xs, 8)) if len(torso_xs) >= 10 else fw * 0.55
-                    col_half = max(6, int(torso_w * 0.13))
-                    cx0 = max(0, int(torso_cx) - col_half)
-                    cx1 = min(fw, int(torso_cx) + col_half + 1)
-                    center_ys, _ = np.where(a_ch[:, cx0:cx1])
-                    if len(center_ys) >= 4:
-                        collar_top = int(center_ys.min())
-                        band_end = min(fh, collar_top + max(6, int(bh * 0.06)))
-                        _, c_top_xs = np.where(a_ch[collar_top:band_end, cx0:cx1])
-                        nx = (float(cx0 + np.median(c_top_xs)) if len(c_top_xs) else torso_cx) / max(float(fw), 1.0)
-                        ny = float(collar_top + max(2, int(bh * 0.025))) / max(float(fh), 1.0)
-                    else:
-                        band_end = min(fh, top_y + max(6, int(bh * 0.06)))
-                        _, top_xs = np.where(a_ch[top_y:band_end, :])
-                        nx = (float(np.median(top_xs)) if len(top_xs) else fw * 0.5) / max(float(fw), 1.0)
-                        ny = float(top_y + max(2, int(bh * 0.02))) / max(float(fh), 1.0)
-                    sp["neck_uv"] = [round(nx, 4), round(ny, 4)]
+                neck_info = detect_neck_anchor(frames[0])
+                sp["neck_uv"] = [neck_info["neck_x"], neck_info["neck_y"]]
         sprites[sid] = {"meta": sp, "frames": frames}
 
-    mouths = {}
-    for mset, mapping in bp.get("assets", {}).get("mouths", {}).items():
-        mouths[mset] = {}
-        for code, rel_path in mapping.items():
-            full_path = os.path.join(assets_dir, rel_path) if assets_dir else rel_path
-            mouths[mset][code] = premult(load_rgba_sprite(full_path, key_mode="auto"))
-
-    return plates, sprites, mouths
-
-
-def render_narrator(canvas, narr, local_t, global_t, cam2, sprites, mouths, cues, blinks, W, H):
-    if not narr or not narr.get("present"):
-        return
-    pose_id = narr["pose"]
-    for pc in sorted(narr.get("pose_changes", []), key=lambda x: x["at"]):
-        if local_t >= pc["at"] and pc.get("pose"):
-            pose_id = pc["pose"]
-
-    # Deterministic blink swap (0.11s duration)
-    blink_pose = narr.get("blink_pose")
-    if blink_pose and blink_pose in sprites:
-        for bt in blinks:
-            if 0.0 <= global_t - bt <= 0.11:
-                pose_id = blink_pose
-                break
-
-    sp_entry = sprites[pose_id]
-    sp_meta = sp_entry["meta"]
-    spr_img = sp_entry["frames"][0]
-    sh, sw = spr_img.shape[:2]
-
-    px_scale = H / 720.0
-    breath_y = 3.0 * px_scale * math.sin(2 * math.pi * 0.45 * global_t)
-    tilt_deg = 1.6 * math.sin(2 * math.pi * 0.28 * global_t)
-
-    wx = narr.get("wx", 0.22)
-    wy = narr.get("wy", 0.96)
-    n_scale = narr.get("scale", 1.0)
-    flip = bool(narr.get("flip", False))
-
-    if narr.get("screen_locked", False):
-        bx, by = wx * W, wy * H
-        z_eff = 1.0
-    else:
-        bx, by = world_to_screen(wx, wy, cam2, W, H)
-        z_eff = cam2[0]
-
-    th = sp_meta["world_h"] * n_scale * z_eff * H
-    tw = th * (sw / max(sh, 1))
-    anchor = narr.get("anchor") or sp_meta.get("anchor") or [0.5, 1.0]
-
-    # Contact shadow stays grounded under feet while body breathes (skip if pose has baked shadow)
-    if not sp_meta.get("has_baked_shadow"):
-        draw_shadow(canvas, bx, by, tw * 0.32, max(2, th * 0.04), 0.28)
-
-    # Optional mad aura behind narrator
-    mood_fx = narr.get("mood_fx")
-    if mood_fx and mood_fx in sprites:
-        fx_img = sprites[mood_fx]["frames"][0]
-        fh, fw = fx_img.shape[:2]
-        f_th = th * 1.18
-        f_tw = f_th * (fw / max(fh, 1))
-        pulse = 1.0 + 0.04 * math.sin(2 * math.pi * 6.0 * global_t)
-        f_out, fax, fay = xform(fx_img, f_tw * pulse, f_th * pulse, [0.5, 0.95], angle=-tilt_deg * 0.5)
-        from animlib import blit
-        blit(canvas, f_out, bx - fax, by + breath_y - fay, alpha=0.92)
-
-    body_out, bax, bay = xform(spr_img, tw, th, anchor, angle=tilt_deg, flip=flip)
-    from animlib import blit
-    blit(canvas, body_out, bx - bax, by + breath_y - bay, alpha=1.0)
-
-    # Rhubarb Lip Sync mouth overlay ONLY when active pose explicitly has mouthless=true AND head anchor
-    mset_name = narr.get("mouth_set")
-    head = sp_meta.get("head")
-    if sp_meta.get("mouthless") is True and mset_name and mset_name in mouths and head:
-        phoneme = mouth_at(cues, global_t)
-        m_dict = mouths[mset_name]
-        m_img = m_dict.get(phoneme)
-        if m_img is None:
-            m_img = m_dict.get("X")
-        if m_img is not None:
-            mh, mw = m_img.shape[:2]
-            hx = (1.0 - head["x"]) if flip else head["x"]
-            hy = head["y"]
-            dx = (hx - anchor[0]) * tw
-            dy = (hy - anchor[1]) * th
-            rad = math.radians(tilt_deg)
-            rx = dx * math.cos(rad) - dy * math.sin(rad)
-            ry = dx * math.sin(rad) + dy * math.cos(rad)
-
-            target_mw = head.get("w", 0.22) * tw
-            target_mh = target_mw * (mh / max(mw, 1))
-            m_out, max_x, max_y = xform(m_img, target_mw, target_mh, [0.5, 0.5], angle=tilt_deg, flip=flip)
-            blit(canvas, m_out, bx + rx - max_x, by + breath_y + ry - max_y, alpha=1.0)
+    return plates, sprites
 
 
 def resolve_disint_sprites(bp):
@@ -322,7 +203,6 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
     """Render crisp, zero-fade word-synced subtitles[] with thick solid dark outline."""
     if not subtitles:
         return
-    from animlib import blit
 
     active_subs = [
         (idx, sub) for idx, sub in enumerate(subtitles)
@@ -418,9 +298,8 @@ def _blit_cutout_shadow(canvas, img_pm, x, y, alpha=0.26, ox=10, oy=14, blur_k=1
 
 
 def render_scene_frame(
-    scene, win, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=None, custom_fx=None, fx_state=None
+    scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=None, custom_fx=None, fx_state=None
 ):
-    from animlib import blit
 
     local_t = max(0.0, global_t - win["vstart"])
     dur = max(win["vend"] - win["vstart"], 1e-3)
@@ -645,7 +524,6 @@ def render_scene_frame(
     draw_actor_list(l1_actors, cam1)
     draw_actor_list(l2_actors, cam2)
 
-    render_narrator(canvas, scene.get("narrator"), local_t, global_t, cam2, sprites, mouths, cues, blinks, W, H)
 
     eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
 
@@ -755,21 +633,13 @@ def main():
     W = max(16, int(round(base_w * a.scale)) // 2 * 2)
     H = max(16, int(round(base_h * a.scale)) // 2 * 2)
 
-    plates, sprites, mouths = load_assets(bp, a.assets_dir)
-    rhubarb_path = meta.get("rhubarb_json")
-    if rhubarb_path and not os.path.exists(rhubarb_path):
-        bp_rel = os.path.join(os.path.dirname(os.path.abspath(a.blueprint)), rhubarb_path)
-        if os.path.exists(bp_rel):
-            rhubarb_path = bp_rel
-        elif a.assets_dir:
-            ad_rel = os.path.join(a.assets_dir, rhubarb_path)
-            if os.path.exists(ad_rel):
-                rhubarb_path = ad_rel
-    cues = load_mouth_cues(rhubarb_path) if meta.get("lipsync") and rhubarb_path else None
+    plates, sprites = load_assets(bp, a.assets_dir)
 
     wins = scene_windows(bp)
     scenes = bp["scenes"]
     tail_s = float(meta.get("tail_s", 0.20 if meta.get("format") == "A" else 0.0))
+    if meta.get("format") == "A":
+        tail_s = min(tail_s, 0.25)
     if wins and tail_s > 0:
         last_dur = wins[-1]["vend"] - wins[-1]["vstart"]
         eff_tail = min(tail_s, max(0.0, 2.0 - last_dur))
@@ -777,7 +647,6 @@ def main():
         wins[-1]["vend"] += eff_tail
 
     total_runtime = wins[-1]["vend"] if wins else float(meta["runtime_s"])
-    blinks = blink_times(meta.get("seed", 1), total_runtime + 1.0)
     grid_cache = {}
     custom_fx = load_custom_fx_module(a.blueprint, bp)
     fx_state = {}
@@ -850,17 +719,17 @@ def main():
                 if len(active) == 1:
                     s0, w0 = active[0]
                     frame = render_scene_frame(
-                        s0, w0, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
+                        s0, w0, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                 else:
                     (s_out, w_out), (s_in, w_in) = active[-2], active[-1]
                     u = (global_t - w_out["trans_start"]) / max(w_out["trans_dur"], 1e-6)
                     u = max(0.0, min(1.0, u))
                     img_a = render_scene_frame(
-                        s_out, w_out, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
+                        s_out, w_out, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                     img_b = render_scene_frame(
-                        s_in, w_in, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
+                        s_in, w_in, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                     tr_fn = TRANSITIONS.get(w_out["type"], TRANSITIONS["crossfade"])
                     frame = tr_fn(img_a, img_b, u)

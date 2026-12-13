@@ -106,10 +106,15 @@ def slice_grid_sheet(
     return results
 
 
-def detect_neck_anchor(rgba_path: str) -> dict:
-    """Detect exact collar center (neck_x, neck_y) and shoulder width on a keyed photo body PNG."""
-    im = Image.open(rgba_path).convert("RGBA")
-    arr = np.array(im)
+def detect_neck_anchor(rgba_path) -> dict:
+    """Detect exact collar center (neck_x, neck_y) and shoulder width on a keyed photo body PNG or RGBA array."""
+    if isinstance(rgba_path, np.ndarray):
+        arr = rgba_path
+        fname = "<ndarray>"
+    else:
+        im = Image.open(rgba_path).convert("RGBA")
+        arr = np.array(im)
+        fname = os.path.basename(str(rgba_path))
     h, w = arr.shape[:2]
     alpha = arr[..., 3] > 40
 
@@ -160,7 +165,7 @@ def detect_neck_anchor(rgba_path: str) -> dict:
     head_w_rel_body = round(shoulder_w_frac * 0.40, 3)
 
     return {
-        "file": os.path.basename(rgba_path),
+        "file": fname,
         "size": [int(w), int(h)],
         "neck_x": round(neck_x_px / float(max(w, 1)), 4),
         "neck_y": round(neck_y_px / float(max(h, 1)), 4),
