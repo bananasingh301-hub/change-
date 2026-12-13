@@ -26,6 +26,7 @@ and comic reaction micro-FX pinned to character heads (ZERO legacy top-level `st
 Zero extra dependencies (OpenCV, NumPy, PIL, animlib).
 """
 import math
+import random
 import zlib
 import cv2
 import numpy as np
@@ -616,7 +617,7 @@ def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
     blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
 
-def _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H):
+def _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=None):
     t0 = float(card.get("at", 0.0))
     dur = max(0.25, float(card.get("dur", 1.5)))
     t_end = t0 + dur
@@ -741,7 +742,11 @@ def _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sp
         t_act = actors_map[att["id"]]
         st_t = eval_actor(t_act, local_t, actors_map, sprites_meta, H, W=W)
         off = att.get("offset") or [0.0, -0.34]
-        bx, by = world_to_screen(st_t["wx"] + float(off[0]), st_t["wy"] + float(off[1]), cam_layer, W, H)
+        eff_cam = cam_layer
+        if cam_layers is not None:
+            t_layer = st_t.get("cam_layer_override") or t_act.get("layer", 2)
+            eff_cam = cam_layers[0] if t_layer == 1 else cam_layers[1]
+        bx, by = world_to_screen(st_t["wx"] + float(off[0]), st_t["wy"] + float(off[1]), eff_cam, W, H)
         blit(canvas, out_img, bx - ax, by - ay, alpha=alpha)
     else:
         cx, cy = card.get("pos") or [0.5, 0.34 if portrait else 0.36]
@@ -1035,7 +1040,7 @@ def _draw_ink_markup(canvas, card, local_t, font_path, W, H):
     blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
 
-def draw_motion_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H):
+def draw_motion_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=None):
     """Dispatch a single scene.cards[] entry."""
     kind = card.get("kind")
     if kind == "doc_card":
@@ -1055,10 +1060,10 @@ def draw_motion_card(canvas, card, local_t, font_path, sprites, actors_map, spri
     elif kind == "flip_counter":
         _draw_flip_counter(canvas, card, local_t, font_path, W, H)
     elif kind == "comic_bubble":
-        _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H)
+        _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=cam_layers)
 
 
-def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H, font_path="Inter-ExtraBold.ttf"):
+def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H, font_path="Inter-ExtraBold.ttf", cam_layers=None):
     """Vector-crisp animated comic micro-gags pinned to any actor head or (wx, wy)."""
     t0 = float(fx.get("start", 0.0))
     t1 = float(fx.get("end", t0 + 1.5))
@@ -1072,18 +1077,27 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
         from animlib import eval_actor
         t_act = actors_map[att["id"]]
         st_t = eval_actor(t_act, local_t, actors_map, sprites_meta, H, W=W)
-        # _fx_head_top_safe: anchor comic_fx above head crown (not onto eyes/mouths)
+        eff_cam = cam_layer
+        if cam_layers is not None:
+            t_layer = st_t.get("cam_layer_override") or t_act.get("layer", 2)
+            eff_cam = cam_layers[0] if t_layer == 1 else cam_layers[1]
         t_sname = st_t.get("sprite_override") or t_act.get("sprite") or ((t_act.get("poses") or [{}])[0].get("sprite"))
         t_meta = sprites_meta.get(t_sname, {}) if (sprites_meta and t_sname) else {}
         t_wh = float(t_act.get("world_h") or t_meta.get("world_h") or 0.16) * float(st_t.get("scale", 1.0))
         is_head = (t_act.get("role") == "character_head") or (float((t_act.get("anchor") or t_meta.get("anchor") or [0.5, 0.5])[1]) >= 0.78)
+        contact_fx = effect in ("sweat_drops", "cry_streams")
         if "offset" in att and att["offset"]:
             off = [float(att["offset"][0]), float(att["offset"][1])]
-            if is_head and abs(off[0]) < 0.06 and (-t_wh * 0.85) < off[1] < 0.0:
-                off[1] = -(t_wh * 1.12)
+            if is_head and not contact_fx and abs(off[0]) < 0.06 and (-t_wh * 0.85) < off[1] < 0.0:
+                off[1] = -(t_wh * 1.08)
         else:
-            off = [0.0, -(t_wh * 1.12)] if is_head else [0.0, -0.08]
-        cx, cy = world_to_screen(st_t["wx"] + off[0], st_t["wy"] + off[1], cam_layer, W, H)
+            if is_head and effect == "sweat_drops":
+                off = [0.0, -(t_wh * 0.72)]
+            elif is_head and effect == "cry_streams":
+                off = [0.0, -(t_wh * 0.52)]
+            else:
+                off = [0.0, -(t_wh * 1.08)] if is_head else [0.0, -0.08]
+        cx, cy = world_to_screen(st_t["wx"] + off[0], st_t["wy"] + off[1], eff_cam, W, H)
     else:
         cx, cy = world_to_screen(float(fx.get("wx", 0.5)), float(fx.get("wy", 0.4)), cam_layer, W, H)
 
@@ -1093,13 +1107,14 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
     mid = size
 
     if effect == "sweat_drops":
-        for k, (dx, phase) in enumerate(((-0.42, 0.0), (0.44, 0.25), (0.28, 0.55))):
-            u = ((tau * 1.6 + phase) % 1.0)
+        for k, (dx, phase) in enumerate(((-0.26, 0.0), (0.28, 0.28), (0.19, 0.62))):
+            u = ((tau * 1.7 + phase) % 1.0)
             px = mid + int(dx * size)
-            py = mid - int(0.35 * size) + int(u * 0.75 * size)
-            r = max(5, int(size * 0.11))
-            d.polygon([(px, py - r * 2), (px - r, py), (px + r, py)], fill=(90, 195, 255, 240), outline=INK_RGBA)
-            d.ellipse([px - r, py - r // 2, px + r, py + r + r // 2], fill=(90, 195, 255, 240), outline=INK_RGBA, width=2)
+            py = mid - int(0.18 * size) + int(u * 0.62 * size)
+            r = max(5, int(size * (0.10 + 0.02 * math.sin(u * math.pi))))
+            a = int(245 * (1.0 - 0.25 * u))
+            d.polygon([(px, py - r * 2), (px - r, py), (px + r, py)], fill=(90, 195, 255, a), outline=INK_RGBA)
+            d.ellipse([px - r, py - r // 2, px + r, py + r + r // 2], fill=(90, 195, 255, a), outline=INK_RGBA, width=2)
     elif effect == "cry_streams":
         wave = int(6 * math.sin(tau * 18.0))
         for side in (-1, 1):
@@ -1575,6 +1590,180 @@ def draw_map_route(canvas, fx, local_t, sprites, cam_layer, W, H, seed=1):
         cv2.circle(canvas, (int(dx), int(dy)), max(6, int(lw * 1.5)), col, -1, cv2.LINE_AA)
 
 
+
+
+def draw_paparazzi_flash(canvas, fx, local_t, W, H, seed=0):
+    """Multi-camera paparazzi strobe flashes + radial 4-point starburst camera glares."""
+    t0 = float(fx.get("start", 0.0))
+    t1 = float(fx.get("end", t0 + 1.2))
+    if not (t0 <= local_t <= t1):
+        return
+    tau = local_t - t0
+    rate = float(fx.get("rate_hz", 5.5))
+    intensity = float(fx.get("intensity", 0.55))
+    step = int(tau * rate)
+    frac = (tau * rate) - step
+    pulse = math.exp(-frac * 7.5)
+    if pulse > 0.08:
+        add_v = int(255 * intensity * pulse)
+        canvas[:] = np.clip(canvas.astype(np.int32) + add_v, 0, 255).astype(np.uint8)
+
+    rng = random.Random(seed * 997 + step * 31)
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im, "RGBA")
+    n_flashes = int(fx.get("flashes_per_beat", 2))
+    for _ in range(n_flashes):
+        edge = rng.choice(["left", "right", "top", "bottom"])
+        if edge == "left":
+            fx_x, fx_y = rng.randint(int(W * 0.04), int(W * 0.22)), rng.randint(int(H * 0.12), int(H * 0.82))
+        elif edge == "right":
+            fx_x, fx_y = rng.randint(int(W * 0.78), int(W * 0.96)), rng.randint(int(H * 0.12), int(H * 0.82))
+        elif edge == "top":
+            fx_x, fx_y = rng.randint(int(W * 0.12), int(W * 0.88)), rng.randint(int(H * 0.05), int(H * 0.20))
+        else:
+            fx_x, fx_y = rng.randint(int(W * 0.12), int(W * 0.88)), rng.randint(int(H * 0.72), int(H * 0.92))
+        r_core = int(min(W, H) * rng.uniform(0.035, 0.075) * (0.4 + 0.8 * pulse))
+        r_ray = int(r_core * 3.4)
+        a_main = int(min(255, 250 * pulse))
+        a_glow = int(min(200, 140 * pulse))
+        d.ellipse([fx_x - r_core * 2, fx_y - r_core * 2, fx_x + r_core * 2, fx_y + r_core * 2], fill=(255, 255, 240, a_glow))
+        d.polygon([(fx_x, fx_y - r_ray), (fx_x + r_core // 2, fx_y - r_core // 2), (fx_x + r_ray, fx_y),
+                   (fx_x + r_core // 2, fx_y + r_core // 2), (fx_x, fx_y + r_ray), (fx_x - r_core // 2, fx_y + r_core // 2),
+                   (fx_x - r_ray, fx_y), (fx_x - r_core // 2, fx_y - r_core // 2)], fill=(255, 255, 255, a_main))
+    blit(canvas, premult(np.array(im)), 0, 0, alpha=1.0)
+
+
+def draw_earthquake(canvas, fx, local_t, W, H, seed=0):
+    """High-energy earthquake tremor: frame jitter + falling debris dust."""
+    t0 = float(fx.get("start", 0.0))
+    t1 = float(fx.get("end", t0 + 1.0))
+    if not (t0 <= local_t <= t1):
+        return
+    tau = local_t - t0
+    dur = max(0.05, t1 - t0)
+    env = math.sin(math.pi * c01(tau / dur)) if fx.get("taper", True) else 1.0
+    amp = float(fx.get("amp_px", 18.0)) * (H / 1920.0) * env
+    dx = int(round(amp * math.sin(tau * 68.0 + seed) * math.cos(tau * 29.0)))
+    dy = int(round(amp * math.cos(tau * 74.0 + seed * 1.7)))
+    if dx != 0 or dy != 0:
+        M = np.float32([[1, 0, dx], [0, 1, dy]])
+        canvas[:] = cv2.warpAffine(canvas, M, (W, H), borderMode=cv2.BORDER_REPLICATE)
+    rng = random.Random(seed + 1337)
+    n_dust = int(fx.get("dust_count", 28))
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im, "RGBA")
+    for i in range(n_dust):
+        px = int(rng.uniform(0.02, 0.98) * W)
+        py = int(((rng.uniform(0.0, 1.0) + tau * rng.uniform(0.55, 1.25)) % 1.0) * H)
+        rad = rng.randint(2, max(3, int(6 * H / 1920.0)))
+        a = int(175 * env)
+        d.ellipse([px - rad, py - rad, px + rad, py + rad], fill=(215, 200, 180, a))
+    blit(canvas, premult(np.array(im)), 0, 0, alpha=1.0)
+
+
+def draw_red_string(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H, cam_layers=None):
+    """Animated red conspiracy yarn connecting two actors or world points with thumbtack pins."""
+    t0 = float(fx.get("start", 0.0))
+    t1 = float(fx.get("end", t0 + 1.8))
+    if not (t0 <= local_t <= t1):
+        return
+    tau = local_t - t0
+    draw_dur = max(0.08, float(fx.get("draw_dur", 0.35)))
+    prog = ease_out_cubic(c01(tau / draw_dur))
+
+    def _resolve_pt(spec, default_pt):
+        if isinstance(spec, dict) and spec.get("id") in actors_map:
+            from animlib import eval_actor
+            t_act = actors_map[spec["id"]]
+            st_t = eval_actor(t_act, local_t, actors_map, sprites_meta, H, W=W)
+            eff_cam = cam_layer
+            if cam_layers is not None:
+                t_layer = st_t.get("cam_layer_override") or t_act.get("layer", 2)
+                eff_cam = cam_layers[0] if t_layer == 1 else cam_layers[1]
+            off = spec.get("offset") or [0.0, -0.10]
+            return world_to_screen(st_t["wx"] + float(off[0]), st_t["wy"] + float(off[1]), eff_cam, W, H)
+        if isinstance(spec, (list, tuple)) and len(spec) >= 2:
+            return world_to_screen(float(spec[0]), float(spec[1]), cam_layer, W, H)
+        return world_to_screen(default_pt[0], default_pt[1], cam_layer, W, H)
+
+    x0, y0 = _resolve_pt(fx.get("from"), (0.25, 0.35))
+    x1, y1 = _resolve_pt(fx.get("to"), (0.75, 0.55))
+    sag = float(fx.get("sag_px", 28.0)) * (H / 1920.0)
+    steps = 24
+    pts = []
+    for k in range(steps + 1):
+        u = (k / float(steps)) * prog
+        px = x0 + (x1 - x0) * u
+        py = y0 + (y1 - y0) * u + math.sin(math.pi * u) * sag
+        pts.append((px, py))
+
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im, "RGBA")
+    lw = max(4, int(round(7 * H / 1920.0)))
+    if len(pts) >= 2:
+        sh_pts = [(px + 3, py + 5) for (px, py) in pts]
+        d.line(sh_pts, fill=(0, 0, 0, 110), width=lw + 2, joint="curve")
+        d.line(pts, fill=(212, 24, 34, 245), width=lw, joint="curve")
+    r_pin = max(8, int(round(13 * H / 1920.0)))
+    for px, py, show in ((x0, y0, True), (x1, y1, prog >= 0.92)):
+        if show:
+            d.ellipse([px - r_pin, py - r_pin, px + r_pin, py + r_pin], fill=(220, 30, 38, 255), outline=(45, 10, 10, 255), width=3)
+            d.ellipse([px - r_pin // 2, py - r_pin // 2, px, py], fill=(255, 190, 190, 220))
+    blit(canvas, premult(np.array(im)), 0, 0, alpha=1.0)
+
+
+def draw_speed_lines(canvas, fx, local_t, W, H, seed=0):
+    """Radial comic/anime impact speed lines + optional chromatic shock punch for wow/shock gags."""
+    t0 = float(fx.get("start", 0.0))
+    t1 = float(fx.get("end", t0 + 0.8))
+    if not (t0 <= local_t <= t1):
+        return
+    tau = local_t - t0
+    cx = int(W * float(fx.get("cx", 0.5)))
+    cy = int(H * float(fx.get("cy", 0.45)))
+    n_rays = int(fx.get("rays", 44))
+    inner_r = float(fx.get("inner_r_frac", 0.30)) * min(W, H)
+    outer_r = math.hypot(W, H) * 0.85
+    step = int(tau * 18.0)
+    rng = random.Random(seed * 733 + step * 19)
+
+    if fx.get("chromatic", True):
+        shift = max(2, int(round(7 * H / 1920.0)))
+        b_ch = np.roll(canvas[:, :, 0], -shift, axis=1)
+        r_ch = np.roll(canvas[:, :, 2], shift, axis=1)
+        canvas[:, :, 0] = cv2.addWeighted(canvas[:, :, 0], 0.55, b_ch, 0.45, 0)
+        canvas[:, :, 2] = cv2.addWeighted(canvas[:, :, 2], 0.55, r_ch, 0.45, 0)
+
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im, "RGBA")
+    col = (255, 255, 255, 215) if str(fx.get("color", "white")).lower() == "white" else (20, 20, 24, 215)
+    for k in range(n_rays):
+        ang = (2.0 * math.pi * k / n_rays) + rng.uniform(-0.04, 0.04)
+        r0 = inner_r * rng.uniform(0.85, 1.25)
+        w_ang = rng.uniform(0.012, 0.032)
+        p0 = (cx + math.cos(ang) * r0, cy + math.sin(ang) * r0)
+        p1 = (cx + math.cos(ang - w_ang) * outer_r, cy + math.sin(ang - w_ang) * outer_r)
+        p2 = (cx + math.cos(ang + w_ang) * outer_r, cy + math.sin(ang + w_ang) * outer_r)
+        d.polygon([p0, p1, p2], fill=col)
+    blit(canvas, premult(np.array(im)), 0, 0, alpha=float(fx.get("alpha", 0.78)))
+
+
+def draw_vignette_pulse(canvas, fx, local_t, W, H):
+    """Suspense/thriller pulsing dark vignette around frame edges."""
+    t0 = float(fx.get("start", 0.0))
+    t1 = float(fx.get("end", t0 + 1.5))
+    if not (t0 <= local_t <= t1):
+        return
+    tau = local_t - t0
+    rate = float(fx.get("rate_hz", 1.8))
+    strength = float(fx.get("strength", 0.45)) * (0.65 + 0.35 * math.sin(2.0 * math.pi * rate * tau))
+    ys = np.linspace(-1.0, 1.0, H, dtype=np.float32)[:, None]
+    xs = np.linspace(-1.0, 1.0, W, dtype=np.float32)[None, :]
+    r2 = np.clip((xs * xs + ys * ys - 0.35) / 1.15, 0.0, 1.0)
+    mul = (1.0 - strength * r2)[:, :, None]
+    canvas[:] = np.clip(canvas.astype(np.float32) * mul, 0, 255).astype(np.uint8)
+
+
 def derive_card_events(bp: dict) -> list[dict]:
     """Emit frame-snapped audio cues for cards[], comic_fx, particle_rain, and stack_pile (zero stamps)."""
     wins = scene_windows(bp)
@@ -1607,7 +1796,7 @@ def derive_card_events(bp: dict) -> list[dict]:
                 cdur = float(c.get("dur", 1.0))
                 events.append({"t": round(v0 + cat + cdur, 3), "type": "key_number", "ref": ref, "intensity": 2, "note": "counter_end"})
         for fi, f in enumerate(s.get("fx") or []):
-            if isinstance(f, dict) and f.get("kind") in ("particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route"):
+            if isinstance(f, dict) and f.get("kind") in ("particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route", "paparazzi_flash", "earthquake", "red_string", "speed_lines", "vignette_pulse"):
                 events.append({
                     "t": round(v0 + float(f.get("start", 0.0)), 3),
                     "type": "prop_react",
