@@ -114,7 +114,9 @@ def sample_plate(img, cam, W, H):
 
 
 def normalize_camera(cam, dur):
-    """Accept {'from':[z,x,y],'to':[z,x,y]} or {'keys':[{t,zoom,pan,ease}]} -> keys list."""
+    """Accept {'from':[z,x,y],'to':[z,x,y]}, {'keys':[{t,zoom,pan,ease}]}, or [{t,zoom,pan}] -> keys list."""
+    if isinstance(cam, list):
+        return sorted(cam, key=lambda k: k["t"]) if cam else [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": max(dur, 1e-3), "zoom": 1.0, "pan": [0.5, 0.5], "ease": "linear"}]
     cam = cam or {}
     if "keys" in cam:
         return sorted(cam["keys"], key=lambda k: k["t"])
@@ -625,47 +627,29 @@ def tr_whip_blur(a, b, u, blur_k=27):
 
 
 
+def _zoom_crop(img, sc):
+    H, W = img.shape[:2]
+    nw, nh = max(1, int(round(W * sc))), max(1, int(round(H * sc)))
+    rz = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
+    if sc >= 1.0:
+        x0, y0 = (nw - W) // 2, (nh - H) // 2
+        return rz[y0:y0 + H, x0:x0 + W]
+    out = np.zeros_like(img)
+    x0, y0 = (W - nw) // 2, (H - nh) // 2
+    out[y0:y0 + nh, x0:x0 + nw] = rz
+    return out
+
+
 def tr_zoom_in(a, b, u):
     """Smooth punch zoom-in transition from scene a into scene b."""
-    H, W = a.shape[:2]
     e = ease_in_out_cubic(c01(u))
-    # Zoom into a (1.0 -> 1.45) and zoom b in from slight pull (0.88 -> 1.0)
-    sc_a = 1.0 + 0.45 * e
-    sc_b = 0.88 + 0.12 * e
-    def _zoom(img, sc):
-        nw, nh = max(1, int(round(W * sc))), max(1, int(round(H * sc)))
-        rz = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
-        if sc >= 1.0:
-            x0, y0 = (nw - W) // 2, (nh - H) // 2
-            return rz[y0:y0 + H, x0:x0 + W]
-        out = np.zeros_like(img)
-        x0, y0 = (W - nw) // 2, (H - nh) // 2
-        out[y0:y0 + nh, x0:x0 + nw] = rz
-        return out
-    za = _zoom(a, sc_a)
-    zb = _zoom(b, sc_b)
-    return cv2.addWeighted(za, 1.0 - e, zb, e, 0.0)
+    return cv2.addWeighted(_zoom_crop(a, 1.0 + 0.45 * e), 1.0 - e, _zoom_crop(b, 0.88 + 0.12 * e), e, 0.0)
 
 
 def tr_zoom_out(a, b, u):
     """Smooth pull-out transition from scene a into scene b."""
-    H, W = a.shape[:2]
     e = ease_in_out_cubic(c01(u))
-    sc_a = 1.0 - 0.14 * e
-    sc_b = 1.25 - 0.25 * e
-    def _zoom(img, sc):
-        nw, nh = max(1, int(round(W * sc))), max(1, int(round(H * sc)))
-        rz = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
-        if sc >= 1.0:
-            x0, y0 = (nw - W) // 2, (nh - H) // 2
-            return rz[y0:y0 + H, x0:x0 + W]
-        out = np.zeros_like(img)
-        x0, y0 = (W - nw) // 2, (H - nh) // 2
-        out[y0:y0 + nh, x0:x0 + nw] = rz
-        return out
-    za = _zoom(a, sc_a)
-    zb = _zoom(b, sc_b)
-    return cv2.addWeighted(za, 1.0 - e, zb, e, 0.0)
+    return cv2.addWeighted(_zoom_crop(a, 1.0 - 0.14 * e), 1.0 - e, _zoom_crop(b, 1.25 - 0.25 * e), e, 0.0)
 
 
 def tr_flash_cut(a, b, u):
@@ -1787,9 +1771,20 @@ def derive_events(bp):
 
         if w["type"] != "end":
             tc = w["trans_start"] + w["trans_dur"] / 2
-            kind = {"wipe": "wipe", "crossfade": "crossfade", "whip_pan": "wipe", "blur_cut": "wipe", "whip_blur": "wipe"}.get(w["type"], "cut")
+            kind = {
+                "wipe": "wipe",
+                "crossfade": "crossfade",
+                "pan": "wipe",
+                "whip_pan": "wipe",
+                "blur_cut": "wipe",
+                "whip_blur": "wipe",
+                "zoom_in": "wipe",
+                "zoom_out": "wipe",
+                "flash_cut": "flash_cut",
+                "paper_rip": "paper_rip",
+            }.get(w["type"], "cut")
             add(tc, kind, s["id"], intensity=2 if w["type"] != "cut" else 1, duration=round(w["trans_dur"], 3),
-                note=w["type"] if w["type"] in ("pan", "whip_pan") else None)
+                note=w["type"] if w["type"] != "cut" else None)
 
     # Inline highlight_words[] (and legacy style='big') emit stamp & key_number events directly
     for sub in iter_subtitles(bp, W):
