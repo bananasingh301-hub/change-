@@ -399,50 +399,59 @@ def render_articulated_fullbody(
     _alpha_blend_rgba(canvas_rgb, shadow, cx - shad_w * 2, cy_feet - shad_h * 2, 1.0)
 
     if mode == "standing_alive":
-        # Subtle breathing + cloth hem sway via cv2.remap
+        # Subtle breathing + organic upper-body sway + cloth hem ripple via cv2.remap
         breath_y = int(round(math.sin(2.0 * math.pi * 0.55 * t) * max(1.5, h * 0.008)))
+        sway_deg = 1.25 * math.sin(2.0 * math.pi * 0.42 * t)
+        M_stand = cv2.getRotationMatrix2D((w / 2.0, float(h) * 0.96), sway_deg, 1.0)
+        swayed = cv2.warpAffine(
+            spr, M_stand, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0)
+        )
         warped = apply_living_mesh_warp(
-            spr, t, {"amp_px": max(2.0, w * 0.012), "freq_hz": 1.3, "wavelength_px": max(40.0, h * 0.35), "region": [0.0, 0.35, 1.0, 0.92]}
+            swayed, t, {"amp_px": max(2.0, w * 0.012), "freq_hz": 1.3, "wavelength_px": max(40.0, h * 0.35), "region": [0.0, 0.35, 1.0, 0.92]}
         )
         _alpha_blend_rgba(canvas_rgb, warped, cx - w // 2, cy_feet - h + breath_y, 1.0)
         return
 
-    # Frontal-perspective articulated running rig
+    # Hip-pivot sealed articulated running rig (ZERO waist/hip gap)
     hip_y = int(h * _c01(hip_frac))
-    feather = max(6, int(h * 0.04))
+    overlap = max(10, int(h * 0.09))
+    feather = max(6, int(h * 0.035))
     mid_x = w // 2
 
-    # Feathered masks so hip joints never tear
+    # Solid upper torso extends `overlap` below hip_y before feathering out so legs NEVER tear away
     yy = np.arange(h, dtype=np.float32)[:, None]
-    upper_w = np.clip((hip_y + feather - yy) / max(1.0, 2.0 * feather), 0.0, 1.0)
-    lower_w = 1.0 - upper_w
+    upper_w = np.clip((hip_y + overlap + feather - yy) / max(1.0, float(feather)), 0.0, 1.0)
+    # Legs start solid slightly ABOVE hip_y so both halves always overlap seamlessly under the torso
+    lower_w = np.clip((yy - (hip_y - overlap)) / max(1.0, float(feather)), 0.0, 1.0)
 
     upper = spr.copy()
     upper[:, :, 3] = np.clip(upper[:, :, 3].astype(np.float32) * upper_w, 0, 255).astype(np.uint8)
 
     left_leg = spr.copy()
     left_leg[:, :, 3] = np.clip(left_leg[:, :, 3].astype(np.float32) * lower_w, 0, 255).astype(np.uint8)
-    left_leg[:, mid_x + 2:, 3] = 0
+    left_leg[:, mid_x + 4:, 3] = 0
 
     right_leg = spr.copy()
     right_leg[:, :, 3] = np.clip(right_leg[:, :, 3].astype(np.float32) * lower_w, 0, 255).astype(np.uint8)
-    right_leg[:, :max(0, mid_x - 2), 3] = 0
+    right_leg[:, :max(0, mid_x - 4), 3] = 0
 
     phase = 2.0 * math.pi * stride_hz * t
     l_drive = math.sin(phase)        # +1 = knee lifted forward, -1 = trailing push-off
     r_drive = -l_drive
+    bounce_y = int(round(-abs(math.sin(phase)) * h * 0.028))
+    hip_screen_y = cy_feet - h + hip_y + bounce_y
 
     def _draw_leg(leg_im, drive):
-        # Foreshortening: compress scale_y by ~22% on knee-lift, shift up, brighten slightly; darken trailing
-        sy = 1.0 - 0.22 * max(0.0, drive)
-        sx = 1.0 + 0.06 * drive
+        # Scale leg downward FROM hip_y (never from cy_feet) so the hip joint stays 100% sealed
+        sy = 1.0 - 0.18 * max(0.0, drive)
+        sx = 1.0 + 0.05 * drive
         lh_new = max(8, int(round(h * sy)))
         lw_new = max(8, int(round(w * sx)))
         resized = cv2.resize(leg_im, (lw_new, lh_new), interpolation=cv2.INTER_LINEAR)
-        bright = 1.0 + 0.08 * drive
+        bright = 1.0 + 0.07 * drive
         resized[:, :, :3] = np.clip(resized[:, :, :3].astype(np.float32) * bright, 0, 255).astype(np.uint8)
-        lift_px = int(round(max(0.0, drive) * h * 0.06))
-        y_top = cy_feet - lh_new - lift_px
+        hip_in_resized = int(round(hip_y * sy))
+        y_top = hip_screen_y - hip_in_resized
         _alpha_blend_rgba(canvas_rgb, resized, cx - lw_new // 2, y_top, 1.0)
 
     # Draw trailing leg first, forward-driving leg second for depth
@@ -453,9 +462,8 @@ def render_articulated_fullbody(
         _draw_leg(right_leg, r_drive)
         _draw_leg(left_leg, l_drive)
 
-    # Upper body bounces at 2x stride frequency with subtle sprint lean
-    bounce_y = int(round(-abs(math.sin(phase)) * h * 0.032))
-    lean_deg = 2.8 * math.sin(phase)
-    M = cv2.getRotationMatrix2D((w / 2.0, hip_y), lean_deg, 1.0)
+    # Upper body pivots around the exact same hip_y with subtle sprint lean
+    lean_deg = 2.4 * math.sin(phase)
+    M = cv2.getRotationMatrix2D((w / 2.0, float(hip_y)), lean_deg, 1.0)
     upper_rot = cv2.warpAffine(upper, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
     _alpha_blend_rgba(canvas_rgb, upper_rot, cx - w // 2, cy_feet - h + bounce_y, 1.0)

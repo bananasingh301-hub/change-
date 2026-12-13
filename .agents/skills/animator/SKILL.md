@@ -20,12 +20,12 @@ Turns `designer`'s storyboard (`scene_blueprint.json`) and cleaned assets into v
    - **Procedural OpenCV/NumPy/SciPy Engine (`procedural_fx.py`):**
      - `handheld_camera`: Virtual camera with smooth push-ins, subtle handheld sway, and sharp impact spikes.
      - `living_plate`: Sinusoidal `cv2.remap` mesh warp for living wind-blown backgrounds, banners, foliage, and water ripples.
-     - `articulated_rig`: Full-body part-sliced animation (`frontal_run` with feathered hip split, 22% knee-lift foreshortening, 2x stride bounce, dynamic ground shadow; `standing_alive` with breathing + cloth `cv2.remap` sway).
+     - `articulated_rig`: Hip-pivot sealed full-body animation (`frontal_run` scales legs from `hip_y` with solid coat-hem overlap so waist gaps NEVER open — use strictly on front-facing symmetric poses, and `POSE_SEQUENCE` for side-stride runs; `standing_alive` adds organic body sway + breathing + cloth `cv2.remap` ripple).
      - Procedural `fx`: `split_fracture` (true splitting halves), `recoil_blast` (damped-spring recoil + additive core glow + shockwave ring + ballistic sparks with gravity/drag + rim-lighting flash), `smoke_plume` (multi-octave procedural noise), `ambient_motes` (drifting atmospheric particles).
    - **Layers, Reuse & Readability Caps (enforced by `validate_blueprint.py`):**
      - Layer 0 paper-textured editorial plate (`hero_plate` capped at **max 1 plate**, **max 2 uses** in Format A, never back-to-back without a distinct angle).
      - Layer 1 full-body grounded characters (`cutout_shadow: true`) & animatable props (`max_anim` up to 5–6; `hero_prop` capped at **max 2 uses** for `<= 15s` / **3 uses** for Format A; consecutive body-cutout repeats capped at **max 2**).
-     - Layer 2 `2x2`/`3x2` heads (`use_neck_uv: true`, `lock_camera: true`, `speaking: true` / `speaking_windows` required for `runtime >= 8s`). Zero prop-vs-head collisions (`> 35%` overlap rejected).
+     - Layer 2 `2x2`/`3x2` heads (`layer: 2`, `use_neck_uv: true`, `lock_camera: true`, auto-scaled `head_w / shoulder_w <= 0.52`, active head tilt/nod + `2.1s` blink + `POSE_SEQUENCE` expression swaps on `speaking: true`). Zero prop-vs-head collisions (`> 35%` overlap rejected).
      - Layer 3 foreground occluders; `0` stickman narrator scenes across all formats (A, B, C).
      - **FX Readability Cap:** Heavy full-screen FX (`earthquake`, `paparazzi_flash`, `speed_lines`, `vignette_pulse`) allowed in `<= 45%` of scenes (`<= 2` per scene). Temple-contact `sweat_drops` anchors to upper-right temple corner (never over eyes).
    - **Smooth Transitions & Text-Box Restraint:** Use `zoom_in`, `zoom_out`, `whip_pan`, `whip_blur`, `flash_cut`, `paper_rip`, `blur_cut`. Keep `cards[]` to `<= 1` per Short (only for the single most important beat; rendered 3D via `card_3d.py` with fixed `"at"` timing).
