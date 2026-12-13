@@ -927,17 +927,7 @@ def _draw_price_tag(canvas, card, local_t, font_path, W, H):
             nw = f_n.getlength(str(new_text))
             d.text((bcx - nw / 2.0, bcy - int(th_px * 0.20)), str(new_text), font=f_n, fill=WHITE_RGBA)
 
-    # Optional rubber stamp (e.g., ILLEGAL)
-    stamp_txt = card.get("stamp_text")
-    stamp_at = card.get("stamp_at")
-    if stamp_txt and stamp_at is not None and tau >= float(stamp_at):
-        su = pop_overshoot(tau - float(stamp_at), 0.12)
-        f_st = get_font(card.get("font") or font_path, max(18, int(th_px * 0.42 * max(0.3, min(1.08, su)))))
-        stw = int(f_st.getlength(str(stamp_txt)))
-        st_box = [m + (tw_px - stw) // 2 - 12, m + chain_h + th_px // 2 - int(th_px * 0.28),
-                  m + (tw_px + stw) // 2 + 12, m + chain_h + th_px // 2 + int(th_px * 0.28)]
-        d.rectangle(st_box, fill=(255, 255, 255, 215), outline=(185, 28, 28, 255), width=5)
-        d.text((m + (tw_px - stw) / 2.0, st_box[1] + 4), str(stamp_txt), font=f_st, fill=(185, 28, 28, 255))
+    # Rubber stamp overlays (stamp_text) are banned for visual consistency with doc_card
 
     pm = premult(np.array(im))
     amp = float(card.get("swing_amp_deg", 6.0))
@@ -1011,16 +1001,7 @@ def _draw_ink_markup(canvas, card, local_t, font_path, W, H):
             off = int(r * 0.70)
             d.line([(mx - off, my - off), (mx + off, my + off)], fill=col, width=max(8, int(r * 0.20)))
     elif shape == "rubber_stamp":
-        sc = pop_overshoot(tau, 0.12)
-        txt = str(card.get("text") or "UNPAID").upper()
-        f_st = get_font(card.get("font") or font_path, max(18, int(bh_px * 0.56 * max(0.3, min(1.08, sc)))))
-        tw_t = int(f_st.getlength(txt))
-        bx0 = pad + (bw_px - tw_t) // 2 - 14
-        bx1 = pad + (bw_px + tw_t) // 2 + 14
-        by0 = pad + int(bh_px * 0.14)
-        by1 = pad + int(bh_px * 0.86)
-        d.rectangle([bx0, by0, bx1, by1], fill=(255, 255, 255, 200), outline=col, width=6)
-        d.text((pad + (bw_px - tw_t) / 2.0, by0 + int((by1 - by0) * 0.14)), txt, font=f_st, fill=col)
+        return  # rubber_stamp is banned for visual consistency with doc_card
     elif shape == "starburst":
         sc = pop_overshoot(tau, 0.12)
         r_out = int(min(bw_px, bh_px) * 0.48 * sc)
@@ -1736,10 +1717,10 @@ def draw_speed_lines(canvas, fx, local_t, W, H, seed=0):
 
     if fx.get("chromatic", True):
         shift = max(2, int(round(7 * H / 1920.0)))
-        b_ch = np.roll(canvas[:, :, 0], -shift, axis=1)
-        r_ch = np.roll(canvas[:, :, 2], shift, axis=1)
-        canvas[:, :, 0] = cv2.addWeighted(canvas[:, :, 0], 0.55, b_ch, 0.45, 0)
-        canvas[:, :, 2] = cv2.addWeighted(canvas[:, :, 2], 0.55, r_ch, 0.45, 0)
+        r_ch = np.roll(canvas[:, :, 0], -shift, axis=1)
+        b_ch = np.roll(canvas[:, :, 2], shift, axis=1)
+        canvas[:, :, 0] = cv2.addWeighted(canvas[:, :, 0], 0.55, r_ch, 0.45, 0)
+        canvas[:, :, 2] = cv2.addWeighted(canvas[:, :, 2], 0.55, b_ch, 0.45, 0)
 
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im, "RGBA")
