@@ -73,6 +73,11 @@ install_3d_cards(_mc_mod)
 from motion_cards import (
     derive_card_events,
     draw_comic_fx,
+    draw_paparazzi_flash,
+    draw_earthquake,
+    draw_red_string,
+    draw_speed_lines,
+    draw_vignette_pulse,
     draw_grid_multiply,
     draw_map_route,
     draw_motion_card,
@@ -507,6 +512,37 @@ def render_scene_frame(
             img, ax, ay = xform(
                 src, tw, th, anchor, angle=st["angle"], flip=st["flip"], sx=st["sx"], sy=st["sy"]
             )
+            # Living secondary animation for characters & heads (prevents frozen cutout look)
+            role_live = a.get("role", "")
+            if role_live in ("character", "character_head") and not a.get("static", False):
+                ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
+                # 1. Speaking jaw-bob / rhythmic mouth-talk animation when speaking=True or within speaking_windows
+                is_speaking = bool(a.get("speaking", False))
+                if not is_speaking and a.get("speaking_windows"):
+                    is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
+                if role_live == "character_head" and is_speaking:
+                    talk_wave = abs(math.sin(2.0 * math.pi * 4.8 * global_t + ph_id))
+                    sy_talk = 1.0 + 0.045 * talk_wave
+                    sx_talk = 1.0 - 0.018 * talk_wave
+                    nh_t = max(2, int(round(img.shape[0] * sy_talk)))
+                    nw_t = max(2, int(round(img.shape[1] * sx_talk)))
+                    img = cv2.resize(img, (nw_t, nh_t), interpolation=cv2.INTER_LINEAR)
+                    ay = ay * (nh_t / max(1.0, float(th)))
+                    ax = ax * (nw_t / max(1.0, float(tw)))
+                    by -= 3.5 * (H / 1920.0) * talk_wave
+                # 2. Periodic natural eye-blink micro-squash on character_head every ~3.2s
+                if role_live == "character_head" and a.get("blink", True):
+                    blink_cyc = (global_t + ph_id) % 3.2
+                    if blink_cyc < 0.09:
+                        b_k = math.sin(math.pi * (blink_cyc / 0.09))
+                        nh_b = max(2, int(round(img.shape[0] * (1.0 - 0.04 * b_k))))
+                        img = cv2.resize(img, (img.shape[1], nh_b), interpolation=cv2.INTER_LINEAR)
+                        ay = ay * (nh_b / max(1.0, float(img.shape[0])))
+                # 3. Subtle living breath / cloth sway on character body
+                if role_live == "character":
+                    breath = math.sin(2.0 * math.pi * 0.55 * global_t + ph_id)
+                    by += 2.2 * (H / 1920.0) * breath
+
             if st.get("tint"):
                 img = apply_tint_pm(img, st["tint"])
 
@@ -600,7 +636,7 @@ def render_scene_frame(
         elif kind == "particle_rain":
             draw_particle_rain(canvas, f, local_t, sprites, W, H, seed=seed + idx)
         elif kind == "comic_fx":
-            draw_comic_fx(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, font_path=eff_font)
+            draw_comic_fx(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, font_path=eff_font, cam_layers=(cam1, cam2))
         elif kind == "glow":
             gx, gy = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
             draw_glow(
@@ -624,6 +660,16 @@ def render_scene_frame(
             draw_shelf_deplete(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
         elif kind == "map_route":
             draw_map_route(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
+        elif kind == "paparazzi_flash":
+            draw_paparazzi_flash(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "earthquake":
+            draw_earthquake(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "red_string":
+            draw_red_string(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
+        elif kind == "speed_lines":
+            draw_speed_lines(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "vignette_pulse":
+            draw_vignette_pulse(canvas, f, local_t, W, H)
 
     if scene.get("custom_hook"):
         _run_hook(scene["custom_hook"])
@@ -639,7 +685,7 @@ def render_scene_frame(
 
     # Procedural story-native motion cards (doc_card, phone_ui, calendar_grid, vs_split, flip_counter, comic_bubble)
     for card in scene.get("cards", []):
-        draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H)
+        draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
 
     if isinstance(chooks, dict) and chooks.get("post_cards"):
         _run_hook(chooks["post_cards"])
@@ -691,7 +737,7 @@ def main():
 
     wins = scene_windows(bp)
     scenes = bp["scenes"]
-    tail_s = float(meta.get("tail_s", 0.45 if meta.get("format") == "A" else 0.0))
+    tail_s = float(meta.get("tail_s", 0.20 if meta.get("format") == "A" else 0.0))
     if wins and tail_s > 0:
         wins[-1]["trans_start"] += tail_s
         wins[-1]["vend"] += tail_s
@@ -773,7 +819,7 @@ def main():
                         s0, w0, global_t, bp, plates, sprites, mouths, cues, blinks, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
                     )
                 else:
-                    (s_out, w_out), (s_in, w_in) = active[0], active[1]
+                    (s_out, w_out), (s_in, w_in) = active[-2], active[-1]
                     u = (global_t - w_out["trans_start"]) / max(w_out["trans_dur"], 1e-6)
                     u = max(0.0, min(1.0, u))
                     img_a = render_scene_frame(
