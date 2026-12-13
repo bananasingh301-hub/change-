@@ -26,7 +26,7 @@ VISUAL_MODES = {"INTERACTIVE_SCENE", "NARRATOR_BEAT", "STAGE", "FULL_ART", "NARR
 REACT_STYLES = {"bob", "beat_pop", "shake", "slide_in"}
 VIRAL_FX_KINDS = {"paparazzi_flash", "earthquake", "red_string", "speed_lines", "vignette_pulse"}
 SHOCK_FX_KINDS = VIRAL_FX_KINDS | {"comic_fx", "particle_rain", "stack_pile"}
-FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route"} | VIRAL_FX_KINDS
+FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route", "smoke_plume", "recoil_blast", "split_fracture", "ambient_motes"} | VIRAL_FX_KINDS
 
 
 def hexn(h):
@@ -193,7 +193,12 @@ def lint(bp, assets_dir=None, font_path=None):
         elif solo < 0.20 - 1e-6:
             err(sid, f"Format {fmt} scene duration {solo:.2f}s below 0.20s minimum")
         elif float(s.get("start", 0.0)) < 3.0 - 1e-6 and solo > 0.55 + 1e-6:
-            err(sid, f"Opening 0-3s scene {sid} is {solo:.2f}s (must change visuals/angles every 0.25-0.50s in first 3s)")
+            # Cohesive 1-camera shot up to 2.0s is ALLOWED in 0-3s if kinetic sub-beats (action/FX/camera) fire inside it
+            _s_fx = s.get("fx") or []
+            _s_acts = s.get("actors") or []
+            _has_internal_beats = bool(_s_fx) or any(a.get("class") in ("PATH_MOVE", "ROTATE_CENTER", "KEYFRAME_TRACK", "DISINTEGRATE") or a.get("articulated_rig") for a in _s_acts) or bool(s.get("handheld_camera")) or bool(s.get("living_plate"))
+            if not _has_internal_beats:
+                err(sid, f"Opening 0-3s scene {sid} is {solo:.2f}s with no internal kinetic beats (add 0.25-0.50s physical action, procedural FX, or camera beat)")
         mode = s.get("mode", "simple")
         if mode not in MODES:
             err(sid, f"mode '{mode}' invalid")
@@ -958,8 +963,9 @@ def lint(bp, assets_dir=None, font_path=None):
         ck = normalize_camera(s.get("camera"), dur_s)
         z0, p0 = float(ck[0]["zoom"]), ck[0]["pan"]
         z1, p1 = float(ck[-1]["zoom"]), ck[-1]["pan"]
-        cam_changed_inside = (abs(z1 - z0) >= 0.12) or (math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.06)
-        cam_sig = (s.get("plate"), round(z0, 1), round(float(p0[0]), 1), round(float(p0[1]), 1))
+        _p_angle = (plates.get(s.get("plate")) or {}).get("camera_angle") if isinstance(s.get("plate"), str) else None
+        cam_changed_inside = (abs(z1 - z0) >= 0.35) or (math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.18)
+        cam_sig = (s.get("plate"), _p_angle, round(z0 * 2.5) / 2.5)
         if cam_sig == prev_cam_sig and not cam_changed_inside:
             angle_run_s += dur_s
             if angle_run_s > 3.0 + 1e-6:
@@ -967,10 +973,15 @@ def lint(bp, assets_dir=None, font_path=None):
         else:
             prev_cam_sig = cam_sig
             angle_run_s = dur_s if not cam_changed_inside else 0.0
+    hero_plates_used = [pid for pid in plate_scenes if bool((plates.get(pid) or {}).get("hero_plate"))]
+    if fmt == "A" and len(hero_plates_used) > 1:
+        err("meta", f"{len(hero_plates_used)} plates marked hero_plate=true ({hero_plates_used}); max 1 hero_plate allowed in Format A")
     for pid, occs in plate_scenes.items():
         is_hero_plate = bool((plates.get(pid) or {}).get("hero_plate"))
         if not is_hero_plate and len(occs) > max_plate_uses:
             err("meta", f"plate '{pid}' spammed across {len(occs)} scenes (max {max_plate_uses} for Format {fmt}; mark hero_plate=true only for main topic setting)")
+        elif is_hero_plate and fmt == "A" and len(occs) > 2:
+            err("meta", f"hero_plate '{pid}' spammed across {len(occs)} scenes (max 2 in Format A — vary angles/plates instead of recycling the same background)")
         for (i1, sid1), (i2, sid2) in zip(occs[:-1], occs[1:]):
             if i2 == i1 + 1:
                 s2 = scenes[i2]
@@ -1020,14 +1031,81 @@ def lint(bp, assets_dir=None, font_path=None):
         if smooth_ratio < 0.25:
             err("meta", f"only {smooth_cnt}/{len(scenes) - 1} ({smooth_ratio:.0%}) transitions are smooth (need >= 25% across all formats using zoom_in/zoom_out/whip_pan/whip_blur/flash_cut/paper_rip/blur_cut)")
 
-    # ---- Photo 4: Shock gag / viral FX + multi-voice speaking-character sync across ALL formats
-    if runtime >= 15.0:
+    # ---- Photo 4: Shock gag / viral FX (min + max readability cap) + multi-voice sync + hero_prop/body spam caps
+    if runtime >= 8.0:
         shock_fx_cnt = sum(1 for s in scenes for f in (s.get("fx") or []) if f.get("kind") in SHOCK_FX_KINDS)
         if shock_fx_cnt == 0:
-            err("meta", f"Format {fmt} has 0 viral/shock FX (add >= 1 paparazzi_flash, earthquake, red_string, speed_lines, vignette_pulse, comic_fx, or particle_rain)")
+            err("meta", f"Format {fmt} has 0 viral/shock FX (add >= 1 procedural/shock FX beat)")
         speaking_cnt = sum(1 for s in scenes for a in (s.get("actors") or []) if a.get("speaking") or a.get("speaking_windows"))
         if speaking_cnt == 0:
             err("meta", f"Format {fmt} has 0 speaking character actors (set speaking=true or speaking_windows on character heads for mandatory multi-voice TTS cuts)")
+    # Heavy full-screen FX readability cap (never turn the whole video into sensory noise)
+    _HEAVY_FS_FX = {"speed_lines", "earthquake", "paparazzi_flash"}
+    _heavy_scenes = 0
+    for s in scenes:
+        _hcnt = sum(1 for f in (s.get("fx") or []) if f.get("kind") in _HEAVY_FS_FX)
+        if _hcnt > 2:
+            err(s["id"], f"{_hcnt} heavy full-screen FX stacked in one scene (max 2 for readability)")
+        if _hcnt > 0:
+            _heavy_scenes += 1
+    if len(scenes) >= 4 and (_heavy_scenes / len(scenes)) > 0.45:
+        err("meta", f"heavy full-screen FX (speed_lines/earthquake/paparazzi_flash) used in {_heavy_scenes}/{len(scenes)} scenes (max 45% so shots stay readable)")
+    # Cap hero_prop & identical body sprite reuse so same cutouts are never recycled nonstop
+    _hero_prop_uses = collections.defaultdict(int)
+    _body_runs = collections.defaultdict(int)
+    _prev_bodies = set()
+    for s in scenes:
+        _cur_bodies = set()
+        for a in (s.get("actors") or []):
+            sp_id = a.get("sprite")
+            if not sp_id:
+                continue
+            if a.get("hero_prop"):
+                _hero_prop_uses[sp_id] += 1
+            if a.get("character_id") and a.get("role") == "character":
+                _cur_bodies.add(sp_id)
+        for b in _cur_bodies:
+            _body_runs[b] = (_body_runs[b] + 1) if b in _prev_bodies else 1
+            if _body_runs[b] > 2:
+                err(s["id"], f"identical character body cutout '{b}' repeated {_body_runs[b]} scenes in a row (max 2 consecutive; vary pose/angle)")
+        _prev_bodies = _cur_bodies
+    _max_hero_prop = 2 if runtime <= 15.0 else 3
+    for sp_id, cnt in _hero_prop_uses.items():
+        if fmt == "A" and cnt > _max_hero_prop:
+            err("meta", f"hero_prop '{sp_id}' spammed across {cnt} scenes (max {_max_hero_prop} for Format A)")
+    # Prop-vs-character_head collision check (prevent props piling onto faces)
+    for s in scenes:
+        _heads = [a for a in (s.get("actors") or []) if a.get("role") == "character_head"]
+        _props = [a for a in (s.get("actors") or []) if a.get("role") == "prop" and not a.get("attach_to")]
+        for h in _heads:
+            _hsp = sprites.get(h.get("sprite") or "", {})
+            _hwh = float(h.get("world_h") or _hsp.get("world_h") or 0.16)
+            # Approximate head position from parent body if attached
+            _hx, _hy = float(h.get("wx", 0.5)), float(h.get("wy", 0.45))
+            _att = h.get("attach_to")
+            if isinstance(_att, dict) and _att.get("id"):
+                _par = next((x for x in (s.get("actors") or []) if x.get("id") == _att["id"]), None)
+                if _par:
+                    _psp = sprites.get(_par.get("sprite") or "", {})
+                    _pwh = float(_par.get("world_h") or _psp.get("world_h") or 0.45)
+                    _hx = float(_par.get("wx", 0.5))
+                    _hy = float(_par.get("wy", 0.95)) - _pwh
+            _hbox = (_hx - _hwh * 0.45, _hy - _hwh, _hx + _hwh * 0.45, _hy)
+            for p in _props:
+                _psp = sprites.get(p.get("sprite") or "", {})
+                _pwh = float(p.get("world_h") or _psp.get("world_h") or 0.20)
+                _pts = []
+                if p.get("class") == "PATH_MOVE" and p.get("p0") and p.get("p1"):
+                    p0, p1 = p["p0"], p["p1"]
+                    _pts = [((p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5)]
+                else:
+                    _pts = [(float(p.get("wx", 0.5)), float(p.get("wy", 0.5)))]
+                for _px, _py in _pts:
+                    _pbox = (_px - _pwh * 0.45, _py - _pwh * 0.45, _px + _pwh * 0.45, _py + _pwh * 0.45)
+                    if _overlap_frac(_pbox, _hbox) > 0.35:
+                        err(s["id"], f"prop '{p.get('id')}' collides with character head '{h.get('id')}' (>35% overlap — move prop path clear of face)")
+    if not meta.get("topic_research_verified"):
+        warn("meta", "meta.topic_research_verified is not set (run youtube_research.py 3-keyword saturation check before rendering)")
 
     # ---- Photo 3: 25% / 50% / 75% rapid-burst pacing curve check
     if runtime >= 20.0:
