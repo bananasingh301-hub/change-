@@ -80,13 +80,6 @@ def hex2rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def luminance(rgb):
-    def f(c):
-        c /= 255.0
-        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-    r, g, b = (f(c) for c in rgb)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
 
 
 
@@ -534,10 +527,6 @@ def subtitle_pose(t_since, dur, style="normal"):
     """(scale, alpha) for unified subtitles: crisp zero-fade alpha=1.0 with snappy 0.06s pop for 'normal'."""
     if t_since < 0 or t_since > dur:
         return None
-    if style == "big":
-        p = ease_out_back(t_since / 0.14)
-        scale = 0.68 + 0.32 * p
-        return scale, 1.0
     p = ease_out_back(t_since / 0.06)
     scale = 0.92 + 0.08 * p
     return scale, 1.0
@@ -847,7 +836,7 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
         p0, p1 = a.get("p0"), a.get("p1")
         walk_sprites = a.get("walk_sprites") or ([a["sprite"]] if a.get("sprite") else [])
         if p0 and p1:
-            t0, t1 = a["t0"], a["t1"]
+            t0, t1 = float(a.get("t0", 0.0)), float(a.get("t1", 1.0))
             u = c01((t - t0) / max(t1 - t0, 1e-6))
             ease_fn = EASES.get(a.get("ease", "linear"), ease_linear)
             e = ease_fn(u)
@@ -922,7 +911,7 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
     elif cls in ("PATH_MOVE", "SPRITE_SHEET_4"):
         p0, p1 = a.get("p0"), a.get("p1")
         if p0 and p1:
-            t0, t1 = a["t0"], a["t1"]
+            t0, t1 = float(a.get("t0", 0.0)), float(a.get("t1", 1.0))
             u = c01((t - t0) / max(t1 - t0, 1e-6))
             ease_fn = EASES[a.get("ease", "ease_out_cubic")]
             e = ease_fn(u)
@@ -978,7 +967,8 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
         st["angle"] = a.get("amp_deg", 2.0) * math.sin(2 * math.pi * a.get("freq", 0.4) * t + a.get("phase", 0))
     elif cls == "DISINTEGRATE":
         dstyle = a.get("disint_style", "shatter_fall")
-        st["disint"] = dict(start=a["start_at"], t_rel=t - a["start_at"], style=dstyle,
+        s_at = float(a.get("start_at", 0.0))
+        st["disint"] = dict(start=s_at, t_rel=t - s_at, style=dstyle,
                             fold_deg=float(a.get("fold_deg", 18.0)))
     elif cls == "KEYFRAME_TRACK":
         keys = sorted(a.get("keys") or [], key=lambda k: k["t"])
@@ -1194,7 +1184,7 @@ def draw_disint(canvas, spr, ax, ay, bx, by, t_rel, grid_params, H, W, style="sh
 
 
 def disint_end(a):
-    return a["start_at"] + DISINT_SPREAD + DISINT_FALL
+    return float(a.get("start_at", 0.0)) + DISINT_SPREAD + DISINT_FALL
 
 
 # ------------------------------------------------------------------ script-aligned words & subtitles
@@ -1582,56 +1572,7 @@ def align_words_to_script(words, script_text, brief_text=None):
     return aligned
 
 
-def build_subtitles_from_words(words, max_words=3, big_tokens=None):
-    """Group aligned words[] into 2-to-4-word normal subtitle cues with inline highlight_words[] starting from 0:00."""
-    if not words:
-        return []
-    big_set = {t.lower() for t in (big_tokens or [])}
-    subs, buf = [], []
 
-    def flush():
-        if not buf:
-            return
-        text = " ".join(w["word"] for w in buf)
-        hl_words = [
-            w["word"].strip(".,!?;:\"'")
-            for w in buf
-            if re.search(r"[\d$%]", w["word"]) or _clean_tok(w["word"]) in big_set
-        ]
-        entry = {
-            "text": text,
-            "start": buf[0]["start"],
-            "end": buf[-1]["end"],
-            "style": "normal",
-            "words": list(buf),
-        }
-        if hl_words:
-            entry["highlight_words"] = hl_words
-        subs.append(entry)
-        buf.clear()
-
-    for w in words:
-        buf.append(w)
-        ends_sent = bool(re.search(r"[.!?,;:]$", w["word"]))
-        if len(buf) >= max_words or (ends_sent and len(buf) >= 2):
-            flush()
-    flush()
-    return subs
-
-
-# ------------------------------------------------------------------ lip sync
-def load_mouth_cues(path):
-    import json
-    cues = json.load(open(path))["mouthCues"]
-    return [c["start"] for c in cues], [c["value"] for c in cues]
-
-
-def mouth_at(cues, t):
-    if not cues:
-        return "X"
-    starts, vals = cues
-    i = max(0, bisect.bisect_right(starts, t) - 1)
-    return vals[i]
 
 
 def blink_times(seed, dur):
@@ -1754,8 +1695,9 @@ def derive_events(bp):
                     intensity=1 if cls in ("SPRITE_SHEET_4", "STEP_WALK") else 2,
                     duration=round(a["t1"] - a["t0"], 3), note=cls)
             elif cls == "DISINTEGRATE":
-                dis.append((v0 + a["start_at"], v0 + disint_end(a)))
-                add(v0 + a["start_at"], "disintegration_chunk", a["id"], wx=a.get("wx"), wy=a.get("wy"),
+                s_at = float(a.get("start_at", 0.0))
+                dis.append((v0 + s_at, v0 + disint_end(a)))
+                add(v0 + s_at, "disintegration_chunk", a.get("id", "disint"), wx=a.get("wx"), wy=a.get("wy"),
                     scale=round(a.get("scale", 1) * wh, 3), intensity=actor_intensity(wh, a.get("scale", 1)))
         if drops:
             add(min(d[0] for d in drops), "formation_start", s["id"], intensity=2)
