@@ -33,10 +33,10 @@ Turns the visual blueprint into a broadcast-clean, voice-first sound mix with pu
 ```json
 {
   "meta": {"vo_path": "voiceover.wav", "runtime_s": 42.0, "tail_s": 0.20, "seed": 1, "format": "A"},
-  "music": [{"file": "sound_design/music/quirky-comedy-background.mp3", "start": 0.0, "end": 42.20, "bed_db": -11.5, "open_db": -8.0, "eq_dip_db": -2.8, "in_fade": 0.04, "out_fade": 0.18}],
+  "music": [{"file": "sound_design/music/comedy light mood.mp3", "start": 0.0, "end": 42.20, "bed_db": -11.5, "open_db": -8.0, "eq_dip_db": -2.8, "in_fade": 0.04, "out_fade": 0.18}],
   "ambience": [],
   "silence_drops": [{"start": 21.4, "end": 22.0}],
-  "sfx": [{"t": 0.10, "file": "sound_design/sfx/pop-cartoon.mp3", "gain_db": -8, "align": "peak", "pan": 0.0, "pitch_jitter_pct": 5, "event_ref": "s01_frame0_hit"}]
+  "sfx": [{"t": 0.10, "file": "sound_design/ui/bubble-pop.mp3", "gain_db": -8, "align": "peak", "pan": 0.0, "pitch_jitter_pct": 5, "event_ref": "s01_frame0_hit"}]
 }
 ```
 Run `python .agents/skills/audio-designer/scripts/mix_audio.py audio_plan.json --vo voiceover.wav --out final_audio.wav --video silent.mp4 --out-video final.mp4` and verify `final_audio_report.json` (`-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`, zero clipping, `tail_s <= 0.25s`).

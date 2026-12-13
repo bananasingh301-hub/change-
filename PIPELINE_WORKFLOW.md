@@ -3,7 +3,7 @@
 Full canonical rules live in `GEMINI.md` (Single Source of Truth).
 
 ## Supported Formats & Cadence
-- **Format A (Shorts, 9:16, `1080x1920`):** Strictly **35–45 seconds** (**95–130 spoken words**, `0.25–0.50s` opening 3s -> `1.0–2.0s` next 10s -> `<= 2.0s` hard ceiling + `1.5s` bursts at 25%/50%/75%), 0 stickman narrator scenes (pure cohesive editorial collage).
+- **Format A (Shorts, 9:16, `1080x1920`):** Strictly **35–45 seconds** (**95–130 spoken words**, `0.25–0.50s` opening 3s -> `1.0–2.0s` next 10s -> `<= 2.0s` hard ceiling + `1.5s` bursts at 25%/50%/75%), 0 stickman narrator scenes across ALL formats A/B/C (pure cohesive editorial collage).
 - **Format B (Mid-Form, 16:9, `1920x1080`):** **1–5 minutes** (`260–850 words`, planned every 2 days).
 - **Format C (Long-Form, 16:9, `1920x1080`):** **10 minutes** (`1,550–1,750 words`, planned every 4 days; unlocks 8+ min mid-roll ads and Related Video bridge from Shorts).
 

@@ -7,7 +7,7 @@
 - **Layer 1 (Acting Photo Bodies, Vehicles & Props):** Editorial photographic cutouts on `#FF00FF` — waist-up/thigh-up acting bodies (`world_h: 0.36–0.44`, clean consistent headless collar, `cutout_shadow: true`), wide full-body groups (`world_h: 0.24–0.36`), plus real hands and animatable vehicles/props.
 - **Layer 2 (Locked Flat-Vector 2D Cartoon Heads + `comic_fx`):** Generated as a **single `2x2` or `3x2` PNG Expression Sheet per character**, sliced & width-normalized via `asset_qc.py slice-grid`, and welded directly onto the body's torso-centered pixel collar via live `neck_uv` (`use_neck_uv: true`, `lock_camera: true`). Supports living character animation (`speaking: true` / `speaking_windows` jaw bounce, automatic periodic eye-blink, subtle body breath) and temple-contact `comic_fx` (`sweat_drops`, `cry_streams`, `angry_steam`) inheriting the head's exact camera layer.
 - **Layer 3 (Foreground Occluders):** Tables, desks, counters, monitors, windows, and doors composited **IN FRONT** of Layers 1 & 2.
-- **Zero Stickman Cameos (Format A):** Format A Shorts use `0` stickman narrator scenes.
+- **Universal Zero-Stickman Ban:** ALL formats (A, B, C) use `0` stickman narrator scenes.
 
 ## 2. Stage 7.5 — Mandatory Asset QC Gate (`asset_qc.py`)
 Run `asset_qc.py build-sheets` to produce 3 mandatory visual audit sheets and inspect via `asset-qc-director`:

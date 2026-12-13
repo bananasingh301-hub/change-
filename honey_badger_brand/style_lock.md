@@ -22,4 +22,4 @@ STYLE LOCK (MAIN STORY CAST):
 ```
 
 ## 3. Cohesive Editorial Collage (Zero Stickman Narrator)
-- Format A Shorts use **0 stickman narrator scenes** (100% cohesive paper-textured editorial collage). Never drop random 2D stickman cameos into editorial scenes.
+- ALL formats (A, B, C) use **0 stickman narrator scenes** (100% cohesive paper-textured editorial collage). Never drop 2D stickman characters anywhere.

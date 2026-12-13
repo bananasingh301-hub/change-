@@ -52,5 +52,5 @@ Never design, animate, and deliver in one uncritical pass. Every video MUST pass
 | 2 | **Proportions, Consistent Necks & FX Contact** | Flush collars (`head_w / shoulder_w` `0.36–0.44`), temple-contact `sweat_drops` (zero floating), zero watermarks. |
 | 3 | **Camera Angles & Smooth Transitions** | No same angle `> 3.0s`; varied shot scale (`1.0–2.4x`) and smooth transitions (`zoom_in`, `whip_pan`, `flash_cut`, `paper_rip`). |
 | 4 | **Rich Props & Living Motion** | Relatable animated props + living character motion (no bare/frozen frames); destination-aware movement. |
-| 5 | **Zero Filler Reuse & Replay Loop End** | Only main topic / `hero_prop` repeats; `0` stickman scenes in Format A; paper-textured plates; `<= 0.25s` tail. |
+| 5 | **Zero Filler Reuse & Replay Loop End** | Only main topic / `hero_prop` repeats; `0` stickman scenes across all formats (A/B/C); paper-textured plates; `<= 0.25s` tail. |
 | 6 | **Subtitle Sync & Text-Box Restraint** | Word-synced subtitles (`y = 0.74`) with zero leaked speaker/pause tags; `<= 1` overlay card per Short. |

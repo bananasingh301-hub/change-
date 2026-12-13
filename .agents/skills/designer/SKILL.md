@@ -11,7 +11,7 @@ Turn `script.txt` and `words.json` into a render-ready `scene_blueprint.json` an
 - **Layer 1 — Animatable Acting Bodies & Rich Props (`#FF00FF`):** Editorial photographic cutouts with clean silhouettes for easy animation, consistent headless collar cutoffs (no bare neck stumps on some bodies and none on others), and rich story-grounded props (`max_anim` up to 5–6). Mark recurring main-topic objects `"hero_prop": true` and NEVER repeat filler props/pics.
 - **Layer 2 — Locked `2x2`/`3x2` Chin-Up 2D Head Sheets (`#FF00FF`) + Living Motion:** ONE head sheet per character, strictly chin-up (zero collars/scarves), pinned via `use_neck_uv: true`, `lock_camera: true` (`head_w / shoulder_w` = `0.36–0.44`). Set `speaking: true` or `speaking_windows` on talking heads.
 - **Layer 3 — Foreground Occluders (`#FF00FF`):** Desks, counters, monitors, bars, and doorframes composited in front of Layer 1/2.
-- **Zero Stickman Cameos:** Format A Shorts use `0` stickman narrator scenes.
+- **Universal Zero-Stickman Ban:** ALL formats (A, B, C) use `0` stickman narrator scenes.
 
 ## Pacing, Camera, Transitions, Viral FX & Text-Box Restraint
 - **Pacing Curve (`GEMINI.md`):** **0.25–0.50s** visual/angle/effect changes in first 3s (clean, uncluttered Frame 0) -> **1.0–2.0s** for next 10s -> **`<= 2.0s` hard ceiling** (visuals `> 2.0s` forbidden) + **1.5s bursts for 2–3s at 25%, 50%, and 75%**.

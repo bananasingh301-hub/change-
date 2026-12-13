@@ -31,7 +31,7 @@ All brand docs, `.agents/skills/*/SKILL.md`, QA agents, and user skills MUST def
 - **Animatable Prompting & Consistent Necks:** Always prompt Google Flow cutouts for clean silhouettes and easy animation (strictly chin-up heads on `2x2`/`3x2` head sheets, consistent collar cutoffs on bodies; `asset_qc.py` uses torso-centered collar detection).
 - **Living Character, Prop & Real-World Animations:** Use `render.py` living character animation (`speaking: true` / `speaking_windows` for mouth/jaw bounce, automatic periodic eye-blink, synced body/head breath) + explicit prop/character motion and grounded real-world animations (swinging doors, rolling vehicles, flying/falling objects, paper flutter) in every beat.
 - **Shock Gags & Signature Viral FX:** Include at least 1 visual gag / shock beat per Short using built-in engine FX: `paparazzi_flash`, `earthquake`, `red_string`, `speed_lines`, `vignette_pulse`, and temple-contact `comic_fx` (`sweat_drops`, `cry_streams`, `angry_steam`).
-- **No Random 2D Stickman Cameos:** Format A uses **0 stickman narrator scenes** (100% cohesive editorial collage).
+- **Universal Zero-Stickman Ban:** ALL formats (A, B, C) use **0 stickman narrator scenes** (100% cohesive editorial collage; zero stickman characters anywhere).
 
 ## 5. Audio Mastering & Policy Hygiene
 - **Absurd/Expressive SFX + Clear Voice:** Punchy, comedic/absurd SFX synchronized to visual beats and rapid opening cuts, with crystal-clear voiceover (`merge_vo.py` at `-15 LUFS`/chunk, `<= 0.03s` Frame-0 lead).
