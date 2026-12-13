@@ -19,7 +19,6 @@ CARD_3D_DEFAULTS = {
     "comic_bubble": (10, 7.0, -4.5),
     "calendar_flip": (12, 7.5, -5.0),
     "price_tag": (10, -8.0, -4.5),
-    "ink_markup": (8, 5.0, -3.5),
 }
 
 

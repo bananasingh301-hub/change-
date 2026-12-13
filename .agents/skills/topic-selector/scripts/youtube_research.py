@@ -108,13 +108,20 @@ def check_covered_topics(queries: list[str], covered_path: Path | None = None) -
     q_tokens = _tokens(" ".join(queries))
     if not q_tokens:
         return None
+    generic_noise = {"produced", "short", "shorts", "video", "story", "secret", "hidden", "world", "people", "history", "format"}
+    q_core = q_tokens - generic_noise
+    if not q_core:
+        q_core = q_tokens
+    q_slug = "_".join(sorted(q_core))
     for raw in covered_path.read_text(encoding="utf-8", errors="ignore").splitlines():
         line = raw.strip()
         if "PRODUCED" not in line.upper():
             continue
-        l_tokens = _tokens(line)
-        overlap = q_tokens & l_tokens
-        if len(overlap) >= 2:
+        l_tokens = _tokens(line) - generic_noise
+        if not l_tokens:
+            continue
+        overlap = q_core & l_tokens
+        if (len(q_core) == 1 and q_core <= l_tokens) or (len(overlap) >= 2 and len(overlap) / max(1, min(len(q_core), len(l_tokens))) >= 0.5) or (q_slug and q_slug in line.lower()):
             return line
     return None
 
@@ -305,40 +312,41 @@ def main():
     ap.add_argument("--out", default=None, help="Optional JSON output path")
     args = ap.parse_args()
 
+    def _emit(data: dict, summary: str | None = None) -> None:
+        payload = json.dumps(data, indent=2)
+        if args.out:
+            os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
+            with open(args.out, "w", encoding="utf-8") as f:
+                f.write(payload)
+            print(summary or f"Saved YouTube check ({data.get('decision', data.get('status'))}) -> {args.out}")
+        else:
+            print(payload)
+
     covered_hit = check_covered_topics(args.queries, Path(args.covered_file) if args.covered_file else None)
     if covered_hit:
-        res = {
+        _emit({
             "status": "ok",
             "queries": build_three_queries(args.queries),
             "decision": "DROP",
             "reason": f"already_covered: {covered_hit}",
             "saturated": True,
-        }
-        print(json.dumps(res, indent=2))
+        }, f"Saved YouTube saturation check (already_covered -> DROP) -> {args.out}")
         return
 
     api_key, source = resolve_api_key(args.api_key, args.config_dir)
     max_age_days = max(1, int(round(args.months * 30.5)))
     if not api_key:
-        fallback = {
+        _emit({
             "status": "no_api_key",
             "queries": build_three_queries(args.queries),
             "max_age_days": max_age_days,
             "fallback": "Run 3 different keyword searches via youtube_mcp:search + google:search; drop ONLY if > 2 animated/explainer Shorts were posted in the last 6 months.",
-        }
-        print(json.dumps(fallback, indent=2))
+        }, f"Saved YouTube fallback check (no_api_key) -> {args.out}")
         return
 
     result = search_topic_multi(args.queries, api_key, max_results=args.max, max_age_days=max_age_days)
     result["key_source"] = source
-    payload = json.dumps(result, indent=2)
-    if args.out:
-        os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-        with open(args.out, "w", encoding="utf-8") as f:
-            f.write(payload)
-        print(f"Saved YouTube saturation check ({result['recent_animated_shorts_count']} recent animated Shorts -> {result['decision']}) -> {args.out}")
-    else:
-        print(payload)
+    _emit(result, f"Saved YouTube saturation check ({result['recent_animated_shorts_count']} recent animated Shorts -> {result['decision']}) -> {args.out}")
 
 
 if __name__ == "__main__":

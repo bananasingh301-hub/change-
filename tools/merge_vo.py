@@ -41,6 +41,33 @@ def collect_chunks(inputs: list[Path]) -> list[Path]:
     return chunks
 
 
+def _probe_duration_s(src: Path) -> float:
+    res = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(src)],
+        capture_output=True, text=True,
+    )
+    try:
+        return float((res.stdout or "").strip())
+    except ValueError:
+        return 3.0
+
+
+def _measure_loudnorm(src: Path, pre_af: str, target_lufs: float) -> dict | None:
+    import json, re
+    af = f"{pre_af},loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json"
+    res = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(src), "-af", af, "-f", "null", "-"],
+        capture_output=True, text=True,
+    )
+    m = re.search(r'\{[\s\S]*?"input_i"[\s\S]*?\}', res.stderr or "")
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except Exception:
+        return None
+
+
 def normalize_chunk(
     src: Path,
     dst: Path,
@@ -55,7 +82,7 @@ def normalize_chunk(
     target_lufs: float | None,
 ) -> None:
     """Trim dead leading/trailing silence, match loudness per speaker chunk, and resample to 48 kHz PCM."""
-    keep_tail = min(final_tail_s if is_last else 0.12, max_gap_s)
+    keep_tail = final_tail_s if is_last else max_gap_s
     keep_lead = 0.03 if idx == 0 else inter_lead_s
     filters = [
         # Trim dead leading silence (crisp 0.03s Frame-0 start on chunk 0; snappy handoff on speaker switches)
@@ -64,8 +91,20 @@ def normalize_chunk(
         f"areverse,silenceremove=start_periods=1:start_silence={keep_tail:.3f}:start_threshold={silence_db}dB,areverse",
     ]
     if target_lufs is not None:
-        # Match loudness per speaker chunk so Puck/Fenrir/Charon/Kore sit at identical perceived volume
-        filters.append(f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7")
+        # Use two-pass linear loudnorm on short (< 3s) clips so secondary character voices never pump
+        if _probe_duration_s(src) < 3.0:
+            meas = _measure_loudnorm(src, ",".join(filters), target_lufs)
+            if meas and meas.get("input_i") not in (None, "-inf"):
+                filters.append(
+                    f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:linear=true"
+                    f":measured_I={meas['input_i']}:measured_TP={meas['input_tp']}"
+                    f":measured_LRA={meas['input_lra']}:measured_thresh={meas['input_thresh']}"
+                    f":offset={meas.get('target_offset', '0.0')}"
+                )
+            else:
+                filters.append(f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7")
+        else:
+            filters.append(f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7")
     af = ",".join(filters)
 
     cmd = [

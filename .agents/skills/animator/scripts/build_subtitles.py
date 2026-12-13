@@ -126,10 +126,12 @@ def build_cues(
     for idx, ch in enumerate(merged):
         start = ch[0]["start"]
         end = max(ch[-1]["end"], start + 0.12)
+        win_bounds = None
         if windows:
             si = _scene_idx_for(0.5 * (ch[0]["start"] + ch[0]["end"]), windows)
             if 0 <= si < len(windows):
                 s0, s1 = windows[si]
+                win_bounds = (s0, s1)
                 start = max(start, s0)
                 end = min(end, s1 - 0.01)
         if idx + 1 < len(merged):
@@ -137,6 +139,10 @@ def build_cues(
             if end > next_start - 0.01:
                 end = max(start + 0.04, round(next_start - 0.01, 3))
         end = round(max(end, start + 0.04), 3)
+        if win_bounds is not None:
+            s0, s1 = win_bounds
+            end = round(min(end, s1 - 0.01), 3)
+            start = min(start, max(s0, end - 0.04))
         start = round(start, 3)
         cues.append({
             "start": start,
