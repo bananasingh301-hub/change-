@@ -191,17 +191,19 @@ def evaluate_videos(videos: list[dict], max_age_days: int = 183, today: datetime
         if v.get("format") == "Short" and recent and anim:
             recent_animated_shorts.append(v)
 
-    saturated = len(recent_animated_shorts) > 2
+    all_time_animated = [v for v in videos if v.get("is_animated_explainer")]
+    saturated = (len(recent_animated_shorts) > 2) or (len(all_time_animated) >= 5)
     return {
         "total_unique_videos": len(videos),
         "shorts_count": sum(1 for v in videos if v.get("format") == "Short"),
         "long_count": sum(1 for v in videos if v.get("format") == "Long"),
         "recent_animated_shorts_count": len(recent_animated_shorts),
+        "all_time_animated_explainers_count": len(all_time_animated),
         "max_age_days": max_age_days,
         "saturated": saturated,
         "decision": "DROP" if saturated else "PASS",
         "reason": (
-            f"{len(recent_animated_shorts)} animated/explainer Shorts posted within {max_age_days} days (> 2 limit)"
+            f"{len(recent_animated_shorts)} recent animated Shorts (> 2 limit) or {len(all_time_animated)} all-time animated explainers (>= 5 cliché cap)"
             if saturated
             else "Within saturation threshold (<= 2 recent animated/explainer Shorts in last 6 months)"
         ),
