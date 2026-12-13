@@ -352,7 +352,7 @@ def main() -> None:
                 f,
                 out_path,
                 chroma_magenta=chroma_flag,
-                    radius_override=args.radius,
+                radius_override=args.radius,
                 aggressive_corner=args.aggressive_corner,
             )
     else:

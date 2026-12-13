@@ -7,7 +7,7 @@ BEFORE Stage 8 renders a single frame.
 
 Subcommands:
   1. slice-grid   : Slices a 2x2 or 3x2 #FF00FF character expression PNG sheet into width-normalized
-                    premultiplied RGBA head sprites (optional bottom-collar trim).
+                    straight RGBA head sprites (optional bottom-collar trim).
   2. detect-neck  : Scans keyed waist-up/thigh-up photo body PNGs with OpenCV to compute exact
                     collar center (neck_x, neck_y), shoulder width, and ideal Layer 2 head scale.
   3. build-sheets : Generates 3 mandatory PNG cross-verification sheets for asset-qc-director:
@@ -73,7 +73,11 @@ def slice_grid_sheet(
             y0, y1 = r * ch, (r + 1) * ch if r < rows - 1 else h
             x0, x1 = c * cw, (c + 1) * cw if c < cols - 1 else w
             cell = rgb[y0:y1, x0:x1]
-            rgba = key_magenta(cell, crop=True, pad=2)
+            try:
+                rgba = key_magenta(cell, crop=True, pad=2)
+            except ValueError:
+                idx += 1
+                continue
             if rgba.size == 0 or rgba.shape[0] < 8 or rgba.shape[1] < 8:
                 idx += 1
                 continue
@@ -317,7 +321,10 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
             neck_pad_px = int(round(bi.height * 0.095))
             ny = pad_top + int(bi.height * ny_f) + neck_pad_px
             h_anc_y = float((h_meta.get("anchor") or [0.5, 0.90])[1])
-            comp.alpha_composite(hi_r, (nx - target_hw // 2, max(0, ny - int(target_hh * h_anc_y))))
+            dx = nx - target_hw // 2
+            dy = ny - int(target_hh * h_anc_y)
+            if dx < comp.width and dy < comp.height and dx + hi_r.width > 0 and dy + hi_r.height > 0:
+                comp.alpha_composite(hi_r, dest=(max(0, dx), max(0, dy)), source=(max(0, -dx), max(0, -dy)))
             _paste_fit(im_rigs, comp, (x0 + 10, y0 + 10, x0 + rw_c - 10, y0 + rh_c - 10))
         dr.text((x0 + 8, y0 + rh_c + 2), f"{b_sp[:14]} + {h_sp[:14]}", font=font_sm, fill=(240, 240, 240, 255))
     p2 = os.path.join(out_dir, "qc_02_rig_mounts.png")
@@ -333,7 +340,7 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
     pw_c, ph_c = 420, 260
     im_plates = Image.new("RGBA", (cols_p * pw_c + 20, rows_p * (ph_c + 34) + 52), (30, 32, 38, 255))
     dp = ImageDraw.Draw(im_plates)
-    dp.text((14, 12), "QC 03: PLATES REALISM & 4X BOTTOM-RIGHT WATERMARK CORNER AUDIT", font=font, fill=(255, 160, 140, 255))
+    dp.text((14, 12), "QC 03: EDITORIAL PLATES & 4X BOTTOM-RIGHT WATERMARK CORNER AUDIT", font=font, fill=(255, 160, 140, 255))
     flagged_plates = []
     for i, pp in enumerate(plate_files):
         r, c = divmod(i, cols_p)

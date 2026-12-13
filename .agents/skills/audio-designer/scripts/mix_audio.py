@@ -317,9 +317,13 @@ def render_sfx(items, n, vo_peak, seed=1):
                 chans.append(dry_c + wet * tail_c * 0.35)
             x = np.stack(chans, axis=1).astype("float32")
         if "pan" in s:
-            mono = x.mean(axis=1)
-            ang = (float(np.clip(s["pan"], -1, 1)) + 1) * math.pi / 4
-            x = np.stack([mono * math.cos(ang), mono * math.sin(ang)], axis=1).astype("float32")
+            pan = float(np.clip(s["pan"], -1.0, 1.0))
+            if abs(pan) >= 1e-4:
+                # Constant-power stereo balance: preserves stereo reverb width and 0 dB center gain
+                ang = (pan + 1.0) * math.pi / 4.0
+                g_l = min(1.0, math.cos(ang) * math.sqrt(2.0))
+                g_r = min(1.0, math.sin(ang) * math.sqrt(2.0))
+                x = np.stack([x[:, 0] * g_l, x[:, 1] * g_r], axis=1).astype("float32")
         align = s.get("align", "start")
         t = float(s["t"])
         if align == "peak":
@@ -444,12 +448,22 @@ def main():
     if speaking.any() and music.any():
         pw = (music[speaking] ** 2).mean() + 1e-12
         result["music_under_vo_db_rel_vo"] = round(float(10 * math.log10(pw)) - vo_rms_db, 1)
+    music_items = plan.get("music") or []
+    first_m = music_items[0] if music_items else {}
+    tail_s = round(float(meta.get("tail_s", 0.20 if meta.get("format") == "A" else 0.0)), 3)
     result.update({
+        "open_db": float(first_m.get("open_db", -8.0)) if music_items else None,
+        "bed_db": float(first_m.get("bed_db", -11.5)) if music_items else None,
+        "eq_dip_db": float(first_m.get("eq_dip_db", -2.8)) if music_items else None,
+        "tail_s": tail_s,
+        "tail_ok": (tail_s <= 0.25 + 1e-6) if meta.get("format") == "A" else True,
         "sfx_count": len(plan.get("sfx", [])),
         "silence_drops": len(plan.get("silence_drops", [])),
         "premaster_peak": round(peak, 3),
         "duration_s": round(runtime, 2),
     })
+    if meta.get("format") == "A" and tail_s > 0.25 + 1e-6:
+        raise ValueError(f"Format A outro tail_s={tail_s:.2f}s exceeds hard 0.25s cap")
 
     creds = []
     for grp in ("music", "sfx", "ambience"):
