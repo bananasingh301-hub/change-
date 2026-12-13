@@ -1053,7 +1053,7 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
     tau = local_t - t0
     effect = str(fx.get("effect") or "sweat_drops").lower()
 
-    att = fx.get("attach_to")
+    att = fx.get("attach_to") or ({"id": fx["target"]} if fx.get("target") else None)
     if isinstance(att, dict) and att.get("id") in actors_map:
         from animlib import eval_actor
         t_act = actors_map[att["id"]]
@@ -1073,7 +1073,7 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
                 off[1] = -(t_wh * 1.08)
         else:
             if is_head and effect == "sweat_drops":
-                off = [0.0, -(t_wh * 0.72)]
+                off = [t_wh * 0.36, -(t_wh * 0.66)]
             elif is_head and effect == "cry_streams":
                 off = [0.0, -(t_wh * 0.52)]
             else:
