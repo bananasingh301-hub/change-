@@ -20,12 +20,12 @@ NEUTRAL = {"#111111", "#2E2E2E", "#FFFFFF", "#F4EFE6", "#C89B3C"}
 MOOD = {"#C62828", "#2E7D32", "#1E5A8A", "#D97706"}
 PALETTE = NEUTRAL | MOOD
 STATIC_FORBIDDEN = ("enter_at", "p0", "p1", "t0", "t1", "deg_per_sec", "amp_deg", "start_at", "fps", "parent", "orient_to_path")
-TRANSITIONS = {"cut", "wipe", "crossfade", "pan", "whip_pan", "blur_cut", "whip_blur"}
+TRANSITIONS = {"cut", "wipe", "crossfade", "pan", "whip_pan", "blur_cut", "whip_blur", "zoom_in", "zoom_out", "flash_cut", "paper_rip"}
 MODES = {"formation", "simple", "disintegration"}
 VISUAL_MODES = {"INTERACTIVE_SCENE", "NARRATOR_BEAT", "STAGE", "FULL_ART", "NARRATOR_CUT"}
 REACT_STYLES = {"bob", "beat_pop", "shake", "slide_in"}
 CARD_KINDS = {"doc_card", "flip_counter", "comic_bubble", "phone_ui", "calendar_grid", "calendar_flip", "price_tag", "ink_markup", "vs_split"}
-FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route"}
+FX_KINDS = {"rain", "glow", "puff", "trail", "particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route", "paparazzi_flash", "earthquake", "red_string", "speed_lines", "vignette_pulse"}
 
 
 def hexn(h):
@@ -214,10 +214,12 @@ def lint(bp, assets_dir=None, font_path=None):
             if _s0_actors and not any(float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15 for a in _s0_actors):
                 err(sid, "Format A s01 Frame-0 empty warmup: all actors delay entry past 0.15s (start mid-action at t=0.0s)")
         if fmt == "A":
-            if solo < 2.0 - 1e-6:
-                err(sid, f"Format A scene duration {solo:.2f}s below 2.0s min (cuts must be 2.0-2.5s)")
-            elif solo > 2.5 + 1e-6:
-                err(sid, f"Format A scene duration {solo:.2f}s exceeds 2.5s max (cuts must be 2.0-2.5s)")
+            if solo > 2.0 + 1e-6:
+                err(sid, f"Format A scene duration {solo:.2f}s exceeds 2.0s hard ceiling (visuals > 2.0s are forbidden)")
+            elif solo < 0.20 - 1e-6:
+                err(sid, f"Format A scene duration {solo:.2f}s below 0.20s minimum")
+            elif float(s.get("start", 0.0)) < 3.0 and solo > 0.65:
+                warn(sid, f"Opening 0-3s scene {sid} is {solo:.2f}s (target 0.25-0.50s rapid visual/angle changes in first 3s)")
         mode = s.get("mode", "simple")
         if mode not in MODES:
             err(sid, f"mode '{mode}' invalid")
@@ -619,7 +621,7 @@ def lint(bp, assets_dir=None, font_path=None):
                 break
 
         # ---- restraint (anti-clutter), sampled every 0.1 s
-        max_anim = 3 if mode == "formation" else 2
+        max_anim = 6 if mode == "formation" else 5
         worst, wt = 0, 0
         t = 0.0
         while t < solo:
@@ -986,7 +988,21 @@ def lint(bp, assets_dir=None, font_path=None):
         if isinstance(pid, str) and pid:
             plate_scenes[pid].append((idx, s["id"]))
 
-    max_plate_uses = 2 if fmt == "A" else 4
+    max_plate_uses = 4 if fmt == "A" else 6
+    # Check 3-second same-camera-angle hold rule across consecutive scenes
+    angle_run_s = 0.0
+    prev_cam_sig = None
+    for s, w in zip(scenes, W_):
+        ck = (s.get("camera") or {}).get("keys") or []
+        cam_sig = (s.get("plate"), round(float(ck[0].get("zoom", 1.0)), 2) if ck else 1.0, round(float(ck[0].get("cx", 0.5)), 2) if ck else 0.5)
+        dur_s = float(w["vend"] - w["vstart"])
+        if cam_sig == prev_cam_sig and len(ck) <= 1:
+            angle_run_s += dur_s
+            if angle_run_s > 3.0 + 1e-6:
+                warn(s["id"], f"same camera angle held for {angle_run_s:.2f}s (> 3.0s max — change camera angle/framing)")
+        else:
+            prev_cam_sig = cam_sig
+            angle_run_s = dur_s
     for pid, occs in plate_scenes.items():
         if len(occs) > max_plate_uses:
             err("meta", f"plate '{pid}' spammed across {len(occs)} scenes (max {max_plate_uses} for Format {fmt})")
@@ -1001,7 +1017,7 @@ def lint(bp, assets_dir=None, font_path=None):
         seen_in_scene = set()
         for a in s.get("actors", []):
             cls = a.get("class")
-            if cls == "DISINTEGRATE" or a.get("character_id"):
+            if cls == "DISINTEGRATE" or a.get("character_id") or a.get("hero_prop") or a.get("is_main_topic"):
                 continue
             actor_refs = []
             if a.get("sprite"):
@@ -1023,13 +1039,19 @@ def lint(bp, assets_dir=None, font_path=None):
             elif fmt in ("B", "C") and (t2 - t1) < 60.0 and len(uses) > 2:
                 err(s2, f"prop/gag '{sp_id}' reused after only {t2 - t1:.0f}s (need >= 60s cooldown for callbacks in Format {fmt})")
 
+    # ---- Photo 3 #1: Fake 2D/3D text box restraint (only allow for the single most important beat)
+    if fmt == "A":
+        total_cards = sum(len(s.get("cards") or []) for s in scenes)
+        if total_cards > 1:
+            warn("meta", f"Format A Short uses {total_cards} overlay cards[] (keep <= 1; avoid text boxes except for the single most important beat)")
+
     # ---- unified subtitles[] validation
     normal_frac = 0.050 if portrait else 0.048
     default_y = 0.74 if portrait else 0.87
     if not all_subs and runtime > 2.0:
         err("subtitles", f"no subtitles[] cues found for {runtime:.1f}s video")
     elif all_subs:
-        tail_s = float(meta.get("tail_s", 0.45 if fmt == "A" else 0.0))
+        tail_s = float(meta.get("tail_s", 0.20 if fmt == "A" else 0.0))
         spoken_end = max(0.0, float(runtime) - tail_s)
         last_sub_end = max(float(sub["end"]) for sub in all_subs)
         tail_gap = spoken_end - last_sub_end
