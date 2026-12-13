@@ -624,6 +624,76 @@ def tr_whip_blur(a, b, u, blur_k=27):
     return out
 
 
+
+def tr_zoom_in(a, b, u):
+    """Smooth punch zoom-in transition from scene a into scene b."""
+    H, W = a.shape[:2]
+    e = ease_in_out_cubic(c01(u))
+    # Zoom into a (1.0 -> 1.45) and zoom b in from slight pull (0.88 -> 1.0)
+    sc_a = 1.0 + 0.45 * e
+    sc_b = 0.88 + 0.12 * e
+    def _zoom(img, sc):
+        nw, nh = max(1, int(round(W * sc))), max(1, int(round(H * sc)))
+        rz = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        if sc >= 1.0:
+            x0, y0 = (nw - W) // 2, (nh - H) // 2
+            return rz[y0:y0 + H, x0:x0 + W]
+        out = np.zeros_like(img)
+        x0, y0 = (W - nw) // 2, (H - nh) // 2
+        out[y0:y0 + nh, x0:x0 + nw] = rz
+        return out
+    za = _zoom(a, sc_a)
+    zb = _zoom(b, sc_b)
+    return cv2.addWeighted(za, 1.0 - e, zb, e, 0.0)
+
+
+def tr_zoom_out(a, b, u):
+    """Smooth pull-out transition from scene a into scene b."""
+    H, W = a.shape[:2]
+    e = ease_in_out_cubic(c01(u))
+    sc_a = 1.0 - 0.14 * e
+    sc_b = 1.25 - 0.25 * e
+    def _zoom(img, sc):
+        nw, nh = max(1, int(round(W * sc))), max(1, int(round(H * sc)))
+        rz = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        if sc >= 1.0:
+            x0, y0 = (nw - W) // 2, (nh - H) // 2
+            return rz[y0:y0 + H, x0:x0 + W]
+        out = np.zeros_like(img)
+        x0, y0 = (W - nw) // 2, (H - nh) // 2
+        out[y0:y0 + nh, x0:x0 + nw] = rz
+        return out
+    za = _zoom(a, sc_a)
+    zb = _zoom(b, sc_b)
+    return cv2.addWeighted(za, 1.0 - e, zb, e, 0.0)
+
+
+def tr_flash_cut(a, b, u):
+    """Punchy white strobe flash-cut (paparazzi / shock beat handoff)."""
+    u = c01(u)
+    base = a if u < 0.5 else b
+    flash = math.sin(math.pi * u) ** 1.4
+    white = np.full_like(base, 255)
+    return cv2.addWeighted(base, 1.0 - 0.92 * flash, white, 0.92 * flash, 0.0)
+
+
+def tr_paper_rip(a, b, u):
+    """Jagged editorial paper-tear wipe revealing scene b."""
+    H, W = a.shape[:2]
+    e = ease_in_out_cubic(c01(u))
+    ys = np.arange(H, dtype=np.float32)
+    jagged = (np.sin(ys * 0.09) * 14.0 + np.sin(ys * 0.23 + 1.1) * 7.0 + np.cos(ys * 0.41) * 4.0)
+    seam = e * (W + 40.0) - 20.0 + jagged
+    xs = np.arange(W, dtype=np.float32)[None, :]
+    mask_b = xs < seam[:, None]
+    out = a.copy()
+    out[mask_b] = b[mask_b]
+    # Crisp torn-paper white edge highlight
+    edge = np.abs(xs - seam[:, None]) < 5.0
+    out[edge] = np.clip(out[edge].astype(np.int32) + 65, 0, 255).astype(np.uint8)
+    return out
+
+
 TRANSITIONS = {
     "crossfade": tr_crossfade,
     "wipe": tr_wipe,
@@ -631,6 +701,10 @@ TRANSITIONS = {
     "whip_pan": tr_whip_pan,
     "blur_cut": tr_blur_cut,
     "whip_blur": tr_whip_blur,
+    "zoom_in": tr_zoom_in,
+    "zoom_out": tr_zoom_out,
+    "flash_cut": tr_flash_cut,
+    "paper_rip": tr_paper_rip,
 }
 
 
@@ -1361,7 +1435,10 @@ def align_words_to_script(words, script_text, brief_text=None):
         return list(words or [])
 
     brief_nums, brief_nouns = _extract_brief_facts(brief_text)
-    raw_script_toks = script_text.split()
+    # Strip [NARRATOR: ...], [CHARACTER: ...], stage brackets, and <short pause> TTS tags
+    cleaned_script = re.sub(r"\[[^\]]+\]", " ", script_text)
+    cleaned_script = re.sub(r"<[^>]+>", " ", cleaned_script)
+    raw_script_toks = cleaned_script.split()
 
     # Build script items: collapse spoken number phrases into single canonical items when followed/surrounded cleanly
     script_items = []
@@ -1595,7 +1672,10 @@ def scene_windows(bp):
         else:
             typ = tr.get("type", "cut")
             T = snap(s["end"] + tr.get("offset", 0.0), fps)
-            d = 0.0 if typ == "cut" else max(1 / fps, snap(tr.get("dur", 0.14), fps))
+            cur_dur = max(1 / fps, float(s["end"]) - float(s["start"]))
+            nxt_dur = max(1 / fps, float(sc[i + 1]["end"]) - float(sc[i + 1]["start"]))
+            max_tr = max(1 / fps, min(cur_dur, nxt_dur) * 0.40)
+            d = 0.0 if typ == "cut" else min(max_tr, max(1 / fps, snap(tr.get("dur", 0.14), fps)))
         out.append(dict(i=i, id=s["id"], vstart=vstart, trans_start=T, trans_dur=d, type=typ, vend=T + d))
         vstart = T
     return out
