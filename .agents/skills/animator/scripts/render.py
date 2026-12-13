@@ -69,6 +69,15 @@ from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_
 import motion_cards as _mc_mod
 from card_3d import install_3d_cards
 install_3d_cards(_mc_mod)
+from procedural_fx import (
+    apply_living_mesh_warp,
+    draw_ambient_motes,
+    draw_procedural_smoke_plume,
+    draw_recoil_blast,
+    draw_split_fracture,
+    handheld_camera_offset,
+    render_articulated_fullbody,
+)
 from motion_cards import (
     derive_card_events,
     draw_comic_fx,
@@ -307,6 +316,8 @@ def render_scene_frame(
     z, px, py = cam_at(keys, local_t)
     sdx, sdy = cam_shake_offset((scene.get("camera") or {}).get("shakes") if isinstance(scene.get("camera"), dict) else None, local_t, H)
     px, py = px + sdx, py + sdy
+    hdx, hdy, hdz = handheld_camera_offset(local_t, scene.get("handheld_camera"))
+    px, py, z = px + hdx, py + hdy, max(0.5, z + hdz)
 
     cam0 = cam_state(z, px, py, LAYER_FACTOR[0])
     cam1 = cam_state(z, px, py, LAYER_FACTOR[1])
@@ -329,6 +340,10 @@ def render_scene_frame(
         else:
             canvas = sample_plate(plate_entry["mid"], cam1, W, H)
     canvas = apply_plate_fx(canvas, scene.get("plate_fx"))
+    if scene.get("living_plate"):
+        canvas = apply_living_mesh_warp(canvas, local_t, scene.get("living_plate"))
+    if scene.get("ambient_motes"):
+        draw_ambient_motes(canvas, local_t, scene.get("ambient_motes"), seed=bp["meta"].get("seed", 1))
 
     actors = scene.get("actors", [])
     actors_map = {a["id"]: a for a in actors}
@@ -378,6 +393,13 @@ def render_scene_frame(
             bx, by_ground = world_to_screen(st["wx"], st["wy"], eff_cam, W, H)
             th = sp_meta["world_h"] * st["scale"] * eff_cam[0] * H
             tw = th * (sw / max(sh, 1))
+            _rig = a.get("articulated_rig")
+            if _rig:
+                _rmode = _rig.get("mode", "frontal_run") if isinstance(_rig, dict) else "frontal_run"
+                _shz = float(_rig.get("stride_hz", 2.6)) if isinstance(_rig, dict) else 2.6
+                _hfrac = float(_rig.get("hip_frac", 0.56)) if isinstance(_rig, dict) else 0.56
+                render_articulated_fullbody(canvas, src, local_t, int(bx), int(by_ground), int(th), mode=_rmode, stride_hz=_shz, hip_frac=_hfrac, flip=bool(st["flip"]))
+                continue
             by = by_ground + st["yoff"] + st.get("rise_frac", 0.0) * th
             is_center = (a["class"] == "ROTATE_CENTER") or bool(a.get("orient_to_path"))
             default_anchor = [0.5, 0.5] if is_center else [0.5, 1.0]
@@ -566,6 +588,16 @@ def render_scene_frame(
             draw_map_route(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
         elif kind == "red_string":
             draw_red_string(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
+        elif kind == "smoke_plume":
+            draw_procedural_smoke_plume(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "recoil_blast":
+            draw_recoil_blast(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "split_fracture":
+            sp_ref = sprites.get(f.get("sprite"))
+            if sp_ref and sp_ref.get("frames"):
+                draw_split_fracture(canvas, sp_ref["frames"][0], f, local_t, W, H, seed=seed + idx)
+        elif kind == "ambient_motes":
+            draw_ambient_motes(canvas, local_t, f, seed=seed + idx)
 
     if scene.get("custom_hook"):
         _run_hook(scene["custom_hook"])
