@@ -17,10 +17,7 @@ from animlib import (ANIMATED_CLASSES, CLASSES, DISINT_STYLES, ENTER_STYLES, SUR
                      normalize_camera, render_text, scene_windows)
 from motion_cards import CARD_KINDS
 
-PAPER = "#F4EFE6"
 NEUTRAL = {"#111111", "#2E2E2E", "#FFFFFF", "#F4EFE6", "#C89B3C"}
-MOOD = {"#C62828", "#2E7D32", "#1E5A8A", "#D97706"}
-PALETTE = NEUTRAL | MOOD
 STATIC_FORBIDDEN = ("enter_at", "p0", "p1", "t0", "t1", "deg_per_sec", "amp_deg", "start_at", "fps", "parent", "orient_to_path")
 TRANSITIONS = {"cut"} | set(ANIM_TRANSITIONS.keys())
 SMOOTH_TRANSITIONS = set(ANIM_TRANSITIONS.keys())
@@ -130,7 +127,10 @@ def lint(bp, assets_dir=None, font_path=None):
     if not scenes:
         err("meta", "no scenes")
         return E, W, {}
-    ids = [s["id"] for s in scenes]
+    ids = [s.get("id", f"scene_{i}") for i, s in enumerate(scenes)]
+    for i, s in enumerate(scenes):
+        if not s.get("id"):
+            err(f"scene_{i}", "scene missing required 'id'")
     if len(set(ids)) != len(ids):
         err("meta", "duplicate scene ids")
 
@@ -154,50 +154,20 @@ def lint(bp, assets_dir=None, font_path=None):
         if assets_dir and pl.get("path") and not os.path.exists(os.path.join(assets_dir, pl["path"])):
             err(f"plate:{pid}", f"missing file {pl['path']}")
     if meta.get("lipsync"):
-        if not meta.get("rhubarb_json"):
-            err("meta", "lipsync enabled but meta.rhubarb_json missing")
-        for s in scenes:
-            n = s.get("narrator") or {}
-            if n.get("present"):
-                poses = [p for p in ([n.get("pose")] + [pc.get("pose") for pc in n.get("pose_changes", [])]) if p]
-                for p in poses:
-                    sp = sprites.get(p, {})
-                    if sp.get("mouthless") is not True:
-                        err(s["id"], f"lipsync enabled but narrator pose '{p}' is not mouthless (mouthless: true required)")
-                    hd = sp.get("head")
-                    if not isinstance(hd, dict) or not all(k in hd for k in ("x", "y", "w")):
-                        err(s["id"], f"lip sync needs head anchor {{x,y,w}} on mouthless narrator pose '{p}'")
-                ms = n.get("mouth_set")
-                if not ms or ms not in bp["assets"].get("mouths", {}):
-                    err(s["id"], "lip sync needs narrator.mouth_set that exists in assets.mouths")
+        err("meta", "Rhubarb stickman lipsync is banned (zero stickman characters anywhere; use speaking=true on editorial character heads)")
 
     W_ = scene_windows(bp)
     all_subs = sorted(iter_subtitles(bp, W_), key=lambda x: (x["start"], x["end"]))
     if fmt == "A" and all_subs and W_:
         _total_end = max(w["vend"] for w in W_)
         _last_sub_end = max(float(x.get("end", 0.0)) for x in all_subs)
-        if _total_end - _last_sub_end > 0.30 + 1e-6:
-            err("meta", f"Format A dead outro tail {_total_end - _last_sub_end:.2f}s exceeds 0.30s max (snap-cut within 0.20-0.25s of last word)")
-    narrator_pose_ids = set()
-    for cand in (
-        os.path.join(os.getcwd(), "global_assets", "narrator", "manifest.json"),
-        os.path.abspath(os.path.join(_SCRIPT_DIR, "..", "..", "..", "..", "global_assets", "narrator", "manifest.json")),
-        os.path.join(os.getcwd(), "global_assets", "narrator_poses", "manifest.json"),
-        os.path.abspath(os.path.join(_SCRIPT_DIR, "..", "..", "..", "..", "global_assets", "narrator_poses", "manifest.json")),
-    ):
-        if os.path.exists(cand):
-            try:
-                with open(cand, "r", encoding="utf-8") as nf:
-                    narrator_manifest = json.load(nf)
-                narrator_pose_ids.update(p["id"] for p in narrator_manifest.get("poses", []))
-            except Exception:
-                pass
+        if _total_end - _last_sub_end > 0.25 + 1e-6:
+            err("meta", f"Format A dead outro tail {_total_end - _last_sub_end:.2f}s exceeds 0.25s max (snap-cut within 0.20-0.25s of last word)")
 
     used_sprites, formed = set(), {}
     char_signatures = {}
     untagged_char_scenes = {}
-    narr_time = {"formation": 0.0, "simple": 0.0, "disintegration": 0.0}
-    mode_time = dict(narr_time)
+    mode_time = {"formation": 0.0, "simple": 0.0, "disintegration": 0.0}
     narr_total = 0.0
     narr_scene_count = 0
     prev_narr = None
@@ -207,22 +177,17 @@ def lint(bp, assets_dir=None, font_path=None):
     drop_in_actors = 0
     fallback_font = font_path or meta.get("font") or "Inter-ExtraBold.ttf"
 
-    for s, w in zip(scenes, W_):
-        sid = s["id"]
+    for idx_s, (s, w) in enumerate(zip(scenes, W_)):
+        sid = s.get("id") or f"scene_{idx_s}"
         dur = w["vend"] - w["vstart"]
         solo = w["trans_start"] - w["vstart"]
         if s is scenes[0]:
             _s0_actors = s.get("actors") or []
             _s0_non_ambient = [a for a in _s0_actors if not a.get("ambient") and not a.get("attach_to")]
-            if fmt == "A":
-                if (s.get("narrator") or {}).get("present") or s.get("visual_mode") in ("NARRATOR_CUT", "NARRATOR_BEAT"):
-                    err(sid, "Format A s01 cannot open on a stickman narrator intro (jump straight to mid-action)")
-                if _s0_actors and not any(float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15 for a in _s0_actors):
-                    err(sid, "Format A s01 Frame-0 empty warmup: all actors delay entry past 0.15s (start mid-action at t=0.0s)")
-            if len(_s0_non_ambient) > 5:
-                err(sid, f"s01 Frame-0 clutter: {len(_s0_non_ambient)} independent actors (keep <= 5 so eyes lock cleanly onto main subject)")
-            elif len(_s0_non_ambient) > 3:
-                warn(sid, f"s01 Frame-0 has {len(_s0_non_ambient)} independent actors (keep Frame 0 uncluttered for instant focal lock)")
+            if fmt == "A" and _s0_actors and not any(float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15 for a in _s0_actors):
+                err(sid, "Format A s01 Frame-0 empty warmup: all actors delay entry past 0.15s (start mid-action at t=0.0s)")
+            if len(_s0_non_ambient) > 3:
+                err(sid, f"s01 Frame-0 clutter: {len(_s0_non_ambient)} independent actors (keep <= 3 so eyes lock cleanly onto main subject)")
         if solo > 2.0 + 1e-6:
             err(sid, f"Format {fmt} scene duration {solo:.2f}s exceeds 2.0s hard visual ceiling (visuals > 2.0s are forbidden)")
         elif solo < 0.20 - 1e-6:
@@ -256,7 +221,14 @@ def lint(bp, assets_dir=None, font_path=None):
                 plate = {}
         plate_ground_y = float(plate.get("ground_y", 0.78 if portrait else 0.82))
         actors = s.get("actors") or []
-        aid = {a["id"]: a for a in actors}
+        aid = {}
+        for ai_idx, a in enumerate(actors):
+            a_id = a.get("id")
+            if not a_id:
+                err(sid, f"actors[{ai_idx}] missing required 'id'")
+                a_id = f"_anon_{ai_idx}"
+                a["id"] = a_id
+            aid[a_id] = a
         if len(aid) != len(actors):
             err(sid, "duplicate actor ids in scene")
         narr = s.get("narrator") or {}
@@ -319,7 +291,6 @@ def lint(bp, assets_dir=None, font_path=None):
                     or sp_ref_m.get("role") == "narrator"
                     or "narrator_poses/" in sp_ref_path
                     or "narrator/" in sp_ref_path
-                    or ref_sp in narrator_pose_ids
                 ):
                     err(sid, f"actor '{a.get('id')}' uses narrator pose '{ref_sp}' from narrator_poses/: narrator library is strictly for scene.narrator")
 
@@ -438,7 +409,10 @@ def lint(bp, assets_dir=None, font_path=None):
                 if not 7.0 <= a.get("fps", 8) <= 8.5:
                     warn(sid, f"sheet '{a['id']}' fps {a.get('fps')} outside 7.5-8")
             if cls in ("PATH_MOVE", "SPRITE_SHEET_4", "STEP_WALK") and a.get("p0") and a.get("p1"):
-                if not (0 <= a["t0"] < a["t1"] <= dur + 0.01):
+                if "t0" not in a or "t1" not in a:
+                    err(sid, f"actor '{a['id']}' {cls} with p0/p1 requires 't0' and 't1'")
+                    continue
+                if not (0 <= float(a["t0"]) < float(a["t1"]) <= dur + 0.01):
                     err(sid, f"actor '{a['id']}' path times outside scene (0..{dur:.2f})")
                 s0, s1 = a.get("s0", a.get("scale", 1)), a.get("s1", a.get("scale", 1))
                 persp = plate.get("perspective", "side")
@@ -542,8 +516,11 @@ def lint(bp, assets_dir=None, font_path=None):
                 dstyle = a.get("disint_style", "shatter_fall")
                 if dstyle not in DISINT_STYLES:
                     err(sid, f"DISINTEGRATE '{a['id']}' invalid disint_style '{dstyle}'")
+                if "start_at" not in a:
+                    err(sid, f"DISINTEGRATE '{a['id']}' missing required 'start_at'")
+                    continue
                 dis_actors.append(a)
-                anim_windows.append((a["start_at"], min(dur, disint_end(a)), a["id"]))
+                anim_windows.append((float(a["start_at"]), min(dur, disint_end(a)), a["id"]))
             if a.get("accent"):
                 color_ok(sid, a["accent"], f"actor {a['id']} accent")
 
@@ -592,6 +569,10 @@ def lint(bp, assets_dir=None, font_path=None):
                     err(sid, f"cards[{ci}] annotations[{ai}] type='stamp' is banned (use 'underline', 'circle', or 'strikethrough')")
                 if ann.get("color"):
                     color_ok(sid, ann["color"], f"cards[{ci}] annotation")
+            if ckind == "price_tag" and c.get("stamp_text"):
+                err(sid, f"cards[{ci}] price_tag stamp_text is banned (matching doc_card stamp ban)")
+            if ckind == "ink_markup" and str(c.get("shape") or "").strip().lower() == "rubber_stamp":
+                err(sid, f"cards[{ci}] ink_markup shape='rubber_stamp' is banned (use 'circle', 'underline', 'arrow', or 'cross_out')")
             # Do not let fake text-box cards[] spoof living actor/prop motion
 
         for ps_id in single_pose_seqs:
@@ -798,41 +779,10 @@ def lint(bp, assets_dir=None, font_path=None):
         # ---- narrator
         keys = normalize_camera(s.get("camera"), dur)
         resets = camera_resets(keys)
-        if present:
+        if present or vmode in ("NARRATOR_CUT", "NARRATOR_BEAT"):
             narr_total += solo
-            for p in [narr.get("pose")] + [pc.get("pose") for pc in narr.get("pose_changes", [])]:
-                if p not in sprites:
-                    err(sid, f"narrator pose '{p}' not in assets.sprites")
-            if narr.get("layer", 2) != 2:
-                warn(sid, "narrator normally sits on layer 2")
-            cuts = sorted([pc["at"] for pc in narr.get("pose_changes", [])] + [r[0] for r in resets if r[2] > 0] + [r[0] for r in resets if r[2] < 0])
-            pts = [0.0] + [c for c in cuts if 0 < c < solo] + [solo]
-            for a0, a1 in zip(pts[:-1], pts[1:]):
-                if a1 - a0 > ceiling + 1e-6:
-                    err(sid, f"narrator on screen {a1 - a0:.1f}s without a cut, pose change or camera reset (ceiling {ceiling}s)")
-            if solo > 4 and not narr.get("blink_pose"):
-                warn(sid, "no blink_pose: held narrator shots look frozen (add a blink frame)")
-            cur = (narr.get("pose"), round(narr.get("scale", 1.0), 2), s.get("plate"))
-            if prev_narr and cur == prev_narr:
-                warn(sid, "narrator shot identical in pose, scale and plate to the previous scene (accidental jump cut: change scale by >= 0.25 or pose)")
-            prev_narr = cur
-
-            np_id = narr.get("pose")
-            if np_id in sprites and (char_boxes or prop_boxes):
-                np_m = sprites[np_id]
-                n_anc = narr.get("anchor") or np_m.get("anchor") or [0.5, 1.0]
-                n_box = _bbox_norm(narr.get("wx", 0.22), narr.get("wy", 0.96), np_m["world_h"],
-                                   narr.get("scale", 1.0), n_anc, aspects.get(np_id, 0.7), Wpx, Hpx)
-                for cid, _, _, _, cbox in char_boxes:
-                    ov = _overlap_frac(n_box, cbox)
-                    if ov > 0.35:
-                        err(sid, f"narrator overlaps {ov:.0%} of character '{cid}' bounding box (max 35%)")
-                for pid, pbox in prop_boxes:
-                    ov = _overlap_frac(n_box, pbox)
-                    if ov > 0.25:
-                        err(sid, f"narrator overlaps {ov:.0%} of prop '{pid}' bounding box (max 25%)")
-        else:
-            prev_narr = None
+            err(sid, "stickman narrator is banned across ALL formats A/B/C (zero stickman characters anywhere; use editorial cutouts)")
+        prev_narr = None
 
         # ---- camera
         for k in keys:
@@ -893,16 +843,15 @@ def lint(bp, assets_dir=None, font_path=None):
         if has_custom_hook:
             has_stage_actor_motion = True
         if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 1.5 and not has_stage_actor_motion and not (solo > 2.0 and single_pose_seqs):
-            err(sid, f"{vmode} scene > 1.5s has zero animated actors (camera drift alone is forbidden; use KEYFRAME_TRACK, POSE_SEQUENCE, STEP_WALK, PROP_REACT, PATH_MOVE, FORMATION_ENTER, or cards[])")
+            err(sid, f"{vmode} scene > 1.5s has zero animated actors (camera drift or cards[] alone is forbidden; use KEYFRAME_TRACK, POSE_SEQUENCE, STEP_WALK, PROP_REACT, PATH_MOVE, FORMATION_ENTER, or viral FX)")
         cam_counts_as_motion = moving_cam and (vmode not in ("STAGE", "INTERACTIVE_SCENE"))
-        narr_counts_as_motion = present and (vmode not in ("STAGE", "INTERACTIVE_SCENE") or has_stage_actor_motion)
+        narr_counts_as_motion = False
         run, longest, t = 0.0, 0.0, 0.0
         while t < solo:
             active = has_custom_hook or cam_counts_as_motion or narr_counts_as_motion or any(a0 <= t <= a1 for a0, a1, _ in anim_windows) or any(
                 f0 <= t <= f1 for f0, f1 in formation_windows) or any(
                 f.get("start", 0) <= t <= f.get("end", dur) for f in fx) or any(
-                c.get("at", 0.0) <= t <= c.get("at", 0.0) + c.get("dur", 1.5) + c.get("hold", 0.0) for c in cards) or any(
-                c["at"] <= t <= c["at"] + c.get("dur", 1) + c.get("hold", 2) for c in charts)
+                float(c.get("at", 0.0)) <= t <= float(c.get("at", 0.0)) + float(c.get("dur", 1)) + float(c.get("hold", 2)) for c in charts)
             run = 0.0 if active else run + 0.25
             longest = max(longest, run)
             t += 0.25
@@ -940,11 +889,9 @@ def lint(bp, assets_dir=None, font_path=None):
                         beat_points.append(float(p.get("at", 0.0)))
             for f in fx:
                 beat_windows.append((float(f.get("start", 0.0)), float(f.get("end", dur))))
-            for c in cards:
-                cat_b = float(c.get("at", 0.0))
-                beat_windows.append((cat_b, cat_b + min(1.2, float(c.get("dur", 1.5)))))
             for c in charts:
-                beat_windows.append((float(c["at"]), float(c["at"]) + float(c.get("dur", 1.0))))
+                c_at = float(c.get("at", 0.0))
+                beat_windows.append((c_at, c_at + float(c.get("dur", 1.0))))
             for k0, k1 in zip(keys[:-1], keys[1:]):
                 if abs(k1["zoom"] - k0["zoom"]) >= 0.08 or math.hypot(k1["pan"][0] - k0["pan"][0], k1["pan"][1] - k0["pan"][1]) >= 0.04:
                     beat_windows.append((float(k0["t"]), float(k1["t"])))
@@ -958,12 +905,15 @@ def lint(bp, assets_dir=None, font_path=None):
                 max_dead = max(max_dead, dead_run)
                 t_chk += 0.1
             if max_dead > 1.2 + 1e-6:
-                err(sid, f"Format A micro-beat velocity violation: {max_dead:.2f}s static/dead window (> 1.2s) without actor trajectory motion, pose swap, comic_fx, cards[], or camera punch-in")
+                err(sid, f"Format A micro-beat velocity violation: {max_dead:.2f}s static/dead window (> 1.2s) without actor trajectory motion, pose swap, viral/comic_fx, or camera punch-in")
 
         # ---- charts / accent
         spans = []
-        for c in charts:
-            spans.append((c["at"], c["at"] + c.get("dur", 1) + c.get("hold", 2), "chart"))
+        for ci_c, c in enumerate(charts):
+            if "at" not in c:
+                err(sid, f"charts[{ci_c}] missing required 'at'")
+                continue
+            spans.append((float(c["at"]), float(c["at"]) + float(c.get("dur", 1)) + float(c.get("hold", 2)), "chart"))
             for col in (c.get("color", "#111111"), c.get("accent")):
                 if col:
                     color_ok(sid, col, "chart")
@@ -999,7 +949,7 @@ def lint(bp, assets_dir=None, font_path=None):
         if isinstance(pid, str) and pid:
             plate_scenes[pid].append((idx, s["id"]))
 
-    max_plate_uses = 3 if fmt == "A" else 6
+    max_plate_uses = 1
     # Check 3-second same-camera-angle hold rule across consecutive scenes (using normalized camera pan/zoom)
     angle_run_s = 0.0
     prev_cam_sig = None
@@ -1063,24 +1013,24 @@ def lint(bp, assets_dir=None, font_path=None):
     elif fmt in ("B", "C") and total_cards > max(1, int(runtime / 45.0)):
         warn("meta", f"Format {fmt} uses {total_cards} overlay cards[] (keep <= 1 per 45s; avoid text-box spam)")
 
-    # ---- Photo 3 #7: Smooth transitions enforcement (prevent 100% jittery bare cuts)
+    # ---- Photo 3 #7: Smooth transitions enforcement across ALL formats (prevent 100% jittery bare cuts)
     if len(scenes) >= 6:
         smooth_cnt = sum(1 for s in scenes[:-1] if (s.get("transition_out") or {}).get("type", "cut") in SMOOTH_TRANSITIONS)
         smooth_ratio = smooth_cnt / max(len(scenes) - 1, 1)
-        if fmt == "A" and smooth_ratio < 0.25:
-            err("meta", f"only {smooth_cnt}/{len(scenes) - 1} ({smooth_ratio:.0%}) transitions are smooth (need >= 25% using zoom_in/zoom_out/whip_pan/whip_blur/flash_cut/paper_rip/blur_cut)")
+        if smooth_ratio < 0.25:
+            err("meta", f"only {smooth_cnt}/{len(scenes) - 1} ({smooth_ratio:.0%}) transitions are smooth (need >= 25% across all formats using zoom_in/zoom_out/whip_pan/whip_blur/flash_cut/paper_rip/blur_cut)")
 
-    # ---- Photo 4: Shock gag / viral FX + multi-voice speaking-character sync on Format A
-    if fmt == "A" and runtime >= 15.0:
+    # ---- Photo 4: Shock gag / viral FX + multi-voice speaking-character sync across ALL formats
+    if runtime >= 15.0:
         shock_fx_cnt = sum(1 for s in scenes for f in (s.get("fx") or []) if f.get("kind") in SHOCK_FX_KINDS)
         if shock_fx_cnt == 0:
-            err("meta", "Format A Short has 0 viral/shock FX (add >= 1 paparazzi_flash, earthquake, red_string, speed_lines, vignette_pulse, comic_fx, or particle_rain)")
+            err("meta", f"Format {fmt} has 0 viral/shock FX (add >= 1 paparazzi_flash, earthquake, red_string, speed_lines, vignette_pulse, comic_fx, or particle_rain)")
         speaking_cnt = sum(1 for s in scenes for a in (s.get("actors") or []) if a.get("speaking") or a.get("speaking_windows"))
         if speaking_cnt == 0:
-            err("meta", "Format A Short has 0 speaking character actors (set speaking=true or speaking_windows on character heads for mandatory multi-voice TTS cuts)")
+            err("meta", f"Format {fmt} has 0 speaking character actors (set speaking=true or speaking_windows on character heads for mandatory multi-voice TTS cuts)")
 
-    # ---- Photo 3: 25% / 50% / 75% rapid-burst pacing curve check on Format A
-    if fmt == "A" and runtime >= 20.0:
+    # ---- Photo 3: 25% / 50% / 75% rapid-burst pacing curve check
+    if runtime >= 20.0:
         for pct in (0.25, 0.50, 0.75):
             target_t = runtime * pct
             near_burst = any(
@@ -1088,14 +1038,14 @@ def lint(bp, assets_dir=None, font_path=None):
                 for w in W_
             )
             if not near_burst:
-                warn("meta", f"no <= 1.5s rapid-burst scene near {int(pct * 100)}% mark ({target_t:.1f}s); add 1.5s bursts for 2-3s at 25%, 50%, 75%")
+                (err if fmt == "A" else warn)("meta", f"no <= 1.5s rapid-burst scene near {int(pct * 100)}% mark ({target_t:.1f}s); add 1.5s bursts for 2-3s at 25%, 50%, 75%")
 
     # ---- Photo 3 #3: Prop density check (flag bare/empty videos)
     stage_scenes = [s for s in scenes if (s.get("visual_mode") or "STAGE") in ("STAGE", "INTERACTIVE_SCENE")]
     if len(stage_scenes) >= 4:
         sparse_cnt = sum(1 for s in stage_scenes if len(s.get("actors") or []) <= 1 and not (s.get("fx") or []))
         if sparse_cnt / len(stage_scenes) > 0.50:
-            warn("meta", f"{sparse_cnt}/{len(stage_scenes)} stage scenes have <= 1 actor/prop and no FX (add relatable animated props so video does not look empty)")
+            (err if fmt == "A" else warn)("meta", f"{sparse_cnt}/{len(stage_scenes)} stage scenes have <= 1 actor/prop and no FX (add relatable animated props so video does not look empty)")
 
     # ---- unified subtitles[] validation
     normal_frac = 0.050 if portrait else 0.048
@@ -1183,23 +1133,9 @@ def lint(bp, assets_dir=None, font_path=None):
     share = {k: v / total for k, v in mode_time.items()}
     if share["disintegration"] > 0.11:
         err("meta", f"disintegration is {share['disintegration']:.0%} of runtime (max 10%)")
-    for k, target in (("formation", 0.30), ("simple", 0.60)):
-        if abs(share[k] - target) > 0.03:
-            note = " (relaxed for FULL_ART)" if has_full_art else ""
-            warn("meta", f"{k} is {share[k]:.0%} of runtime (target {target:.0%} +/- 3%){note}")
     pres = narr_total / total
-    if fmt == "A":
-        if narr_scene_count > 0:
-            err("meta", f"Format A has {narr_scene_count} 2D stickman narrator scene(s) (strictly 0 stickman narrator scenes allowed in Format A)")
-    else:
-        if fmt == "B" and narr_scene_count > 3:
-            err("meta", f"Format B stickman narrator scene count is {narr_scene_count} (must be 0..3)")
-        elif fmt == "C" and narr_scene_count > 6:
-            err("meta", f"Format C stickman narrator scene count is {narr_scene_count} (must be 0..6)")
-        if pres > 0.30 + 1e-6:
-            err("meta", f"Format {fmt} narrator presence {pres:.0%} exceeds 30% max (target 0-30%)")
-        elif pres > 0.25:
-            warn("meta", f"Format {fmt} narrator presence {pres:.0%} is near the 30% ceiling (target 10-25%)")
+    if narr_scene_count > 0 or pres > 0.0:
+        err("meta", f"Format {fmt} has {narr_scene_count} stickman narrator scene(s) (strictly 0 stickman narrator scenes allowed across ALL formats A/B/C)")
     stats = {"mode_share": {k: round(v, 3) for k, v in share.items()}, "narrator_presence": round(pres, 3),
              "unique_sprites": len(nonnarr), "scenes": len(scenes),
              "drop_in_share": round(drop_in_actors / max(total_formation_actors, 1), 3),
