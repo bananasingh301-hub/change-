@@ -164,7 +164,7 @@ def build_three_queries(queries: list[str]) -> list[str]:
         return []
     base = cleaned[0]
     out = list(dict.fromkeys(cleaned))
-    fallbacks = [f"{base} animated shorts", f"{base} stickman story", f"{base} explained shorts"]
+    fallbacks = [f"{base} animated shorts", f"{base} hidden secret shorts", f"{base} explained shorts"]
     for fb in fallbacks:
         if len(out) >= 3:
             break
