@@ -4,7 +4,7 @@ render.py - 2.5D programmatic video renderer for the Mixed-Media Photorealistic 
 
 Features:
   - Auto subject-focused shallow-DoF background blur (plate_blur: "auto")
-  - Permanent screen-space collar-welded Layer 2 heads (zero flying/detaching heads)
+  - Permanent screen-space collar-welded Layer 2 heads with true chin-locked anchors & zero magic padding
   - Crisp POSE_SEQUENCE mouth/expression swaps (no rubbery head squash on pose-swapped heads)
   - Zero flag-sway grounded character breathing (eval_grounded_breathing)
   - Unified N-frame full-body SPRITE_SHEET human actors + directional ground shadows
@@ -58,7 +58,7 @@ from animlib import (
     world_to_screen,
     xform,
 )
-from asset_qc import detect_neck_anchor
+from asset_qc import detect_head_chin_anchor, detect_neck_anchor
 from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
 import motion_cards as _mc_mod
 from card_3d import install_3d_cards
@@ -98,19 +98,19 @@ def compute_welded_collar_px(
     body_dst_rect: tuple[float, float, float, float],
     neck_uv: tuple[float, float],
     flip_x: bool = False,
-    neck_pad_frac: float = 0.095,
+    neck_pad_frac: float = 0.0,
 ) -> tuple[float, float]:
     """
-    PERMANENT FLYING-HEAD FIX:
+    PERMANENT FLYING-HEAD & CHEST-SINK FIX:
     Compute the exact screen-space collar pixel directly from the parent body's
-    final rendered destination rect (after breathing, scale, flip, and camera projection).
-    Layer 2 heads composite directly onto this pixel in the same frame pass.
+    final rendered destination rect using Vision-pinned neck_uv and ZERO magic
+    downward padding (neck_pad_frac defaults to 0.0; true chin anchor handles the rim tuck).
     """
     x0, y0, bw, bh = body_dst_rect
     nu, nv = float(neck_uv[0]), float(neck_uv[1])
     if flip_x:
         nu = 1.0 - nu
-    return (x0 + nu * bw, y0 + nv * bh + max(4.0, bh * float(neck_pad_frac)))
+    return (x0 + nu * bw, y0 + nv * bh + bh * float(neck_pad_frac))
 
 
 def load_custom_fx_module(blueprint_path, bp):
@@ -192,10 +192,15 @@ def load_assets(bp, assets_dir):
         if frames:
             fh, fw = frames[0].shape[:2]
             sp.setdefault("aspect", round(fw / max(float(fh), 1.0), 4))
-            if "neck_uv" not in sp and stype != "sprite_sheet":
-                neck_info = detect_neck_anchor(frames[0])
-                sp["neck_uv"] = [neck_info["neck_x"], neck_info["neck_y"]]
-                sp.setdefault("shoulder_w_frac", neck_info.get("shoulder_w_frac", 0.72))
+            if stype != "sprite_sheet":
+                if "neck_uv" not in sp:
+                    neck_info = detect_neck_anchor(frames[0])
+                    sp["neck_uv"] = [neck_info["neck_x"], neck_info["neck_y"]]
+                    sp.setdefault("shoulder_w_frac", neck_info.get("shoulder_w_frac", 0.72))
+                if "chin_anchor" not in sp:
+                    chin_info = detect_head_chin_anchor(frames[0])
+                    sp["chin_anchor"] = chin_info["chin_anchor"]
+                    sp.setdefault("face_w_frac", chin_info["face_w_frac"])
         sprites[sid] = {"meta": sp, "frames": frames}
 
     return plates, sprites
@@ -356,7 +361,8 @@ def render_scene_frame(
     l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=_sort_key)
     l3_actors = sorted([a for a in actors if a.get("layer", 1) == 3], key=_sort_key)
 
-    collar_cache: dict[str, tuple[float, float]] = {}
+    # Stores (dst_rect, neck_uv, flip_x) for every rendered Layer 1 body so attached heads weld at 0 magic padding
+    collar_cache: dict[str, tuple[tuple[float, float, float, float], tuple[float, float], bool]] = {}
 
     def _run_hook(hook_name):
         if custom_fx is not None and hook_name and hasattr(custom_fx, hook_name):
@@ -401,7 +407,7 @@ def render_scene_frame(
                 _hfrac = float(_rig.get("hip_frac", 0.56)) if isinstance(_rig, dict) else 0.56
                 rect = render_articulated_fullbody(canvas, src, local_t, int(bx), int(by_ground), int(th), mode=_rmode, stride_hz=_shz, hip_frac=_hfrac, flip=bool(st["flip"]))
                 if a.get("role") == "character" and "neck_uv" in sp_meta:
-                    collar_cache[a["id"]] = compute_welded_collar_px(rect, sp_meta["neck_uv"], flip_x=bool(st["flip"]))
+                    collar_cache[a["id"]] = (rect, tuple(sp_meta["neck_uv"]), bool(st["flip"]))
                 continue
 
             role_live = a.get("role", "")
@@ -409,17 +415,21 @@ def render_scene_frame(
             is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
             has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
 
-            # PERMANENT FLYING-HEAD FIX: weld Layer 2 head straight onto parent's live screen collar pixel
+            # PERMANENT COLLAR WELD: zero magic padding by default (neck_pad_frac=0.0); optional per-actor nudge
             if is_head_live and isinstance(att_live, dict) and att_live.get("id") in collar_cache:
-                bx, by_ground = collar_cache[att_live["id"]]
+                p_rect, p_nuv, p_flip = collar_cache[att_live["id"]]
+                pad_frac = float(att_live.get("neck_pad_frac", 0.0))
+                bx, by_ground = compute_welded_collar_px(p_rect, p_nuv, flip_x=p_flip, neck_pad_frac=pad_frac)
 
             by = by_ground + st["yoff"] + st.get("rise_frac", 0.0) * th
             is_center = (a["class"] == "ROTATE_CENTER") or bool(a.get("orient_to_path"))
-            default_anchor = [0.5, 0.5] if is_center else [0.5, 1.0]
+            if is_head_live:
+                default_anchor = sp_meta.get("chin_anchor") or [0.5, 0.96]
+            else:
+                default_anchor = [0.5, 0.5] if is_center else [0.5, 1.0]
             anchor = st.get("anchor_override") or a.get("anchor") or sp_meta.get("anchor") or default_anchor
             clip_rect = _resolve_clip_rect(a, st)
 
-            # Living motion: ZERO flag sway on character bodies; crisp pose/expression swaps on heads
             live_angle = float(st["angle"])
             live_sx, live_sy = float(st["sx"]), float(st["sy"])
             ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
@@ -430,12 +440,10 @@ def render_scene_frame(
 
             if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
                 if is_head_live or has_speaking_cfg:
-                    # Subtle conversational head-nod micro-tilt (no wild bobbing)
                     tilt_amp = 2.8 if is_speaking else 1.6
                     tilt_hz = 2.2 if is_speaking else 0.75
                     live_angle += tilt_amp * math.sin(2.0 * math.pi * tilt_hz * global_t + ph_id)
                 elif role_live == "character" and a.get("class") != "SPRITE_SHEET":
-                    # Grounded ribcage breathing ONLY (zero flag sway!)
                     _, b_sx, b_sy = eval_grounded_breathing(global_t, phase=ph_id)
                     live_sx *= b_sx
                     live_sy *= b_sy
@@ -443,7 +451,6 @@ def render_scene_frame(
             img, ax, ay = xform(src, tw, th, anchor, angle=live_angle, flip=st["flip"], sx=live_sx, sy=live_sy)
 
             if (is_head_live or has_speaking_cfg) and not a.get("static", False):
-                # Avoid rubbery head-stretching when crisp POSE_SEQUENCE mouth/expression swaps drive acting
                 if is_speaking and not has_pose_swaps:
                     talk_wave = abs(math.sin(2.0 * math.pi * 5.0 * global_t + ph_id))
                     by -= 2.2 * (H / 1920.0) * talk_wave
@@ -461,10 +468,10 @@ def render_scene_frame(
 
             dst_x0, dst_y0 = bx - ax, by - ay
             if role_live == "character" and a.get("class") != "SPRITE_SHEET" and "neck_uv" in sp_meta:
-                collar_cache[a["id"]] = compute_welded_collar_px(
+                collar_cache[a["id"]] = (
                     (dst_x0, dst_y0, float(img.shape[1]), float(img.shape[0])),
-                    sp_meta["neck_uv"],
-                    flip_x=bool(st["flip"]),
+                    tuple(sp_meta["neck_uv"]),
+                    bool(st["flip"]),
                 )
 
             if a.get("class") == "SPRITE_SHEET" and a.get("cast_shadow", True):

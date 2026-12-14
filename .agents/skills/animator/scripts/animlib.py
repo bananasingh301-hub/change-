@@ -6,7 +6,8 @@ Conventions:
   * Sprites live in memory as PREMULTIPLIED RGBA uint8 so resize/rotate never leaks fringes.
   * Positions are normalized world coords (wx, wy) in [0,1] of the plate; wy is the sprite's BASE (feet) line.
   * Sprite size = world_h * scale * zoom * frame_height.
-  * Supports unified N-frame SPRITE_SHEET human actors and X_LATERAL / Z_PERSPECTIVE PATH_MOVE geometry.
+  * Supports unified N-frame SPRITE_SHEET human actors, X_LATERAL / Z_PERSPECTIVE PATH_MOVE geometry,
+    and zero-padding collar-welded Layer 2 heads (neck_pad_frac=0.0).
 """
 import bisect
 import difflib
@@ -52,7 +53,6 @@ SURFACES_REFLECTIVE = {"water", "ice", "marble"}
 DISINT_SPREAD, DISINT_FALL = 0.8, 1.4
 
 
-# ------------------------------------------------------------------ timing / easing
 def snap(t, fps):
     return round(t * fps) / fps
 
@@ -103,7 +103,6 @@ def hex2rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-# ------------------------------------------------------------------ camera
 def cam_state(zoom, pan_x, pan_y, factor=1.0):
     z = max(1.0, 1 + (zoom - 1) * factor)
     px = 0.5 + (pan_x - 0.5) * factor
@@ -164,7 +163,6 @@ def camera_resets(keys):
     return out
 
 
-# ------------------------------------------------------------------ sprites & compositing
 def premult(rgba):
     out = rgba.astype(np.float32)
     out[..., :3] *= out[..., 3:4] / 255.0
@@ -247,7 +245,6 @@ def blit(canvas, spr, x, y, alpha=1.0, clip_bottom_y=None, clip_rect=None):
         canvas[y0:y1, x0:x1] = np.clip(s[..., :3] * alpha + dst * (1 - a * alpha), 0, 255).astype(np.uint8)
 
 
-# ------------------------------------------------------------------ FX
 def draw_shadow(canvas, cx, cy, rx, ry, alpha):
     if alpha <= 0.01 or rx < 2:
         return
@@ -383,7 +380,6 @@ def draw_bars(canvas, spec, t):
     cv2.line(canvas, (x_left - 6, base_y), (int(x_left + w * W + 6), base_y), (17, 17, 17), max(2, H // 240), cv2.LINE_AA)
 
 
-# ------------------------------------------------------------------ text (PIL)
 _font_cache = {}
 
 
@@ -502,7 +498,6 @@ def subtitle_pose(t_since, dur, style="normal"):
     return 0.92 + 0.08 * p, 1.0
 
 
-# ------------------------------------------------------------------ transitions
 def tr_crossfade(a, b, u):
     return cv2.addWeighted(a, 1 - u, b, u, 0)
 
@@ -662,7 +657,6 @@ def cam_shake_offset(shakes, local_t, H):
     return dx, dy
 
 
-# ------------------------------------------------------------------ actor motion (v2)
 def _bez(p0, c, p1, e):
     if c is None:
         return lerp(p0[0], p1[0], e), lerp(p0[1], p1[1], e)
@@ -700,10 +694,7 @@ def eval_z_perspective_path(a: dict, t_local: float, dur: float | None = None) -
 
 
 def eval_sprite_sheet_actor(a: dict, t_local: float, n_frames: int) -> dict:
-    """
-    Unified N-frame SPRITE_SHEET evaluator for human walking, talking, and gesturing.
-    Supports either velocity-based travel (wx/wy + vx/vy + ramp_s) OR path-based (p0/p1/t0/t1).
-    """
+    """Unified N-frame SPRITE_SHEET evaluator for human walking, talking, and gesturing."""
     n = max(1, int(n_frames))
     fps = float(a.get("sprite_fps", a.get("fps", 9.0)))
     loop_mode = str(a.get("loop", "cycle")).lower()
@@ -1004,7 +995,7 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             target_ang = float(a.get("snap_angle_deg", -28.0 if a.get("snap_side", "left") == "left" else 28.0))
             st["angle"] += target_ang * (1.0 - math.exp(-4.5 * tau_sn) * math.cos(10.0 * tau_sn))
 
-    # Parent pinning (cycle-guarded; render.py overrides Layer 2 head coordinates with exact live collar weld)
+    # Parent pinning (cycle-guarded; zero magic padding; render.py welds Layer 2 heads live on screen rect)
     att = a.get("attach_to")
     if att and isinstance(att, dict) and att.get("id") in actors and att["id"] != a.get("id"):
         vis = set(_visited) if _visited is not None else set()
@@ -1025,8 +1016,8 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
                 p_anc = parent_actor.get("anchor") or p_meta.get("anchor") or [0.5, 1.0]
                 canvas_asp = (H / float(W)) if (W and H) else (1920.0 / 1080.0)
                 base_ox = (float(nx) - float(p_anc[0])) * p_wh * p_asp * canvas_asp
-                default_pad = max(0.036, 0.095 * p_wh)
-                base_oy = (float(ny) - float(p_anc[1])) * p_wh + float(att.get("neck_pad", default_pad))
+                pad_oy = float(att.get("neck_pad_frac", 0.0)) * p_wh
+                base_oy = (float(ny) - float(p_anc[1])) * p_wh + pad_oy
                 ox = (-base_ox if ps["flip"] else base_ox) * ps["scale"] * ps["sx"]
                 oy = base_oy * ps["scale"] * ps["sy"]
             else:
@@ -1105,7 +1096,6 @@ def disint_end(a):
     return float(a.get("start_at", 0.0)) + DISINT_SPREAD + DISINT_FALL
 
 
-# ------------------------------------------------------------------ script-aligned words & subtitles
 _NUM_WORDS = {
     "zero": 0, "oh": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
     "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
@@ -1392,7 +1382,6 @@ def blink_times(seed, dur):
     return out
 
 
-# ------------------------------------------------------------------ scene timeline + events
 def scene_windows(bp):
     fps = bp["meta"]["fps"]
     sc = bp["scenes"]
