@@ -5,13 +5,12 @@ render.py - 2.5D programmatic video renderer for the Mixed-Media Photorealistic 
 Features:
   - Auto subject-focused shallow-DoF background blur (plate_blur: "auto")
   - Story-driven subject-targeted camera choreography (focus_target: "actor:mouth|eyes|prop|side")
-  - Strict speaking-window word-synced lip-sync (never fires during narrator-only beats)
-  - Strict opt-in drawn-sprite blinking via blink_times[] + real eyes_closed_blink cell (zero procedural smudges)
+  - Native 2-way split_screen compositing (horizontal/vertical parallel events & phone calls)
+  - Strict speaking-window word-synced lip-sync + opt-in drawn-sprite blinking (blink_times[])
+  - Diegetic cinematic FX: pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe
   - Auto-fitted phone_ui compositing strictly inside W2H smartphone screen bezels (zero overhang)
   - Permanent screen-space collar-welded Layer 2 heads with true chin-locked anchors & zero magic padding
-  - Zero flag-sway grounded character breathing (eval_grounded_breathing)
-  - Unified N-frame full-body SPRITE_SHEET human actors + directional ground shadows
-  - X_LATERAL / Z_PERSPECTIVE procedural 2D vehicle/object animation
+  - Zero flag-sway grounded character breathing + unified N-frame full-body SPRITE_SHEET human actors
 """
 import argparse
 import glob
@@ -69,6 +68,13 @@ from asset_qc import (
     detect_phone_screen_box,
 )
 from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
+from cinematic_fx import (
+    draw_fire_aura,
+    draw_pointer_label,
+    draw_spinning_clock,
+    draw_target_reticle,
+    tr_smoke_wipe,
+)
 import motion_cards as _mc_mod
 from card_3d import install_3d_cards
 install_3d_cards(_mc_mod)
@@ -101,6 +107,8 @@ from procedural_fx import (
     render_articulated_fullbody,
 )
 from validate_blueprint import check_proportions_and_poses, lint
+
+TRANSITIONS["smoke_wipe"] = tr_smoke_wipe
 
 _LOCKED_GAG_SUFFIXES = (
     "shock_bug_eyed",
@@ -183,16 +191,9 @@ def _resolve_lipsync_sprite(
     sprites: dict,
     word_intervals: list[tuple[float, float]],
 ) -> str:
-    """
-    Strict drawn-sprite resolver for intentional blinks and speaking-window lip-sync:
-      1. Blinks ONLY on explicit actor.blink_times[] (local scene seconds) AND ONLY when a real
-         drawn eyes_closed_blink / blink sprite exists (zero random timers, zero procedural smudges).
-      2. Lip-sync ONLY fires when is_speaking is True (inside actor.speaking_windows or explicit
-         speaking-scene flag) AND a spoken word is active in subtitles[].words[].
-    """
+    """Strict drawn-sprite resolver for intentional blinks (blink_times[]) and speaking-window lip-sync."""
     siblings = _discover_head_siblings(base_sname, sprites)
 
-    # 1. Opt-in intentional blink strictly via blink_times[] + real drawn blink sprite
     blink_times_cfg = actor.get("blink_times") or []
     if blink_times_cfg:
         blink_dur = max(0.05, float(actor.get("blink_dur", 0.11)))
@@ -203,7 +204,6 @@ def _resolve_lipsync_sprite(
                 if bt_f <= local_t <= bt_f + blink_dur:
                     return blink_sp
 
-    # 2. Strict speaking-only lip-sync (stays 100% locked when character is not speaking)
     if not is_speaking:
         return base_sname
 
@@ -429,7 +429,6 @@ def _blit_cutout_shadow(canvas, img_pm, x, y, alpha=0.26, ox=10, oy=14, blur_k=1
 
 
 def _draw_bezel_fitted_phone_ui(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers, actor_rect_cache):
-    """If a W2H smartphone hand cutout with a detected screen_box is present, composite phone_ui strictly inside its bezel."""
     target_id = card.get("fit_to_actor") or ((card.get("attach_to") or {}).get("id") if isinstance(card.get("attach_to"), dict) else None)
     hit = None
     if target_id and target_id in actor_rect_cache and actor_rect_cache[target_id][4].get("screen_box"):
@@ -474,10 +473,71 @@ def _draw_bezel_fitted_phone_ui(canvas, card, local_t, eff_font, sprites, actors
         blit(canvas, ui_fit, px, py, alpha=1.0, clip_rect=(sx0, sy0, sx1, sy1))
 
 
+def render_split_screen_frame(
+    scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
+    font_path=None, custom_fx=None, fx_state=None, word_intervals=None,
+):
+    """Native 2-way split-screen compositor (horizontal top/bottom for 9:16 phone calls, or vertical left/right)."""
+    ss = scene["split_screen"]
+    orient = str(ss.get("orientation", "horizontal" if H >= W else "vertical")).lower()
+    ratio = float(np.clip(float(ss.get("ratio", 0.5)), 0.25, 0.75))
+    div_px = max(0, int(ss.get("divider_px", 8)))
+    div_col = hex2rgb(ss.get("divider_color", "#111111"))
+
+    p_a = dict(ss.get("top") or ss.get("left") or (ss.get("panels") or [{}])[0])
+    p_b = dict(ss.get("bottom") or ss.get("right") or ((ss.get("panels") or [{}, {}])[1] if len(ss.get("panels") or []) > 1 else {}))
+    p_a.setdefault("id", f"{scene['id']}_panel_a")
+    p_b.setdefault("id", f"{scene['id']}_panel_b")
+    p_a.setdefault("plate_blur", scene.get("plate_blur", "auto"))
+    p_b.setdefault("plate_blur", scene.get("plate_blur", "auto"))
+
+    canvas = np.zeros((H, W, 3), dtype=np.uint8)
+    if orient == "vertical":
+        w1 = max(16, int(round(W * ratio)))
+        w2 = max(16, W - w1)
+        fa = render_scene_frame(p_a, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, w1, H,
+                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals)
+        fb = render_scene_frame(p_b, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, w2, H,
+                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals)
+        canvas[:, :w1] = fa
+        canvas[:, w1:] = fb
+        if div_px > 0:
+            x0 = max(0, w1 - div_px // 2)
+            canvas[:, x0 : min(W, x0 + div_px)] = div_col
+    else:
+        h1 = max(16, int(round(H * ratio)))
+        h2 = max(16, H - h1)
+        fa = render_scene_frame(p_a, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, h1,
+                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals)
+        fb = render_scene_frame(p_b, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, h2,
+                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals)
+        canvas[:h1, :] = fa
+        canvas[h1:, :] = fb
+        if div_px > 0:
+            y0 = max(0, h1 - div_px // 2)
+            canvas[y0 : min(H, y0 + div_px), :] = div_col
+
+    # Allow scene-level overlay cards/FX across the full split-screen frame
+    local_t = max(0.0, global_t - win["vstart"])
+    eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
+    for f in scene.get("fx", []):
+        if f.get("kind") == "pointer_label":
+            draw_pointer_label(canvas, f, local_t, eff_font, W, H)
+        elif f.get("kind") == "spinning_clock":
+            draw_spinning_clock(canvas, f, local_t, W, H)
+    return canvas
+
+
 def render_scene_frame(
     scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
     font_path=None, custom_fx=None, fx_state=None, word_intervals=None,
 ):
+    if isinstance(scene.get("split_screen"), dict):
+        return render_split_screen_frame(
+            scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
+            font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals,
+        )
+
     local_t = max(0.0, global_t - win["vstart"])
     dur = max(win["vend"] - win["vstart"], 1e-3)
 
@@ -562,7 +622,6 @@ def render_scene_frame(
             has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
             ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
 
-            # Speaking windows take strict precedence over whole-scene speaking flag so narrator voice never moves lips
             if a.get("speaking_windows"):
                 is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
             else:
@@ -724,6 +783,8 @@ def render_scene_frame(
                 draw_split_fracture(canvas, sp_ref["frames"][0], f, local_t, W, H, seed=seed + idx)
         elif kind == "ambient_motes":
             draw_ambient_motes(canvas, local_t, f, seed=seed + idx)
+        elif kind == "fire_aura":
+            draw_fire_aura(canvas, f, local_t, W, H, seed=seed + idx)
 
     if scene.get("custom_hook"):
         _run_hook(scene["custom_hook"])
@@ -751,6 +812,12 @@ def render_scene_frame(
             draw_speed_lines(canvas, f, local_t, W, H, seed=seed + idx)
         elif kind == "vignette_pulse":
             draw_vignette_pulse(canvas, f, local_t, W, H)
+        elif kind == "pointer_label":
+            draw_pointer_label(canvas, f, local_t, eff_font, W, H)
+        elif kind == "spinning_clock":
+            draw_spinning_clock(canvas, f, local_t, W, H)
+        elif kind == "target_reticle":
+            draw_target_reticle(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H)
 
     if isinstance(chooks, dict) and chooks.get("post_cards"):
         _run_hook(chooks["post_cards"])
