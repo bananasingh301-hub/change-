@@ -48,6 +48,13 @@ REQUIRED_SYMBOLS = {
         "detect_phone_screen_box",
         "build_collar_grid_sheet",
     ],
+    ".agents/skills/animator/scripts/cinematic_fx.py": [
+        "draw_pointer_label",
+        "draw_spinning_clock",
+        "draw_target_reticle",
+        "draw_fire_aura",
+        "tr_smoke_wipe",
+    ],
     ".agents/skills/animator/scripts/procedural_fx.py": [
         "apply_subject_dof_blur",
         "composite_directional_shadow",
@@ -67,8 +74,10 @@ REQUIRED_SYMBOLS = {
         "detect_head_chin_anchor",
         "_resolve_lipsync_sprite",
         "_draw_bezel_fitted_phone_ui",
+        "render_split_screen_frame",
         "resolve_camera_keys",
         "blink_times",
+        "smoke_wipe",
         "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/validate_blueprint.py": [
@@ -78,6 +87,8 @@ REQUIRED_SYMBOLS = {
         "check_proportions_and_poses",
         "detect_cropped_bottom",
         "_has_lipsync_variants",
+        "split_screen",
+        "smoke_wipe",
         "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/qa_sheets.py": [
@@ -105,4 +116,4 @@ if FAILS:
         print(" -", item)
     sys.exit(1)
 
-print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.3.1 drawn-sprite lip-sync & opt-in blink upgrades verified.")
+print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.4 cinematic & engine upgrades verified.")

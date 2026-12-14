@@ -19,25 +19,27 @@ All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to t
   - Rehooks every **5s** (0–20s) and every **10s** (20s+). Format A final line bridges seamlessly back into the opening hook (replay loop).
   - **Mandatory Multi-Voice TTS:** `Puck` + **1–2 secondary character voices** (`Charon`, `Fenrir`, `Kore`, `Aoede`) in Format A (3+ in B/C). Zero digits, symbols, or em/en-dashes in spoken lines.
 
-## 3. Visual Pacing, Story-Driven Camera Choreography & Transitions
+## 3. Visual Pacing, Story-Driven Camera Choreography, Split-Screen & Transitions
 - **Standard Visual Ceiling (`<= 2.0s`) + Rich Animated Beat Allowance (`2.0–3.5s`):**
   - Standard scenes stay **`<= 2.0s`** (no static/idle hold may ever exceed 2.0s).
-  - **Rich animated beats** (rolling bank balance/phone UI, icon thought-cloud build, Z-axis car drive, `SPRITE_SHEET` walk/action, prop stack/pile) may hold **`2.0–3.5s`** as long as continuous motion or internal micro-beats fire throughout.
+  - **Rich animated beats** (rolling bank balance/phone UI, icon thought-cloud build, Z-axis car drive, `SPRITE_SHEET` walk/action, `split_screen` call/parallel action, prop stack/pile) may hold **`2.0–3.5s`** as long as continuous motion or internal micro-beats fire throughout.
 - **0:00–0:03 Hook Velocity:** Clean, uncluttered Frame 0 (`<= 3` independent actors). Hold 1 cohesive camera setup while firing physical action, expression swap, virtual camera punch/pull-back, or FX sub-beats every **0.25–0.50s**.
-- **Scene-Specific Story-Driven Camera Choreography (Zoom `1.0–3.2x`, `focus_target`):**
-  - Never leave a character scene dead-static at `1.0x`. Choreograph `camera.keys[]` to follow what the narration is actually talking about using **`focus_target`** (`"<actor_id>:mouth"`, `"<actor_id>:eyes"`, `"<actor_id>:head"`, `"<actor_id>:side"`, `"<prop_id>:center"`): e.g. tight `2.2–2.8x` focus on the mouth/prop → `1.0x` wide reveal → `1.6–2.0x` snap to the side subject.
+- **Aggressive Camera-Angle Variety + Story-Driven `focus_target` (Zoom `1.0–3.2x`):**
+  - Break out of flat front-on staging by mixing **`TOP_DOWN`**, **`OTS_BACK_OF_HEAD`**, **`CUTAWAY_CROSS_SECTION`**, **`low_angle`**, **`high_angle`**, **`side_profile`**, and **`split_screen`** (2-way horizontal/vertical panels for phone calls & parallel events).
+  - Never leave a character scene dead-static at `1.0x`. Choreograph `camera.keys[]` to follow what the narration is actually talking about using **`focus_target`** (`"<actor_id>:mouth"`, `":eyes"`, `":head"`, `":side"`, `"<prop_id>:center"`): e.g. tight `2.2–2.8x` focus on mouth/prop → `1.0x` wide reveal → `1.6–2.0x` snap to side subject.
   - **Zero Ping-Pong Reuse:** Never repeat the exact same `(body_sprite, plate, zoom_bucket)` anywhere in a Format A Short; returning characters/plates MUST use a new pose / `SPRITE_SHEET` OR a real `>= 0.35x` shot-scale / `focus_target` shift.
   - **Real Camera Angle Rule (`<= 3.5s`):** Never hold the same camera angle/framing `> 3.5s`.
-- **Transitions:** Clean crisp hard cuts paired with smooth transitions (`blur_cut`, `zoom_in`, `zoom_out`, `whip_pan`, `whip_blur`, `flash_cut`, `paper_rip`) at major beats.
+- **Transitions:** Clean crisp hard cuts paired with smooth transitions (`blur_cut`, `smoke_wipe`, `zoom_in`, `zoom_out`, `whip_pan`, `whip_blur`, `flash_cut`, `paper_rip`) at major beats.
 
-## 4. Visual World, Hybrid Motion & `@curiousmotions` Craft
-- **Photorealistic DSLR World + Selective Character Blur (`plate_blur: "auto"`):**
+## 4. Visual World, Hybrid Motion & Diegetic VFX
+- **Photorealistic DSLR World + Selective Character Blur (`plate_blur: "auto"`) + 3-Plane Occluders:**
   - ALL Layer 0 background plates MUST be **photorealistic DSLR real-world photographs** (24–35mm lens, natural lighting, zero people, zero text, oversized `1.3x–1.5x` headroom).
-  - **Character in frame:** `render.py` automatically applies a light shallow-DoF background blur (`sigma = 4.8px`).
-  - **No character in frame:** Establishing, vehicle, machine, object, and map shots stay **100% sharp photorealistic DSLR** (`sigma = 0`).
-- **Strict 0–2 Focal Prop Cap + Optional 0–5 Diegetic UI/Bubbles (Never Forced):**
+  - **Character in frame:** `render.py` automatically applies a light shallow-DoF background blur (`sigma = 4.8px`). **No character in frame:** stays **100% sharp DSLR** (`sigma = 0`).
+  - Use **Layer 3 foreground occluders (`W3`)** (rails, tables, ferns, car hoods, window frames, blurred OTS shoulders) for 3-plane depth.
+- **Strict 0–2 Focal Prop Cap + Optional 0–5 Diegetic UI/Bubbles + Cinematic Physical FX:**
   - Cap physical inanimate props to **0–2 essential story props per scene** (`MAX_FOCAL_PROPS_PER_SCENE = 2`).
   - Allow **0 to 5 optional story-native diegetic cards/bubbles per Format A Short** (`phone_ui`, `calendar_flip`, `calendar_grid`, `comic_bubble` icon equations, `doc_card`, `flip_counter`, `price_tag`, `vs_split`) — **ONLY when story-justified (never forced)**. Default flat UI; `"effect_3d": true` opt-in only.
+  - Prefer grounded physical/diegetic VFX (`pointer_label` curved white arrows, `spinning_clock` time-skip overlay, `target_reticle` lock-on scope, `fire_aura` flame/radiation glow, `smoke_plume`, `smoke_wipe`) over generic cartoon noise.
 - **Foreground Hand-Held & Pointing Cutouts (`W2H`) + Auto Bezel-Fit `phone_ui`:**
   - Use photorealistic foreground hands (`#FF00FF`) for hand-held blank-screen smartphones, holding letters/cash/food, or frame-edge pointing arms over `Z_PERSPECTIVE` roads.
   - `asset_qc.py` (`detect_phone_screen_box`) + `render.py` automatically detect the blank white screen rect and composite `phone_ui` strictly inside the black phone bezel with zero overhang.
@@ -45,9 +47,9 @@ All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to t
   - **Procedural 2D (`PATH_MOVE`, `ROTATE_CENTER`, `PROP_REACT`, `living_plate`, physics FX):** Vehicles, planes, machines, objects, counters, maps. Must match plate `plate_motion_axis` (`X_LATERAL` broadside `s0 == s1` vs. `Z_PERSPECTIVE` vanishing-point exponential scaling).
   - **Full-Body `SPRITE_SHEET` (`3x3` talking/gesturing, `4x3` walking/running/acting on `#FF00FF`):** For human actions that cannot be procedurally rigged (reference-chained in Flow, sliced via `asset_qc.py slice-action-sheet`).
 - **16-State Expressive Eye & Mouth Acting (Strict Speaking-Window Lip-Sync & Drawn Opt-In Blinks):**
-  - Use `4x4` head sheets covering: `neutral_listen`, `talk_open_mid`, `talk_open_wide`, `cute_sparkly`, `bloodshot_unhinged`, `tired_exhausted`, `angry_yell`, `side_eye_left`, `side_eye_right`, `shock_bug_eyed`, `smug_scheme`, `nervous_sweat`, `crying_devastated`, `confused_squint`, `greedy_starry`, `eyes_closed_blink`.
+  - Use `4x4` head sheets covering: `neutral_listen`, `talk_open_mid`, `talk_open_wide`, `cute_sparkly`, `bloodshot_unhinged`, `tired_exhausted`, `angry_yell`, `side_eye_left`, `side_eye_right`, `shock_bug_eyed`, `smug_scheme`, `nervous_sweat`, `crying_devastated`, `confused_squint`, `greedy_starry`, `eyes_closed_blink` — plus optional `back_of_head` / `side_profile` head cutouts for OTS/side shots and progressive damage/age states across survival stories.
   - **Strict Speaking-Only Lip-Sync:** Mouth sprites (`neutral_listen`, `talk_open_mid`, `talk_open_wide`) ONLY cycle during actual character speaking lines (`speaking_windows: [[t0, t1]]` matched strictly to that character's TTS block — NEVER during narrator voiceover).
-  - **Strict Drawn Opt-In Blinks:** Blinks are OFF by default (zero random timers, zero procedural eyelid smudges). Schedule `"blink_times": [0.65]` ONLY on deliberate acting beats (awkward pause, deadpan stare, slow reaction), swapping strictly to the drawn `<prefix>_eyes_closed_blink` cell.
+  - **Strict Drawn Opt-In Blinks:** Blinks are OFF by default (zero random timers, zero procedural eyelid smudges). Schedule `"blink_times": [0.65]` ONLY on deliberate acting beats, swapping strictly to the drawn `<prefix>_eyes_closed_blink` cell.
 - **Grounded Bodies, Cropped-Body Bottom Pinning & Vision-Pinned Collar-Welded Heads:**
   - Bodies NEVER tilt or sway like a flag (`body_sway_deg = 0`). Standing characters use subtle vertical ribcage breathing only (`eval_grounded_breathing`), feet locked with directional shadows.
   - **Zero Floating Half-Cut Bodies:** `asset_qc.py` (`detect_cropped_bottom`) + `validate_blueprint.py` hard-ERROR any cropped (`thigh_up`/`waist_up`) body placed at `wy < 1.00`. Cropped bodies MUST pin flush to or below the bottom frame edge (`wy >= 1.00`).
