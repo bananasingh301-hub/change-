@@ -1,13 +1,7 @@
 #!/usr/bin/env python3
 """
-animlib.py - motion, camera, FX, compositing, script-word alignment, and event-derivation primitives.
-
-Conventions:
-  * Sprites live in memory as PREMULTIPLIED RGBA uint8 so resize/rotate never leaks fringes.
-  * Positions are normalized world coords (wx, wy) in [0,1] of the plate; wy is the sprite's BASE (feet) line.
-  * Sprite size = world_h * scale * zoom * frame_height.
-  * Supports unified N-frame SPRITE_SHEET human actors, X_LATERAL / Z_PERSPECTIVE PATH_MOVE geometry,
-    and zero-padding collar-welded Layer 2 heads (neck_pad_frac=0.0).
+animlib.py - motion, subject-targeted camera choreography, FX, compositing,
+script-word alignment, and event-derivation primitives.
 """
 import bisect
 import difflib
@@ -142,17 +136,69 @@ def normalize_camera(cam, dur):
     ]
 
 
+def resolve_camera_keys(keys, actors_map, sprites_meta, H, W=None):
+    """
+    Story-Driven Subject-Targeted Camera Choreography:
+    Resolves optional `focus_target` on any camera keyframe (e.g. "tourist_head:mouth",
+    "cop_head:eyes", "gum_prop:center", "cop_body:side") into exact normalized `pan: [x, y]`
+    so the camera can zoom tight onto a mouth/prop, pull out wide (1.0x), and snap to a side subject.
+    """
+    resolved = []
+    for k in keys:
+        kc = dict(k)
+        ft = kc.get("focus_target")
+        if ft and isinstance(ft, str) and actors_map:
+            parts = ft.split(":", 1)
+            aid = parts[0].strip()
+            region = parts[1].strip().lower() if len(parts) > 1 else "center"
+            if aid in actors_map:
+                a = actors_map[aid]
+                t_k = float(kc.get("t", 0.0))
+                st = eval_actor(a, t_k, actors_map, sprites_meta, H, W=W)
+                sname = st.get("sprite_override") or a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite"))
+                sp_m = sprites_meta.get(sname, {}) if (sprites_meta and sname) else {}
+                wh = float(a.get("world_h") or sp_m.get("world_h") or 0.25) * float(st.get("scale", 1.0))
+                anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or ([0.5, 0.96] if a.get("role") == "character_head" else [0.5, 1.0])
+                top_y = float(st["wy"]) - float(anc[1]) * wh
+                tx = float(st["wx"])
+                if region == "mouth":
+                    ty = top_y + wh * 0.76
+                elif region in ("eyes", "face"):
+                    ty = top_y + wh * 0.44
+                elif region == "head":
+                    ty = top_y + wh * (0.50 if a.get("role") == "character_head" else 0.14)
+                elif region == "left":
+                    tx -= wh * 0.25
+                    ty = top_y + wh * 0.48
+                elif region == "right":
+                    tx += wh * 0.25
+                    ty = top_y + wh * 0.48
+                elif region == "side":
+                    tx += (-wh * 0.22 if tx > 0.5 else wh * 0.22)
+                    ty = top_y + wh * 0.45
+                else:
+                    ty = top_y + wh * 0.50
+                kc["pan"] = [float(np.clip(tx, 0.05, 0.95)), float(np.clip(ty, 0.05, 0.95))]
+        if "pan" not in kc or not kc["pan"]:
+            kc["pan"] = [0.5, 0.5]
+        resolved.append(kc)
+    return resolved
+
+
 def cam_at(keys, t):
     if t <= keys[0]["t"]:
         k = keys[0]
-        return k["zoom"], k["pan"][0], k["pan"][1]
+        p = k.get("pan") or [0.5, 0.5]
+        return k["zoom"], p[0], p[1]
     for a, b in zip(keys[:-1], keys[1:]):
         if t <= b["t"]:
             u = (t - a["t"]) / max(b["t"] - a["t"], 1e-6)
             e = EASES.get(b.get("ease", "ease_in_out_cubic"), ease_in_out_cubic)(u)
-            return lerp(a["zoom"], b["zoom"], e), lerp(a["pan"][0], b["pan"][0], e), lerp(a["pan"][1], b["pan"][1], e)
+            pa, pb = a.get("pan") or [0.5, 0.5], b.get("pan") or [0.5, 0.5]
+            return lerp(a["zoom"], b["zoom"], e), lerp(pa[0], pb[0], e), lerp(pa[1], pb[1], e)
     k = keys[-1]
-    return k["zoom"], k["pan"][0], k["pan"][1]
+    p = k.get("pan") or [0.5, 0.5]
+    return k["zoom"], p[0], p[1]
 
 
 def camera_resets(keys):
@@ -995,7 +1041,6 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             target_ang = float(a.get("snap_angle_deg", -28.0 if a.get("snap_side", "left") == "left" else 28.0))
             st["angle"] += target_ang * (1.0 - math.exp(-4.5 * tau_sn) * math.cos(10.0 * tau_sn))
 
-    # Parent pinning (cycle-guarded; zero magic padding; render.py welds Layer 2 heads live on screen rect)
     att = a.get("attach_to")
     if att and isinstance(att, dict) and att.get("id") in actors and att["id"] != a.get("id"):
         vis = set(_visited) if _visited is not None else set()

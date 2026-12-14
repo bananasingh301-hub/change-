@@ -1,23 +1,8 @@
 #!/usr/bin/env python3
 """
 asset_qc.py - Stage 7.5 Sheet Slicer (16-state heads + full-body SPRITE_SHEET),
-True Chin-Locked Head Anchor Detector, Normalized Collar Grid Builder & QC Sheet Generator.
-
-Subcommands:
-  1. slice-grid         : Slices a 2x2 / 3x2 / 4x3 / 4x4 #FF00FF expression sheet into
-                          width-normalized straight RGBA head sprites + true chin anchors.
-  2. slice-action-sheet : Slices a 3x3 / 4x3 full-body Google Flow sprite sheet (walk/talk/action)
-                          into torso-centered, foot-baseline-locked transparent PNGs + sheet_meta.json.
-  3. detect-neck        : Computes initial collar seed (neck_x, neck_y) & shoulder width on keyed bodies,
-                          and true chin anchors on keyed heads.
-  4. collar-grid        : Builds qc_00_collar_grid.png with 0.00-1.00 major/minor coordinate crosshairs
-                          and 2.5x zoomed collar insets for exact Vision pinning into neck_anchors.json.
-  5. build-sheets       : Generates Stage 7.5 PNG verification sheets (1:1 with render.py math):
-                            - qc_00_collar_grid.png (normalized coordinate grid for exact Vision pinning)
-                            - qc_01_heads_grid.png
-                            - qc_02_rig_mounts.png (zero magic padding; true chin-locked weld preview)
-                            - qc_03_plates_watermarks.png
-                            - qc_04_sprite_sheets.png (when sprite_sheet assets exist)
+True Chin-Locked Head Anchor Detector, Cropped-Bottom Body Detector,
+Phone Screen Bezel Detector, Normalized Collar Grid Builder & QC Sheet Generator.
 """
 import argparse
 import glob
@@ -127,6 +112,103 @@ def keep_main_subject(bgra: np.ndarray, min_area_ratio: float = 0.015) -> np.nda
     return out
 
 
+def _as_rgba_array(rgba_or_path) -> np.ndarray:
+    if isinstance(rgba_or_path, np.ndarray):
+        return rgba_or_path
+    if isinstance(rgba_or_path, Image.Image):
+        return np.array(rgba_or_path.convert("RGBA"))
+    return np.array(Image.open(rgba_or_path).convert("RGBA"))
+
+
+def detect_cropped_bottom(rgba_or_path) -> dict:
+    """
+    Detect if a body cutout is horizontally chopped at waist/thighs rather than showing full feet/shoes.
+    Checks the bottom 3% opaque band: if the largest single contiguous opaque run spans > 25% of
+    the body width (meaning a flat waist/thigh chop rather than two distinct shoes), returns is_cropped_bottom=True.
+    """
+    arr = _as_rgba_array(rgba_or_path)
+    alpha = arr[..., 3] > 40
+    ys, xs = np.where(alpha)
+    if len(ys) < 20:
+        return {"is_cropped_bottom": False, "bottom_span_frac": 0.0, "max_bottom_run_frac": 0.0}
+
+    top_y, bot_y = int(ys.min()), int(ys.max())
+    body_h = max(1, bot_y - top_y)
+    body_w = max(1.0, float(np.percentile(xs, 98) - np.percentile(xs, 2)))
+
+    band_y0 = max(top_y, bot_y - max(2, int(round(body_h * 0.025))))
+    band = alpha[band_y0 : bot_y + 1, :]
+    row_any = band.any(axis=0)
+    b_xs = np.where(row_any)[0]
+    if len(b_xs) == 0:
+        return {"is_cropped_bottom": False, "bottom_span_frac": 0.0, "max_bottom_run_frac": 0.0}
+
+    # Measure longest single contiguous opaque horizontal run along the bottom edge
+    padded = np.concatenate([[0], row_any.astype(np.uint8), [0]])
+    diffs = np.diff(padded)
+    starts = np.where(diffs == 1)[0]
+    ends = np.where(diffs == -1)[0]
+    max_run = int((ends - starts).max()) if len(starts) else 0
+    total_opaque_w = int(row_any.sum())
+
+    max_run_frac = max_run / body_w
+    bottom_span_frac = total_opaque_w / body_w
+    is_cropped = (max_run_frac > 0.25) and (bottom_span_frac > 0.25)
+    return {
+        "is_cropped_bottom": bool(is_cropped),
+        "bottom_span_frac": round(float(bottom_span_frac), 4),
+        "max_bottom_run_frac": round(float(max_run_frac), 4),
+    }
+
+
+def detect_phone_screen_box(rgba_or_path) -> list[float] | None:
+    """
+    Detect the blank-white smartphone screen rectangle inside a W2H hand-holding-phone cutout.
+    Returns normalized [u0, v0, u1, v1] inset slightly inside the black bezel, or None if not found.
+    """
+    arr = _as_rgba_array(rgba_or_path)
+    h, w = arr.shape[:2]
+    if h < 32 or w < 32:
+        return None
+    r = arr[..., 0].astype(np.int16)
+    g = arr[..., 1].astype(np.int16)
+    b = arr[..., 2].astype(np.int16)
+    a = arr[..., 3]
+    sat = np.maximum(np.maximum(r, g), b) - np.minimum(np.minimum(r, g), b)
+    white_mask = ((a > 200) & (r > 205) & (g > 205) & (b > 205) & (sat < 36)).astype(np.uint8)
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+    white_mask = cv2.morphologyEx(white_mask, cv2.MORPH_OPEN, kernel)
+
+    num_labels, _, stats, _ = cv2.connectedComponentsWithStats(white_mask, connectivity=8)
+    if num_labels <= 1:
+        return None
+    best = None
+    best_area = 0
+    total_area = float(h * w)
+    for idx in range(1, num_labels):
+        x, y, bw, bh, area = stats[idx]
+        if area < total_area * 0.04:
+            continue
+        fill_ratio = area / max(1.0, float(bw * bh))
+        aspect = bh / max(1.0, float(bw))
+        # Phone screen is a clean tall rectangle (fill >= 0.72, aspect 1.2..2.6)
+        if fill_ratio >= 0.72 and 1.15 <= aspect <= 2.65 and area > best_area:
+            best_area = area
+            best = (x, y, bw, bh)
+    if best is None:
+        return None
+    x, y, bw, bh = best
+    pad_x = max(2, int(round(bw * 0.025)))
+    pad_y = max(2, int(round(bh * 0.020)))
+    u0 = max(0.0, (x + pad_x) / float(w))
+    v0 = max(0.0, (y + pad_y) / float(h))
+    u1 = min(1.0, (x + bw - pad_x) / float(w))
+    v1 = min(1.0, (y + bh - pad_y) / float(h))
+    if u1 <= u0 + 0.05 or v1 <= v0 + 0.05:
+        return None
+    return [round(u0, 4), round(v0, 4), round(u1, 4), round(v1, 4)]
+
+
 def detect_head_chin_anchor(rgba_or_path) -> dict:
     """
     True Chin-Locked Head Anchor:
@@ -134,13 +216,7 @@ def detect_head_chin_anchor(rgba_or_path) -> dict:
     (ignoring tall hats, caps, or hair) so Layer 2 heads sit flush on the collar rim
     with ZERO magic downward padding (neck_pad_frac = 0.0).
     """
-    if isinstance(rgba_or_path, np.ndarray):
-        arr = rgba_or_path
-    elif isinstance(rgba_or_path, Image.Image):
-        arr = np.array(rgba_or_path.convert("RGBA"))
-    else:
-        arr = np.array(Image.open(rgba_or_path).convert("RGBA"))
-
+    arr = _as_rgba_array(rgba_or_path)
     h, w = arr.shape[:2]
     alpha = arr[..., 3] > 40
     ys, xs = np.where(alpha)
@@ -150,14 +226,11 @@ def detect_head_chin_anchor(rgba_or_path) -> dict:
     top_y, bot_y = int(ys.min()), int(ys.max())
     head_h = max(1, bot_y - top_y)
 
-    # Bottom 8% of opaque head = true chin contour (ignores hats/hair)
     chin_band_y0 = max(top_y, bot_y - max(3, int(round(head_h * 0.08))))
     _, chin_xs = np.where(alpha[chin_band_y0 : bot_y + 1, :])
     chin_x_px = float(np.median(chin_xs)) if len(chin_xs) >= 3 else float(np.median(xs))
-    # Tuck 1.5% of head height into the collar rim so there is zero hairline gap and zero chest sink
     chin_y_px = float(bot_y) - max(1.0, head_h * 0.015)
 
-    # Mid-lower face band (48%-76% of opaque height) measures true face width excluding tall hats
     fy0 = min(h - 1, top_y + int(head_h * 0.48))
     fy1 = min(h, top_y + max(fy0 - top_y + 4, int(head_h * 0.76)))
     _, face_xs = np.where(alpha[fy0:fy1, :])
@@ -342,7 +415,7 @@ def slice_grid_sheet(
 
 def detect_neck_anchor(rgba_path) -> dict:
     """
-    Initial collar seed (neck_x, neck_y) & shoulder width on a keyed photo body PNG or RGBA ndarray.
+    Initial collar seed (neck_x, neck_y), shoulder width, and cropped-bottom flag on a keyed photo body.
     Always refine visually using qc_00_collar_grid.png in Stage 7.5 before final render.
     """
     if isinstance(rgba_path, np.ndarray):
@@ -357,13 +430,12 @@ def detect_neck_anchor(rgba_path) -> dict:
 
     ys, xs = np.where(alpha)
     if len(ys) == 0:
-        return {"neck_x": 0.5, "neck_y": 0.03, "shoulder_w_frac": 0.7, "recommended_head_width_rel_body": 0.30}
+        return {"neck_x": 0.5, "neck_y": 0.03, "shoulder_w_frac": 0.7, "recommended_head_width_rel_body": 0.30, "is_cropped_bottom": False}
 
     top_y = int(ys.min())
     bot_y = int(ys.max())
     body_h = max(1, bot_y - top_y)
 
-    # Mid-torso scan band (32%-58%) avoids raised arms/props hijacking neck_x
     torso_y0 = min(h - 1, top_y + int(body_h * 0.32))
     torso_y1 = min(h, top_y + max(torso_y0 - top_y + 6, int(body_h * 0.58)))
     _, torso_xs = np.where(alpha[torso_y0:torso_y1, :])
@@ -393,6 +465,7 @@ def detect_neck_anchor(rgba_path) -> dict:
 
     shoulder_w_frac = max(0.25, min(1.0, shoulder_w_px / float(max(w, 1))))
     head_w_rel_body = round(shoulder_w_frac * 0.44, 3)
+    crop_info = detect_cropped_bottom(arr)
 
     return {
         "file": fname,
@@ -401,6 +474,8 @@ def detect_neck_anchor(rgba_path) -> dict:
         "neck_y": round(neck_y_px / float(max(h, 1)), 4),
         "shoulder_w_frac": round(shoulder_w_frac, 4),
         "recommended_head_width_rel_body": head_w_rel_body,
+        "is_cropped_bottom": crop_info["is_cropped_bottom"],
+        "bottom_span_frac": crop_info["bottom_span_frac"],
     }
 
 
@@ -431,12 +506,7 @@ def _paste_fit(canvas: Image.Image, img: Image.Image, box: tuple[int, int, int, 
 
 
 def build_collar_grid_sheet(body_entries: list[tuple[str, str, dict]], out_path: str) -> str:
-    """
-    Build qc_00_collar_grid.png:
-    For each unique Layer 1 headless body sprite, draws:
-      - Left: full body with 0.00-1.00 normalized coordinate grid (0.10 labeled majors) + red collar crosshair
-      - Right: 2.5x zoomed upper collar inset (y=0.00..0.38) with 0.02 minor gridlines for exact Vision pinning
-    """
+    """Build qc_00_collar_grid.png with 0.00-1.00 grid and 2.5x zoomed collar inset (0.02 precision)."""
     font = _load_font(18)
     font_sm = _load_font(13)
     font_xs = _load_font(11)
@@ -459,8 +529,8 @@ def build_collar_grid_sheet(body_entries: list[tuple[str, str, dict]], out_path:
         nx_f = float(info.get("neck_x", 0.5))
         ny_f = float(info.get("neck_y", 0.03))
         sh_f = float(info.get("shoulder_w_frac", 0.70))
+        crop_tag = " [CROPPED: PIN wy>=1.0]" if info.get("is_cropped_bottom") else ""
 
-        # Left pane: full body + 0.00..1.00 major grid
         px, py, nw, nh = _paste_fit(im, bi, (tx0 + 28, ty0 + 24, tx0 + 340, ty0 + tile_h - 24))
         for step in range(0, 11):
             frac = step / 10.0
@@ -478,12 +548,9 @@ def build_collar_grid_sheet(body_entries: list[tuple[str, str, dict]], out_path:
         d.line([(cx_full, cy_full - 12), (cx_full, cy_full + 12)], fill=(235, 25, 25, 255))
         d.ellipse([cx_full - 4, cy_full - 4, cx_full + 4, cy_full + 4], outline=(235, 25, 25, 255), width=2)
 
-        # Right pane: 2.5x zoomed collar inset (y=0.00..0.38, x=0.10..0.90) with 0.02 precision grid
-        x_lo, x_hi = 0.10, 0.90
-        y_lo, y_hi = 0.00, 0.38
+        x_lo, x_hi, y_lo, y_hi = 0.10, 0.90, 0.00, 0.38
         crop_box = (
-            int(bi.width * x_lo),
-            int(bi.height * y_lo),
+            int(bi.width * x_lo), int(bi.height * y_lo),
             max(int(bi.width * x_lo) + 4, int(bi.width * x_hi)),
             max(int(bi.height * y_lo) + 4, int(bi.height * y_hi)),
         )
@@ -515,9 +582,9 @@ def build_collar_grid_sheet(body_entries: list[tuple[str, str, dict]], out_path:
 
         d.text(
             (tx0 + 10, ty0 + tile_h + 2),
-            f"{b_id}  |  seed neck_uv=({nx_f:.3f}, {ny_f:.3f})  shoulder_w={sh_f:.2f}",
+            f"{b_id} | neck_uv=({nx_f:.3f},{ny_f:.3f}) sh={sh_f:.2f}{crop_tag}",
             font=font_sm,
-            fill=(240, 240, 240, 255),
+            fill=(255, 195, 110, 255) if crop_tag else (240, 240, 240, 255),
         )
 
     im.convert("RGB").save(out_path)
@@ -553,7 +620,6 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
                 return bp_cand
         return os.path.join(keyed_dir, f"{sp_id}.png")
 
-    # Collect rig pairs & unique bodies
     rig_pairs, seen_pairs = [], set()
     unique_bodies, seen_bodies = [], set()
     for sc in bp.get("scenes", []):
@@ -576,12 +642,8 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
                     seen_pairs.add((b_sp, h_sp))
                     rig_pairs.append((b_sp, h_sp))
 
-    # 0. qc_00_collar_grid.png (Normalized coordinate grid for Vision pinning)
-    p0 = None
-    if unique_bodies:
-        p0 = build_collar_grid_sheet(unique_bodies, os.path.join(out_dir, "qc_00_collar_grid.png"))
+    p0 = build_collar_grid_sheet(unique_bodies, os.path.join(out_dir, "qc_00_collar_grid.png")) if unique_bodies else None
 
-    # 1. qc_01_heads_grid.png
     bp_head_paths, seen_hp = [], set()
     for sc in bp.get("scenes", []):
         for a in sc.get("actors", []):
@@ -621,7 +683,6 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
     p1 = os.path.join(out_dir, "qc_01_heads_grid.png")
     im_heads.convert("RGB").save(p1)
 
-    # 2. qc_02_rig_mounts.png (1:1 with render.py: zero magic padding, true chin-locked anchor)
     cols_r = min(4, max(1, len(rig_pairs)))
     rows_r = max(1, (len(rig_pairs) + cols_r - 1) // cols_r)
     rw_c, rh_c = 300, 380
@@ -664,7 +725,6 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
     p2 = os.path.join(out_dir, "qc_02_rig_mounts.png")
     im_rigs.convert("RGB").save(p2)
 
-    # 3. qc_03_plates_watermarks.png
     plate_files = sorted(
         p for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp")
         for p in glob.glob(os.path.join(plates_dir, ext))
@@ -696,7 +756,6 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
     p3 = os.path.join(out_dir, "qc_03_plates_watermarks.png")
     im_plates.convert("RGB").save(p3)
 
-    # 4. qc_04_sprite_sheets.png
     sheet_dirs = sorted(glob.glob(os.path.join(assets_dir, "sheets", "*")))
     p4 = None
     if sheet_dirs:
@@ -760,8 +819,8 @@ def main():
     sa.add_argument("--mode", choices=["full_body", "head_grid"], default="full_body")
     sa.add_argument("--flip-x", action="store_true", help="Mirror sprites horizontally")
 
-    dn = sub.add_parser("detect-neck", help="Compute initial collar seeds & chin anchors on keyed PNGs.")
-    dn.add_argument("keyed_dir", help="Directory containing keyed body/head PNGs")
+    dn = sub.add_parser("detect-neck", help="Compute collar seeds, chin anchors, cropped-bottom & phone screen boxes.")
+    dn.add_argument("keyed_dir", help="Directory containing keyed body/head/hand PNGs")
     dn.add_argument("--out", required=True, help="Output neck_anchors.json path")
 
     cg = sub.add_parser("collar-grid", help="Build qc_00_collar_grid.png directly from a keyed body directory.")
@@ -790,6 +849,9 @@ def main():
             stem = Path(p).stem
             entry = detect_neck_anchor(p)
             entry.update(detect_head_chin_anchor(p))
+            sb = detect_phone_screen_box(p)
+            if sb is not None:
+                entry["screen_box"] = sb
             out[stem] = entry
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
