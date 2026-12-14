@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
 """
-animlib.py - motion, camera, FX, compositing and event-derivation primitives.
+animlib.py - motion, camera, FX, compositing, script-word alignment, and event-derivation primitives.
 
-Conventions
-  * Sprites live in memory as PREMULTIPLIED RGBA uint8 so resize/rotate never leaks magenta/black fringes.
+Conventions:
+  * Sprites live in memory as PREMULTIPLIED RGBA uint8 so resize/rotate never leaks fringes.
   * Positions are normalized world coords (wx, wy) in [0,1] of the plate; wy is the sprite's BASE (feet) line.
-  * Sprite size = world_h * scale * zoom * frame_height  (world_h is a fraction of frame height at zoom 1).
-  * Times are seconds; scene-local times start at 0 on the scene's visual start.
+  * Sprite size = world_h * scale * zoom * frame_height.
+  * Supports unified N-frame SPRITE_SHEET human actors and X_LATERAL / Z_PERSPECTIVE PATH_MOVE geometry.
 """
-import bisect, difflib, math, re, zlib
+import bisect
+import difflib
+import math
+import os
+import re
+import zlib
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -23,7 +28,7 @@ CLASSES = [
     "POSE_SEQUENCE",
     "STEP_WALK",
     "PROP_REACT",
-    "SPRITE_SHEET_4",
+    "SPRITE_SHEET",
     "ROTATE_CENTER",
     "SWAY_BOTTOM",
     "KEYFRAME_TRACK",
@@ -36,7 +41,7 @@ ANIMATED_CLASSES = {
     "POSE_SEQUENCE",
     "STEP_WALK",
     "PROP_REACT",
-    "SPRITE_SHEET_4",
+    "SPRITE_SHEET",
     "ROTATE_CENTER",
     "SWAY_BOTTOM",
     "KEYFRAME_TRACK",
@@ -60,19 +65,37 @@ def lerp(a, b, u):
     return a + (b - a) * u
 
 
-def ease_linear(u): return c01(u)
-def ease_out_cubic(u): u = c01(u); return 1 - (1 - u) ** 3
-def ease_in_cubic(u): u = c01(u); return u ** 3
+def ease_linear(u):
+    return c01(u)
+
+
+def ease_out_cubic(u):
+    u = c01(u)
+    return 1 - (1 - u) ** 3
+
+
+def ease_in_cubic(u):
+    u = c01(u)
+    return u ** 3
+
+
 def ease_in_out_cubic(u):
     u = c01(u)
     return 4 * u ** 3 if u < 0.5 else 1 - (-2 * u + 2) ** 3 / 2
+
+
 def ease_out_back(u, s=1.70158):
     u = c01(u)
     return 1 + (s + 1) * (u - 1) ** 3 + s * (u - 1) ** 2
 
 
-EASES = {"linear": ease_linear, "ease_out_cubic": ease_out_cubic, "ease_in_cubic": ease_in_cubic,
-         "ease_in_out_cubic": ease_in_out_cubic, "ease_out_back": ease_out_back}
+EASES = {
+    "linear": ease_linear,
+    "ease_out_cubic": ease_out_cubic,
+    "ease_in_cubic": ease_in_cubic,
+    "ease_in_out_cubic": ease_in_out_cubic,
+    "ease_out_back": ease_out_back,
+}
 
 
 def hex2rgb(h):
@@ -80,12 +103,8 @@ def hex2rgb(h):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-
-
-
 # ------------------------------------------------------------------ camera
 def cam_state(zoom, pan_x, pan_y, factor=1.0):
-    """Layer-scaled camera, clamped so the sampled window never leaves the plate."""
     z = max(1.0, 1 + (zoom - 1) * factor)
     px = 0.5 + (pan_x - 0.5) * factor
     py = 0.5 + (pan_y - 0.5) * factor
@@ -107,16 +126,21 @@ def sample_plate(img, cam, W, H):
 
 
 def normalize_camera(cam, dur):
-    """Accept {'from':[z,x,y],'to':[z,x,y]}, {'keys':[{t,zoom,pan,ease}]}, or [{t,zoom,pan}] -> keys list."""
     if isinstance(cam, list):
-        return sorted(cam, key=lambda k: k["t"]) if cam else [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": max(dur, 1e-3), "zoom": 1.0, "pan": [0.5, 0.5], "ease": "linear"}]
+        return (
+            sorted(cam, key=lambda k: k["t"])
+            if cam
+            else [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": max(dur, 1e-3), "zoom": 1.0, "pan": [0.5, 0.5], "ease": "linear"}]
+        )
     cam = cam or {}
     if "keys" in cam:
         return sorted(cam["keys"], key=lambda k: k["t"])
     a = cam.get("from", [1.0, 0.5, 0.5])
     b = cam.get("to", a)
-    return [{"t": 0.0, "zoom": a[0], "pan": [a[1], a[2]]},
-            {"t": max(dur, 1e-3), "zoom": b[0], "pan": [b[1], b[2]], "ease": cam.get("ease", "linear")}]
+    return [
+        {"t": 0.0, "zoom": a[0], "pan": [a[1], a[2]]},
+        {"t": max(dur, 1e-3), "zoom": b[0], "pan": [b[1], b[2]], "ease": cam.get("ease", "linear")},
+    ]
 
 
 def cam_at(keys, t):
@@ -126,15 +150,13 @@ def cam_at(keys, t):
     for a, b in zip(keys[:-1], keys[1:]):
         if t <= b["t"]:
             u = (t - a["t"]) / max(b["t"] - a["t"], 1e-6)
-            e = EASES[b.get("ease", "ease_in_out_cubic")](u)
-            return (lerp(a["zoom"], b["zoom"], e), lerp(a["pan"][0], b["pan"][0], e),
-                    lerp(a["pan"][1], b["pan"][1], e))
+            e = EASES.get(b.get("ease", "ease_in_out_cubic"), ease_in_out_cubic)(u)
+            return lerp(a["zoom"], b["zoom"], e), lerp(a["pan"][0], b["pan"][0], e), lerp(a["pan"][1], b["pan"][1], e)
     k = keys[-1]
     return k["zoom"], k["pan"][0], k["pan"][1]
 
 
 def camera_resets(keys):
-    """Segments that count as a 'camera reset' for the narrator hold ceiling: zoom step >= 0.15 within 0.3 s."""
     out = []
     for a, b in zip(keys[:-1], keys[1:]):
         if abs(b["zoom"] - a["zoom"]) >= 0.15 and (b["t"] - a["t"]) <= 0.3:
@@ -142,7 +164,7 @@ def camera_resets(keys):
     return out
 
 
-# ------------------------------------------------------------------ sprites
+# ------------------------------------------------------------------ sprites & compositing
 def premult(rgba):
     out = rgba.astype(np.float32)
     out[..., :3] *= out[..., 3:4] / 255.0
@@ -156,7 +178,6 @@ def resize_pm(img, w, h):
 
 
 def rotate_pm(img, angle_deg, anchor):
-    """Rotate about anchor (px). Positive = clockwise. Returns (img, new_anchor)."""
     if abs(angle_deg) < 0.01:
         return img, anchor
     h, w = img.shape[:2]
@@ -165,13 +186,14 @@ def rotate_pm(img, angle_deg, anchor):
     canvas[pad:pad + h, pad:pad + w] = img
     ax, ay = anchor[0] + pad, anchor[1] + pad
     M = cv2.getRotationMatrix2D((ax, ay), -angle_deg, 1.0)
-    out = cv2.warpAffine(canvas, M, (canvas.shape[1], canvas.shape[0]), flags=cv2.INTER_LINEAR,
-                         borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+    out = cv2.warpAffine(
+        canvas, M, (canvas.shape[1], canvas.shape[0]),
+        flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0),
+    )
     return out, (ax, ay)
 
 
 def xform(spr, w, h, anchor, angle=0.0, flip=False, sx=1.0, sy=1.0):
-    """Scale to (w*sx, h*sy), flip, rotate about the anchor fraction. Returns (img, ax, ay)."""
     img = resize_pm(spr, w * sx, h * sy)
     if flip:
         img = np.ascontiguousarray(img[:, ::-1])
@@ -183,8 +205,6 @@ def xform(spr, w, h, anchor, angle=0.0, flip=False, sx=1.0, sy=1.0):
 
 
 def apply_tint_pm(spr, tint_spec):
-    """Tint a premultiplied RGBA sprite while preserving alpha.
-    tint_spec: '#90CAF9' or {'color': '#90CAF9', 'strength': 0.45}."""
     if not tint_spec:
         return spr
     if isinstance(tint_spec, str):
@@ -204,8 +224,6 @@ def apply_tint_pm(spr, tint_spec):
 
 
 def blit(canvas, spr, x, y, alpha=1.0, clip_bottom_y=None, clip_rect=None):
-    """Premultiplied-alpha blit with optional bottom ground-line or arbitrary rect clipping.
-    clip_rect: (cx0, cy0, cx1, cy1) in screen pixels."""
     x, y = int(round(x)), int(round(y))
     h, w = spr.shape[:2]
     x0, y0 = max(x, 0), max(y, 0)
@@ -214,10 +232,8 @@ def blit(canvas, spr, x, y, alpha=1.0, clip_bottom_y=None, clip_rect=None):
         y1 = min(y1, int(round(clip_bottom_y)))
     if clip_rect is not None:
         cx0, cy0, cx1, cy1 = clip_rect
-        x0 = max(x0, int(round(cx0)))
-        y0 = max(y0, int(round(cy0)))
-        x1 = min(x1, int(round(cx1)))
-        y1 = min(y1, int(round(cy1)))
+        x0, y0 = max(x0, int(round(cx0))), max(y0, int(round(cy0)))
+        x1, y1 = min(x1, int(round(cx1))), min(y1, int(round(cy1)))
     if x1 <= x0 or y1 <= y0 or alpha <= 0:
         return
     s = spr[y0 - y:y1 - y, x0 - x:x1 - x].astype(np.float32)
@@ -228,12 +244,11 @@ def blit(canvas, spr, x, y, alpha=1.0, clip_bottom_y=None, clip_rect=None):
         out_a = s[..., 3:4] * alpha + dst[..., 3:4] * (1.0 - a * alpha)
         canvas[y0:y1, x0:x1] = np.clip(np.concatenate([out_rgb, out_a], axis=-1), 0, 255).astype(np.uint8)
     else:
-        canvas[y0:y1, x0:x1] = np.clip(s[..., :3] * alpha + dst * (1.0 - a * alpha), 0, 255).astype(np.uint8)
+        canvas[y0:y1, x0:x1] = np.clip(s[..., :3] * alpha + dst * (1 - a * alpha), 0, 255).astype(np.uint8)
 
 
 # ------------------------------------------------------------------ FX
 def draw_shadow(canvas, cx, cy, rx, ry, alpha):
-    """Flat darkened ellipse (contact shadow). alpha 0..1."""
     if alpha <= 0.01 or rx < 2:
         return
     H, W = canvas.shape[:2]
@@ -244,8 +259,7 @@ def draw_shadow(canvas, cx, cy, rx, ry, alpha):
     m = np.zeros((y1 - y0, x1 - x0), np.uint8)
     cv2.ellipse(m, (int(cx - x0), int(cy - y0)), (int(rx), max(int(ry), 1)), 0, 0, 360, 255, -1, cv2.LINE_AA)
     k = (m.astype(np.float32) / 255.0 * alpha)[..., None]
-    reg = canvas[y0:y1, x0:x1].astype(np.float32)
-    canvas[y0:y1, x0:x1] = (reg * (1 - k * 0.85)).astype(np.uint8)
+    canvas[y0:y1, x0:x1] = (canvas[y0:y1, x0:x1].astype(np.float32) * (1 - k * 0.85)).astype(np.uint8)
 
 
 def _blob(canvas, cx, cy, r, color, alpha):
@@ -262,12 +276,11 @@ def _blob(canvas, cx, cy, r, color, alpha):
 
 
 def draw_puff(canvas, x, y, u, size_px, seed=0, color=(120, 114, 102)):
-    """Gaussian dust cluster. u = 0..1 progress. Expands, drifts up and sideways, fades."""
     if not 0 <= u <= 1:
         return
     rng = np.random.default_rng(seed)
     e = ease_out_cubic(u)
-    for k in range(5):
+    for _ in range(5):
         dx = rng.uniform(-1, 1) * size_px * (0.6 + 1.6 * e)
         dy = -size_px * (0.15 + 0.7 * e) * rng.uniform(0.4, 1.0)
         r = size_px * (0.35 + 0.55 * e) * rng.uniform(0.7, 1.2)
@@ -279,47 +292,36 @@ def draw_glow(canvas, x, y, r, color, alpha):
 
 
 def draw_trail(canvas, spec, local_t, cam, actors_map, sprites_meta, W, H):
-    """Crisp tapered 2D hand-drawn ink motion streak following an actor_id or an explicit p0->ctrl->p1 path."""
     if local_t < spec.get("start", 0.0):
         return
     tail_s = max(0.02, float(spec.get("tail_s", 0.18)))
     n_pts = max(4, min(12, int(spec.get("steps", 8))))
     pts = []
-
     actor_id = spec.get("actor_id")
     if actor_id and actor_id in actors_map:
         actor = actors_map[actor_id]
-        t_min = max(0.0, float(spec.get("start", 0.0)))
-        t0_s = max(t_min, local_t - tail_s)
+        t0_s = max(max(0.0, float(spec.get("start", 0.0))), local_t - tail_s)
         for t_s in np.linspace(t0_s, local_t, n_pts):
             st = eval_actor(actor, float(t_s), actors_map, sprites_meta, H, W=W)
-            if not st["visible"]:
-                continue
-            sx, sy = world_to_screen(st["wx"], st["wy"], cam, W, H)
-            pts.append((sx, sy + st["yoff"]))
+            if st["visible"]:
+                sx, sy = world_to_screen(st["wx"], st["wy"], cam, W, H)
+                pts.append((sx, sy + st["yoff"]))
     else:
         p0, p1 = spec.get("p0"), spec.get("p1")
         if not p0 or not p1:
             return
-        t0 = float(spec.get("start", 0.0))
-        t1 = float(spec.get("end", t0 + 1.0))
+        t0, t1 = float(spec.get("start", 0.0)), float(spec.get("end", 1.0))
         if local_t > t1 + tail_s:
             return
-        t0_s = max(t0, local_t - tail_s)
-        t1_s = min(t1, local_t)
+        t0_s, t1_s = max(t0, local_t - tail_s), min(t1, local_t)
         if t1_s <= t0_s:
             return
         ease_fn = EASES.get(spec.get("ease", "ease_out_cubic"), ease_out_cubic)
         for t_s in np.linspace(t0_s, t1_s, n_pts):
-            u = c01((float(t_s) - t0) / max(t1 - t0, 1e-6))
-            wx, wy = _bez(p0, spec.get("ctrl"), p1, ease_fn(u))
+            wx, wy = _bez(p0, spec.get("ctrl"), p1, ease_fn(c01((float(t_s) - t0) / max(t1 - t0, 1e-6))))
             pts.append(world_to_screen(wx, wy, cam, W, H))
-
-    if len(pts) < 2:
+    if len(pts) < 2 or max(math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) for p in pts[1:]) < 1.0:
         return
-    if max(math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) for p in pts[1:]) < 1.0:
-        return
-
     col = np.array(hex2rgb(spec.get("color", "#111111")), np.float32)
     max_w = max(2, int(round(spec.get("width_px", 5) * (H / 720.0))))
     max_a = float(spec.get("alpha", 0.78))
@@ -332,18 +334,15 @@ def draw_trail(canvas, spec, local_t, cam, actors_map, sprites_meta, W, H):
         seg_w = max(1, int(round(max_w * (0.25 + 0.75 * frac))))
         seg_a = max_a * (frac ** 1.3)
         pad = seg_w + 2
-        x0 = max(0, int(min(p_a[0], p_b[0])) - pad)
-        x1 = min(W, int(max(p_a[0], p_b[0])) + pad + 1)
-        y0 = max(0, int(min(p_a[1], p_b[1])) - pad)
-        y1 = min(H, int(max(p_a[1], p_b[1])) + pad + 1)
+        x0, x1 = max(0, int(min(p_a[0], p_b[0])) - pad), min(W, int(max(p_a[0], p_b[0])) + pad + 1)
+        y0, y1 = max(0, int(min(p_a[1], p_b[1])) - pad), min(H, int(max(p_a[1], p_b[1])) + pad + 1)
         if x1 <= x0 or y1 <= y0:
             continue
         m = np.zeros((y1 - y0, x1 - x0), np.uint8)
         cv2.line(m, (int(round(p_a[0] - x0)), int(round(p_a[1] - y0))),
                  (int(round(p_b[0] - x0)), int(round(p_b[1] - y0))), 255, seg_w, cv2.LINE_AA)
         k = (m.astype(np.float32) / 255.0 * seg_a)[..., None]
-        reg = canvas[y0:y1, x0:x1].astype(np.float32)
-        canvas[y0:y1, x0:x1] = (reg * (1 - k) + col * k).astype(np.uint8)
+        canvas[y0:y1, x0:x1] = (canvas[y0:y1, x0:x1].astype(np.float32) * (1 - k) + col * k).astype(np.uint8)
 
 
 def draw_rain(canvas, t, spec, seed=3):
@@ -366,7 +365,6 @@ def draw_rain(canvas, t, spec, seed=3):
 
 
 def draw_bars(canvas, spec, t):
-    """Minimal growing bar chart. spec: values (0..1), labels (1-3 words), pos, size, color, accent_index, accent."""
     H, W = canvas.shape[:2]
     u = ease_out_cubic((t - spec["at"]) / spec.get("dur", 1.0))
     if t < spec["at"] or t > spec["at"] + spec.get("dur", 1.0) + spec.get("hold", 2.0):
@@ -374,10 +372,8 @@ def draw_bars(canvas, spec, t):
     cx, cy = spec.get("pos", [0.5, 0.6])
     w, h = spec.get("size", [0.4, 0.3])
     vals = spec["values"]
-    n = len(vals)
-    bw = w * W / (n * 1.5)
-    base_y = int((cy + h / 2) * H)
-    x_left = int((cx - w / 2) * W)
+    bw = w * W / (len(vals) * 1.5)
+    base_y, x_left = int((cy + h / 2) * H), int((cx - w / 2) * W)
     for i, v in enumerate(vals):
         col = spec.get("accent") if i == spec.get("accent_index", -1) else spec.get("color", "#111111")
         bh = int(v * h * H * u)
@@ -394,7 +390,6 @@ _font_cache = {}
 def get_font(path, px):
     key = (path, px)
     if key not in _font_cache:
-        import os
         candidates = [
             path,
             r"C:\Windows\Fonts\arialbd.ttf",
@@ -425,23 +420,11 @@ def _to_rgba(col, default_alpha=255):
 
 
 def render_text(
-    text,
-    font_path,
-    px,
-    color="#111111",
-    accent_word=None,
-    accent="#C62828",
-    active_color="#C89B3C",
-    active_stroke_fill="#111111",
-    highlight_stroke_fill=None,
-    chip=None,
-    active_idx=None,
-    highlight_words=None,
-    stroke_fill=None,
-    stroke_width=None,
-    highlight_scale=1.10,
+    text, font_path, px, color="#111111", accent_word=None, accent="#C62828",
+    active_color="#C89B3C", active_stroke_fill="#111111", highlight_stroke_fill=None,
+    chip=None, active_idx=None, highlight_words=None, stroke_fill=None,
+    stroke_width=None, highlight_scale=1.10,
 ):
-    """Pre-render once: bold text with thick outer outline, separate active_color vs highlight_words (<=1.10x). Returns premultiplied RGBA."""
     font = get_font(font_path, px)
     hl_scale = min(1.10, max(1.0, float(highlight_scale or 1.0)))
     hl_px = max(px, int(round(px * hl_scale)))
@@ -452,23 +435,20 @@ def render_text(
 
     hl_set = set()
     for hw in (highlight_words or []):
-        if not hw:
-            continue
-        for tok in str(hw).split():
-            norm = tok.strip(".,!?;:\"'").upper()
-            if norm:
-                hl_set.add(norm)
+        if hw:
+            for tok in str(hw).split():
+                norm = tok.strip(".,!?;:\"'").upper()
+                if norm:
+                    hl_set.add(norm)
     if accent_word:
         for tok in str(accent_word).split():
             norm = tok.strip(".,!?;:\"'").upper()
             if norm:
                 hl_set.add(norm)
 
-    word_fonts = []
-    widths = []
-    for idx, w in enumerate(words):
-        w_norm = w.strip(".,!?;:\"'").upper()
-        is_hl = (w_norm in hl_set)
+    word_fonts, widths = [], []
+    for w in words:
+        is_hl = w.strip(".,!?;:\"'").upper() in hl_set
         f_use = font_hl if is_hl else font
         word_fonts.append((f_use, is_hl))
         widths.append(f_use.getlength(w))
@@ -477,8 +457,7 @@ def render_text(
     total = int(math.ceil(sum(widths) + space * (len(words) - 1)))
     asc, desc = font.getmetrics()
     asc_hl, desc_hl = font_hl.getmetrics()
-    max_asc = max(asc, asc_hl)
-    max_desc = max(desc, desc_hl)
+    max_asc, max_desc = max(asc, asc_hl), max(desc, desc_hl)
 
     sw_base = max(2, int(px * 0.10)) if stroke_width is None else int(stroke_width)
     sw = sw_base if stroke_fill is not None else 0
@@ -489,8 +468,7 @@ def render_text(
     if chip is not None:
         d.rounded_rectangle([0, 0, img.width - 1, img.height - 1], radius=int(px * 0.25), fill=chip)
 
-    color_rgba = _to_rgba(color, 255)
-    accent_rgba = _to_rgba(accent, 255)
+    color_rgba, accent_rgba = _to_rgba(color, 255), _to_rgba(accent, 255)
     active_rgba = _to_rgba(active_color, 255) if active_color is not None else accent_rgba
     sf_rgba = _to_rgba(stroke_fill, 255) if stroke_fill is not None else None
     act_sf_rgba = _to_rgba(active_stroke_fill, 255) if active_stroke_fill is not None else sf_rgba
@@ -500,17 +478,11 @@ def render_text(
     for idx, (w, wd, (f_use, is_hl)) in enumerate(zip(words, widths, word_fonts)):
         is_active = (active_idx is not None and idx == active_idx)
         if is_hl:
-            fill = accent_rgba
-            w_sf = hl_sf_rgba
-            w_sw = sw_base if w_sf is not None else 0
+            fill, w_sf, w_sw = accent_rgba, hl_sf_rgba, (sw_base if hl_sf_rgba is not None else 0)
         elif is_active:
-            fill = active_rgba
-            w_sf = act_sf_rgba
-            w_sw = sw_base if w_sf is not None else 0
+            fill, w_sf, w_sw = active_rgba, act_sf_rgba, (sw_base if act_sf_rgba is not None else 0)
         else:
-            fill = color_rgba
-            w_sf = sf_rgba
-            w_sw = sw
+            fill, w_sf, w_sw = color_rgba, sf_rgba, sw
         f_asc, _ = f_use.getmetrics()
         y_w = pad + (max_asc - f_asc)
         if w_sf is not None and w_sw > 0:
@@ -524,12 +496,10 @@ def render_text(
 
 
 def subtitle_pose(t_since, dur, style="normal"):
-    """(scale, alpha) for unified subtitles: crisp zero-fade alpha=1.0 with snappy 0.06s pop for 'normal'."""
     if t_since < 0 or t_since > dur:
         return None
     p = ease_out_back(t_since / 0.06)
-    scale = 0.92 + 0.08 * p
-    return scale, 1.0
+    return 0.92 + 0.08 * p, 1.0
 
 
 # ------------------------------------------------------------------ transitions
@@ -538,7 +508,6 @@ def tr_crossfade(a, b, u):
 
 
 def tr_wipe(a, b, u, band=None):
-    """Dark-edge directional wipe, left -> right."""
     H, W = a.shape[:2]
     band = band or max(8, W // 90)
     x = int(ease_in_out_cubic(u) * (W + band))
@@ -551,7 +520,6 @@ def tr_wipe(a, b, u, band=None):
 
 
 def tr_pan(a, b, u):
-    """Endless-paper rightward camera pan: outgoing slides left, incoming enters from the right."""
     H, W = a.shape[:2]
     off = int(ease_in_out_cubic(u) * W)
     out = np.empty_like(a)
@@ -561,14 +529,11 @@ def tr_pan(a, b, u):
 
 
 def tr_whip_pan(a, b, u, blur_k=21):
-    """Snappy horizontal whip-pan with 1D directional motion blur (~0.12s)."""
     H, W = a.shape[:2]
-    e = ease_in_out_cubic(u)
-    off = int(e * W)
+    off = int(ease_in_out_cubic(u) * W)
     out = np.empty_like(a)
     out[:, :W - off] = a[:, off:]
     out[:, W - off:] = b[:, :off]
-    # Peak motion blur at mid-transition (u = 0.5)
     strength = math.sin(math.pi * c01(u))
     k = max(3, int(round(blur_k * strength)) | 1)
     if k >= 3 and strength > 0.15:
@@ -579,28 +544,19 @@ def tr_whip_pan(a, b, u, blur_k=21):
 
 
 def tr_blur_cut(a, b, u, max_blur=35):
-    """Heavy rack-focus Gaussian blur cut (curiousmotionz signature chapter/beat transition)."""
     u = c01(u)
     strength = math.sin(math.pi * u)
     k = max(3, int(round(max_blur * strength)) | 1)
-    # Rapid crossfade centered at peak blur
     blend = ease_in_out_cubic(c01((u - 0.30) / 0.40))
-    if blend <= 0.01:
-        out = a
-    elif blend >= 0.99:
-        out = b
-    else:
-        out = cv2.addWeighted(a, 1.0 - blend, b, blend, 0)
+    out = a if blend <= 0.01 else (b if blend >= 0.99 else cv2.addWeighted(a, 1.0 - blend, b, blend, 0))
     if k >= 3 and strength > 0.10:
         out = cv2.GaussianBlur(out, (k, k), 0)
     return out
 
 
 def tr_whip_blur(a, b, u, blur_k=27):
-    """Snappy vertical whip-up transition with 1D vertical motion blur."""
     H, W = a.shape[:2]
-    e = ease_in_out_cubic(c01(u))
-    off = int(e * H)
+    off = int(ease_in_out_cubic(c01(u)) * H)
     out = np.empty_like(a)
     if off < H:
         out[:H - off, :] = a[off:, :]
@@ -613,7 +569,6 @@ def tr_whip_blur(a, b, u, blur_k=27):
         kernel[:, 0] = 1.0 / k
         out = cv2.filter2D(out, -1, kernel)
     return out
-
 
 
 def _zoom_crop(img, sc):
@@ -630,38 +585,30 @@ def _zoom_crop(img, sc):
 
 
 def tr_zoom_in(a, b, u):
-    """Smooth punch zoom-in transition from scene a into scene b."""
     e = ease_in_out_cubic(c01(u))
     return cv2.addWeighted(_zoom_crop(a, 1.0 + 0.45 * e), 1.0 - e, _zoom_crop(b, 0.88 + 0.12 * e), e, 0.0)
 
 
 def tr_zoom_out(a, b, u):
-    """Smooth pull-out transition from scene a into scene b."""
     e = ease_in_out_cubic(c01(u))
     return cv2.addWeighted(_zoom_crop(a, 1.0 - 0.14 * e), 1.0 - e, _zoom_crop(b, 1.25 - 0.25 * e), e, 0.0)
 
 
 def tr_flash_cut(a, b, u):
-    """Punchy white strobe flash-cut (paparazzi / shock beat handoff)."""
     u = c01(u)
     base = a if u < 0.5 else b
     flash = math.sin(math.pi * u) ** 1.4
-    white = np.full_like(base, 255)
-    return cv2.addWeighted(base, 1.0 - 0.92 * flash, white, 0.92 * flash, 0.0)
+    return cv2.addWeighted(base, 1.0 - 0.92 * flash, np.full_like(base, 255), 0.92 * flash, 0.0)
 
 
 def tr_paper_rip(a, b, u):
-    """Jagged editorial paper-tear wipe revealing scene b."""
     H, W = a.shape[:2]
     e = ease_in_out_cubic(c01(u))
     ys = np.arange(H, dtype=np.float32)
-    jagged = (np.sin(ys * 0.09) * 14.0 + np.sin(ys * 0.23 + 1.1) * 7.0 + np.cos(ys * 0.41) * 4.0)
-    seam = e * (W + 40.0) - 20.0 + jagged
+    seam = e * (W + 40.0) - 20.0 + (np.sin(ys * 0.09) * 14.0 + np.sin(ys * 0.23 + 1.1) * 7.0 + np.cos(ys * 0.41) * 4.0)
     xs = np.arange(W, dtype=np.float32)[None, :]
-    mask_b = xs < seam[:, None]
     out = a.copy()
-    out[mask_b] = b[mask_b]
-    # Crisp torn-paper white edge highlight
+    out[xs < seam[:, None]] = b[xs < seam[:, None]]
     edge = np.abs(xs - seam[:, None]) < 5.0
     out[edge] = np.clip(out[edge].astype(np.int32) + 65, 0, 255).astype(np.uint8)
     return out
@@ -682,7 +629,6 @@ TRANSITIONS = {
 
 
 def apply_plate_fx(img, plate_fx):
-    """Apply optional background blur and soothing day/dusk/night tint to Layer 1 plate."""
     if not plate_fx:
         return img
     out = img.copy()
@@ -692,30 +638,21 @@ def apply_plate_fx(img, plate_fx):
         out = cv2.GaussianBlur(out, (k, k), 0)
     tint = plate_fx.get("tint")
     if tint:
-        presets = {
-            "dusk": (1.06, 0.92, 0.84),
-            "night": (0.68, 0.74, 0.90),
-            "warm": (1.05, 1.01, 0.92),
-            "cool": (0.92, 0.97, 1.06),
-        }
+        presets = {"dusk": (1.06, 0.92, 0.84), "night": (0.68, 0.74, 0.90), "warm": (1.05, 1.01, 0.92), "cool": (0.92, 0.97, 1.06)}
         if isinstance(tint, str) and tint.lower() in presets:
-            mult = np.array(presets[tint.lower()], dtype=np.float32)
-            out = np.clip(out.astype(np.float32) * mult, 0, 255).astype(np.uint8)
+            out = np.clip(out.astype(np.float32) * np.array(presets[tint.lower()], dtype=np.float32), 0, 255).astype(np.uint8)
         elif isinstance(tint, str) and tint.startswith("#"):
-            tcol = np.array(hex2rgb(tint), dtype=np.float32)
             amt = float(plate_fx.get("tint_alpha", 0.22))
-            out = np.clip(out.astype(np.float32) * (1.0 - amt) + tcol * amt, 0, 255).astype(np.uint8)
+            out = np.clip(out.astype(np.float32) * (1.0 - amt) + np.array(hex2rgb(tint), dtype=np.float32) * amt, 0, 255).astype(np.uint8)
     return out
 
 
 def cam_shake_offset(shakes, local_t, H):
-    """Compute (dx_norm, dy_norm) camera shake offset from timestamped camera.shakes[]."""
     if not shakes:
         return 0.0, 0.0
     dx, dy = 0.0, 0.0
     for idx, sh in enumerate(shakes):
-        at = float(sh.get("at", 0.0))
-        dur = max(0.05, float(sh.get("dur", 0.22)))
+        at, dur = float(sh.get("at", 0.0)), max(0.05, float(sh.get("dur", 0.22)))
         tau = local_t - at
         if 0.0 <= tau <= dur:
             decay = 1.0 - (tau / dur)
@@ -725,7 +662,7 @@ def cam_shake_offset(shakes, local_t, H):
     return dx, dy
 
 
-# ------------------------------------------------------------------ actor motion
+# ------------------------------------------------------------------ actor motion (v2)
 def _bez(p0, c, p1, e):
     if c is None:
         return lerp(p0[0], p1[0], e), lerp(p0[1], p1[1], e)
@@ -744,16 +681,87 @@ def _bez_len(p0, c, p1, steps=10):
     return total
 
 
+def eval_z_perspective_path(a: dict, t_local: float, dur: float | None = None) -> dict:
+    """Exponential perspective foreshortening along Z-axis vanishing-point roads."""
+    t0 = float(a.get("t0", 0.0))
+    t1 = float(a.get("t1", dur if dur is not None else t0 + 1.0))
+    u = c01((t_local - t0) / max(t1 - t0, 1e-6))
+    ease_fn = EASES.get(a.get("ease", "linear"), ease_linear)
+    e = ease_fn(u)
+    p0 = a.get("p0") or a.get("start_xy") or [0.5, 0.5]
+    p1 = a.get("p1") or a.get("end_xy") or p0
+    s0 = max(1e-4, float(a.get("s0", a.get("start_scale", 0.35))))
+    s1 = max(1e-4, float(a.get("s1", a.get("end_scale", 1.15))))
+    scale = s0 * ((s1 / s0) ** e)
+    p_u = (scale - s0) / max(s1 - s0, 1e-5) if abs(s1 - s0) > 1e-4 else e
+    wx = float(p0[0]) + (float(p1[0]) - float(p0[0])) * p_u
+    wy = float(p0[1]) + (float(p1[1]) - float(p0[1])) * p_u
+    return {"wx": wx, "wy": wy, "scale": scale, "moving": 0.0 < u < 1.0, "u": u}
+
+
+def eval_sprite_sheet_actor(a: dict, t_local: float, n_frames: int) -> dict:
+    """
+    Unified N-frame SPRITE_SHEET evaluator for human walking, talking, and gesturing.
+    Supports either velocity-based travel (wx/wy + vx/vy + ramp_s) OR path-based (p0/p1/t0/t1).
+    """
+    n = max(1, int(n_frames))
+    fps = float(a.get("sprite_fps", a.get("fps", 9.0)))
+    loop_mode = str(a.get("loop", "cycle")).lower()
+    raw_idx = int(math.floor(max(0.0, t_local) * fps))
+
+    if loop_mode == "pingpong" and n > 1:
+        period = 2 * (n - 1)
+        m = raw_idx % period
+        frame_idx = m if m < n else period - m
+    elif loop_mode == "once":
+        frame_idx = min(raw_idx, n - 1)
+    else:
+        frame_idx = raw_idx % n
+
+    p0, p1 = a.get("p0"), a.get("p1")
+    if p0 and p1:
+        t0, t1 = float(a.get("t0", 0.0)), float(a.get("t1", 1.0))
+        u = c01((t_local - t0) / max(t1 - t0, 1e-6))
+        e = EASES.get(a.get("ease", "linear"), ease_linear)(u)
+        wx, wy = _bez(p0, a.get("ctrl"), p1, e)
+        scale = lerp(float(a.get("s0", a.get("scale", 1.0))), float(a.get("s1", a.get("scale", 1.0))), e)
+        moving = 0.0 < u < 1.0
+    else:
+        vx, vy = float(a.get("vx", 0.0)), float(a.get("vy", 0.0))
+        ramp_s = max(0.0, float(a.get("ramp_s", 0.25)))
+        if ramp_s > 0.0 and t_local < ramp_s:
+            u_r = c01(t_local / ramp_s)
+            dist_t = ramp_s * (u_r ** 3 - 0.5 * (u_r ** 4))
+        else:
+            dist_t = max(0.0, t_local - 0.5 * ramp_s)
+        wx = float(a.get("wx", 0.5)) + vx * dist_t
+        wy = float(a.get("wy", 0.84)) + vy * dist_t
+        scale = float(a.get("scale", 1.0))
+        moving = (abs(vx) > 1e-5 or abs(vy) > 1e-5 or n > 1)
+
+    return {
+        "frame": frame_idx,
+        "wx": wx,
+        "wy": wy,
+        "scale": scale,
+        "flip": bool(a.get("flip_x", a.get("flip", False))),
+        "moving": moving,
+    }
+
+
 def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
-    """Per-frame state of one actor at scene-local time t. Returns dict (visible False -> skip)."""
     cls = a["class"]
     px = H / 720.0
-    st = dict(wx=a.get("wx", 0.5), wy=a.get("wy", 0.5), scale=a.get("scale", 1.0), sx=1.0, sy=1.0,
-              angle=a.get("angle", 0.0), yoff=0.0, rise_frac=0.0, alpha=1.0, flip=bool(a.get("flip", False)),
-              frame=0, visible=True, shadow_k=1.0, moving=False, disint=None, land_t=None,
-              sprite_override=None, anchor_override=None, clip_ground=False,
-              cam_layer_override=None, tint=a.get("tint"))
+    st = dict(
+        wx=a.get("wx", 0.5), wy=a.get("wy", 0.5), scale=a.get("scale", 1.0), sx=1.0, sy=1.0,
+        angle=a.get("angle", 0.0), yoff=0.0, rise_frac=0.0, alpha=1.0,
+        flip=bool(a.get("flip_x", a.get("flip", False))), frame=0, visible=True,
+        shadow_k=1.0, moving=False, disint=None, land_t=None,
+        sprite_override=None, anchor_override=None, clip_ground=False,
+        cam_layer_override=None, tint=a.get("tint"),
+    )
     spr = sprites.get(a.get("sprite"), {})
+
     if cls == "STATIC_WORLD":
         pass
     elif cls in ("FORMATION_ENTER", "FORMATION_DROP"):
@@ -768,19 +776,14 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             u = (t - t0) / max(D, 1e-4)
             if style == "drop_in":
                 if u < 1:
-                    st.update(yoff=-180 * px * (1 - u * u), sx=1 - 0.03 * u, sy=1 + 0.06 * u,
-                              alpha=min(1.0, u * 6), shadow_k=u * u)
+                    st.update(yoff=-180 * px * (1 - u * u), sx=1 - 0.03 * u, sy=1 + 0.06 * u, alpha=min(1.0, u * 6), shadow_k=u * u)
                 else:
                     tau = t - t0 - D
                     s = math.exp(-8 * tau) * math.cos(18 * tau)
                     st.update(sx=1 + 0.10 * s, sy=1 - 0.12 * s)
             elif style == "rise_up":
                 if u < 1:
-                    e = ease_out_back(u, s=1.15)
-                    st["rise_frac"] = 1.0 - e
-                    st["clip_ground"] = True
-                    st["shadow_k"] = ease_out_cubic(c01(u))
-                    st["alpha"] = min(1.0, u * 8.0)
+                    st.update(rise_frac=1.0 - ease_out_back(u, s=1.15), clip_ground=True, shadow_k=ease_out_cubic(c01(u)), alpha=min(1.0, u * 8.0))
                 else:
                     tau = t - t0 - D
                     s = math.exp(-9 * tau) * math.cos(16 * tau)
@@ -788,39 +791,28 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             elif style == "paper_unfold":
                 st["anchor_override"] = [0.5, 1.0]
                 if u < 1:
-                    e = ease_out_back(u, s=1.45)
-                    st["sy"] = max(0.02, e)
-                    st["sx"] = 1.0 + 0.04 * (1.0 - c01(u))
-                    st["alpha"] = min(1.0, u * 5.0)
-                    st["shadow_k"] = c01(u)
+                    st.update(sy=max(0.02, ease_out_back(u, s=1.45)), sx=1.0 + 0.04 * (1.0 - c01(u)), alpha=min(1.0, u * 5.0), shadow_k=c01(u))
                 else:
                     tau = t - t0 - D
-                    s = math.exp(-9 * tau) * math.cos(16 * tau)
-                    st["sy"] = 1.0 - 0.04 * s
+                    st["sy"] = 1.0 - 0.04 * math.exp(-9 * tau) * math.cos(16 * tau)
             elif style == "slide_in":
                 side = a.get("from_side", "left")
                 start_wx = -0.22 if side == "left" else 1.22
                 if u < 1:
                     e = ease_out_cubic(u)
                     st["wx"] = lerp(start_wx, a.get("wx", 0.5), e)
-                    tilt_sign = 1.0 if side == "left" else -1.0
-                    st["angle"] += tilt_sign * 5.0 * (1.0 - e) * math.sin(math.pi * c01(u))
+                    st["angle"] += (1.0 if side == "left" else -1.0) * 5.0 * (1.0 - e) * math.sin(math.pi * c01(u))
                     st["shadow_k"] = e
             elif style == "pop_scale":
                 if u < 1:
                     e = max(0.02, ease_out_back(u, s=1.8))
-                    st["sx"] = e
-                    st["sy"] = e
-                    st["alpha"] = min(1.0, u * 6.0)
-                    st["shadow_k"] = c01(e)
+                    st.update(sx=e, sy=e, alpha=min(1.0, u * 6.0), shadow_k=c01(e))
     elif cls == "POSE_SEQUENCE":
         poses = sorted(a.get("poses") or [], key=lambda p: p.get("at", 0.0))
-        active_pose = None
+        active_pose = poses[0] if poses else None
         for p in poses:
             if t >= p.get("at", 0.0):
                 active_pose = p
-        if active_pose is None and poses:
-            active_pose = poses[0]
         if active_pose:
             if active_pose.get("sprite"):
                 st["sprite_override"] = active_pose["sprite"]
@@ -829,42 +821,34 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             tau = t - active_pose.get("at", 0.0)
             if 0.0 <= tau <= 0.10:
                 s_pop = math.sin(math.pi * (tau / 0.10))
-                st["sx"] = 1.0 + 0.07 * s_pop
-                st["sy"] = 1.0 - 0.06 * s_pop
-        st["yoff"] += 2.0 * px * math.sin(2 * math.pi * 0.55 * t + a.get("phase", 0.0))
+                st["sx"] = 1.0 + 0.05 * s_pop
+                st["sy"] = 1.0 - 0.04 * s_pop
+    elif cls == "SPRITE_SHEET":
+        n_fr = int(spr.get("frame_count") or len(spr.get("frames") or []) or a.get("frame_count", 8))
+        ss = eval_sprite_sheet_actor(a, t, n_fr)
+        st.update(frame=ss["frame"], wx=ss["wx"], wy=ss["wy"], scale=ss["scale"], flip=ss["flip"], moving=ss["moving"])
+        if a.get("exit_after") and a.get("t1") is not None and t >= float(a["t1"]):
+            st["visible"] = False
     elif cls == "STEP_WALK":
         p0, p1 = a.get("p0"), a.get("p1")
         walk_sprites = a.get("walk_sprites") or ([a["sprite"]] if a.get("sprite") else [])
         if p0 and p1:
             t0, t1 = float(a.get("t0", 0.0)), float(a.get("t1", 1.0))
             u = c01((t - t0) / max(t1 - t0, 1e-6))
-            ease_fn = EASES.get(a.get("ease", "linear"), ease_linear)
-            e = ease_fn(u)
+            e = EASES.get(a.get("ease", "linear"), ease_linear)(u)
             st["wx"], st["wy"] = _bez(p0, a.get("ctrl"), p1, e)
             st["scale"] = lerp(a.get("s0", st["scale"]), a.get("s1", st["scale"]), e)
             st["moving"] = 0 < u < 1
-            total_len = max(1e-4, _bez_len(p0, a.get("ctrl"), p1))
-            dist = total_len * e
+            dist = max(1e-4, _bez_len(p0, a.get("ctrl"), p1)) * e
             stride = max(1e-4, float(a.get("stride", 0.08)))
             if walk_sprites:
-                if st["moving"]:
-                    idx = int((dist / stride) * len(walk_sprites)) % len(walk_sprites)
-                    chosen = walk_sprites[idx]
-                else:
-                    chosen = a.get("idle_sprite") or (walk_sprites[-1] if u >= 1 else walk_sprites[0])
+                chosen = walk_sprites[int((dist / stride) * len(walk_sprites)) % len(walk_sprites)] if st["moving"] else (a.get("idle_sprite") or (walk_sprites[-1] if u >= 1 else walk_sprites[0]))
                 st["sprite_override"] = chosen
                 spr = sprites.get(chosen, spr)
             if st["moving"]:
-                hop_px = float(a.get("hop_px", 5.5))
-                st["yoff"] = -abs(math.sin(math.pi * (dist / max(stride * 0.5, 1e-4)))) * hop_px * px
-            else:
-                st["yoff"] = 1.5 * px * math.sin(2 * math.pi * 0.5 * t + a.get("phase", 0.0))
-            if e < 0.99:
-                nx, ny = _bez(p0, a.get("ctrl"), p1, min(1.0, e + 0.01))
-                dx = nx - st["wx"]
-            else:
-                px_b, py_b = _bez(p0, a.get("ctrl"), p1, max(0.0, e - 0.01))
-                dx = st["wx"] - px_b
+                st["yoff"] = -abs(math.sin(math.pi * (dist / max(stride * 0.5, 1e-4)))) * float(a.get("hop_px", 5.5)) * px
+            nx, _ = _bez(p0, a.get("ctrl"), p1, min(1.0, e + 0.01)) if e < 0.99 else (st["wx"], st["wy"])
+            dx = (nx - st["wx"]) if e < 0.99 else (st["wx"] - _bez(p0, a.get("ctrl"), p1, max(0.0, e - 0.01))[0])
             if abs(dx) > 1e-5 and spr.get("facing") in ("left", "right"):
                 st["flip"] = (dx < 0) == (spr["facing"] == "right")
             if a.get("exit_after") and u >= 1:
@@ -873,18 +857,12 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
         rstyle = a.get("react_style", "bob")
         trig = float(a.get("trigger_at", a.get("enter_at", 0.0)))
         if rstyle == "bob":
-            amp = float(a.get("amp_px", 4.0))
-            freq = float(a.get("freq", 0.8))
-            st["yoff"] += amp * px * math.sin(2 * math.pi * freq * t + a.get("phase", 0.0))
+            st["yoff"] += float(a.get("amp_px", 4.0)) * px * math.sin(2 * math.pi * float(a.get("freq", 0.8)) * t + a.get("phase", 0.0))
         elif rstyle == "beat_pop":
             tau = t - trig
             if 0.0 <= tau <= 0.36:
                 s = math.exp(-10.0 * tau) * math.sin(24.0 * tau)
-                st["sx"] = 1.0 + 0.22 * s
-                st["sy"] = 1.0 + 0.22 * s
-                st["yoff"] -= 5.0 * px * max(0.0, s)
-            else:
-                st["yoff"] += 1.5 * px * math.sin(2 * math.pi * 0.6 * t)
+                st["sx"], st["sy"], st["yoff"] = 1.0 + 0.22 * s, 1.0 + 0.22 * s, st["yoff"] - 5.0 * px * max(0.0, s)
         elif rstyle == "shake":
             sdur = float(a.get("shake_dur", 0.42))
             tau = t - trig
@@ -895,63 +873,53 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
         elif rstyle == "slide_in":
             sdur = float(a.get("enter_dur", a.get("drop_dur", 0.40)))
             side = a.get("from_side", "left")
-            start_wx = -0.20 if side == "left" else 1.20
             if t < trig:
                 st["visible"] = False
             else:
                 u = c01((t - trig) / max(sdur, 1e-4))
                 if u < 1.0:
                     e = ease_out_cubic(u)
-                    st["wx"] = lerp(start_wx, a.get("wx", 0.5), e)
-                    tilt_sign = 1.0 if side == "left" else -1.0
-                    st["angle"] += tilt_sign * 4.5 * (1.0 - e) * math.sin(math.pi * u)
+                    st["wx"] = lerp(-0.20 if side == "left" else 1.20, a.get("wx", 0.5), e)
+                    st["angle"] += (1.0 if side == "left" else -1.0) * 4.5 * (1.0 - e) * math.sin(math.pi * u)
                     st["shadow_k"] = e
-                else:
-                    st["yoff"] += 2.0 * px * math.sin(2 * math.pi * 0.6 * (t - trig))
-    elif cls in ("PATH_MOVE", "SPRITE_SHEET_4"):
+    elif cls == "PATH_MOVE":
         p0, p1 = a.get("p0"), a.get("p1")
         if p0 and p1:
-            t0, t1 = float(a.get("t0", 0.0)), float(a.get("t1", 1.0))
-            u = c01((t - t0) / max(t1 - t0, 1e-6))
-            ease_fn = EASES[a.get("ease", "ease_out_cubic")]
-            e = ease_fn(u)
-            st["wx"], st["wy"] = _bez(p0, a.get("ctrl"), p1, e)
-            st["scale"] = lerp(a.get("s0", st["scale"]), a.get("s1", st["scale"]), e)
-            st["moving"] = 0 < u < 1
-            if st["moving"] and cls == "PATH_MOVE":
-                default_bounce = 0.0 if a.get("orient_to_path") else 1.5
-                st["yoff"] = a.get("bounce_px", default_bounce) * px * math.sin(2 * math.pi * 7 * t)
-            if a.get("exit_after") and u >= 1:
-                st["visible"] = False
-            if "flip" not in a and spr.get("facing") in ("left", "right") and p1[0] != p0[0]:
-                st["flip"] = (p1[0] < p0[0]) == (spr["facing"] == "right")
-            if a.get("orient_to_path"):
-                if e < 0.99:
-                    nx, ny = _bez(p0, a.get("ctrl"), p1, min(1.0, e + 0.01))
-                    dx, dy = nx - st["wx"], ny - st["wy"]
-                else:
-                    px_b, py_b = _bez(p0, a.get("ctrl"), p1, max(0.0, e - 0.01))
-                    dx, dy = st["wx"] - px_b, st["wy"] - py_b
-                dx_px = dx * (W if W is not None else H)
-                dy_px = dy * H
-                if abs(dx_px) > 1e-4 or abs(dy_px) > 1e-4:
-                    facing = spr.get("facing")
-                    if facing == "left":
-                        if dx_px <= 0:
-                            st["flip"] = False
-                            st["angle"] = math.degrees(math.atan2(-dy_px, -dx_px))
-                        else:
-                            st["flip"] = True
-                            st["angle"] = math.degrees(math.atan2(dy_px, dx_px))
+            if str(a.get("motion_axis") or "").upper() == "Z_PERSPECTIVE":
+                zp = eval_z_perspective_path(a, t)
+                st["wx"], st["wy"], st["scale"], st["moving"] = zp["wx"], zp["wy"], zp["scale"], zp["moving"]
+                u = zp["u"]
+                if a.get("exit_after") and u >= 1.0:
+                    st["visible"] = False
+            else:
+                t0, t1 = float(a.get("t0", 0.0)), float(a.get("t1", 1.0))
+                u = c01((t - t0) / max(t1 - t0, 1e-6))
+                e = EASES.get(a.get("ease", "ease_out_cubic"), ease_out_cubic)(u)
+                st["wx"], st["wy"] = _bez(p0, a.get("ctrl"), p1, e)
+                st["scale"] = lerp(a.get("s0", st["scale"]), a.get("s1", st["scale"]), e)
+                st["moving"] = 0 < u < 1
+                if st["moving"]:
+                    default_bounce = 0.0 if a.get("orient_to_path") else 1.5
+                    st["yoff"] = a.get("bounce_px", default_bounce) * px * math.sin(2 * math.pi * 7 * t)
+                if a.get("exit_after") and u >= 1:
+                    st["visible"] = False
+                if "flip" not in a and spr.get("facing") in ("left", "right") and p1[0] != p0[0]:
+                    st["flip"] = (p1[0] < p0[0]) == (spr["facing"] == "right")
+                if a.get("orient_to_path"):
+                    if e < 0.99:
+                        nx, ny = _bez(p0, a.get("ctrl"), p1, min(1.0, e + 0.01))
+                        dx, dy = nx - st["wx"], ny - st["wy"]
                     else:
-                        if dx_px >= 0:
-                            st["flip"] = False
-                            st["angle"] = math.degrees(math.atan2(dy_px, dx_px))
+                        px_b, py_b = _bez(p0, a.get("ctrl"), p1, max(0.0, e - 0.01))
+                        dx, dy = st["wx"] - px_b, st["wy"] - py_b
+                    dx_px, dy_px = dx * (W if W is not None else H), dy * H
+                    if abs(dx_px) > 1e-4 or abs(dy_px) > 1e-4:
+                        if spr.get("facing") == "left":
+                            st["flip"] = dx_px > 0
+                            st["angle"] = math.degrees(math.atan2(dy_px, dx_px) if dx_px > 0 else math.atan2(-dy_px, -dx_px))
                         else:
-                            st["flip"] = True
-                            st["angle"] = math.degrees(math.atan2(-dy_px, -dx_px))
-        if cls == "SPRITE_SHEET_4":
-            st["frame"] = int(t * a.get("fps", 8)) % 4
+                            st["flip"] = dx_px < 0
+                            st["angle"] = math.degrees(math.atan2(-dy_px, -dx_px) if dx_px < 0 else math.atan2(dy_px, dx_px))
     elif cls == "ROTATE_CENTER":
         st["angle"] = a.get("deg_per_sec", 90) * t + a.get("phase", 0)
         par = a.get("parent")
@@ -966,10 +934,8 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
     elif cls == "SWAY_BOTTOM":
         st["angle"] = a.get("amp_deg", 2.0) * math.sin(2 * math.pi * a.get("freq", 0.4) * t + a.get("phase", 0))
     elif cls == "DISINTEGRATE":
-        dstyle = a.get("disint_style", "shatter_fall")
         s_at = float(a.get("start_at", 0.0))
-        st["disint"] = dict(start=s_at, t_rel=t - s_at, style=dstyle,
-                            fold_deg=float(a.get("fold_deg", 18.0)))
+        st["disint"] = dict(start=s_at, t_rel=t - s_at, style=a.get("disint_style", "shatter_fall"), fold_deg=float(a.get("fold_deg", 18.0)))
     elif cls == "KEYFRAME_TRACK":
         keys = sorted(a.get("keys") or [], key=lambda k: k["t"])
         if keys:
@@ -977,21 +943,15 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
                 st["visible"] = False
             elif t <= keys[0]["t"]:
                 k0 = keys[0]
-                st.update(
-                    wx=k0.get("wx", st["wx"]), wy=k0.get("wy", st["wy"]),
-                    scale=k0.get("scale", st["scale"]), sx=k0.get("sx", 1.0), sy=k0.get("sy", 1.0),
-                    angle=k0.get("rot", k0.get("angle", st["angle"])), alpha=k0.get("alpha", 1.0),
-                )
+                st.update(wx=k0.get("wx", st["wx"]), wy=k0.get("wy", st["wy"]), scale=k0.get("scale", st["scale"]),
+                          sx=k0.get("sx", 1.0), sy=k0.get("sy", 1.0), angle=k0.get("rot", k0.get("angle", st["angle"])), alpha=k0.get("alpha", 1.0))
             elif t >= keys[-1]["t"]:
                 k1 = keys[-1]
-                st.update(
-                    wx=k1.get("wx", st["wx"]), wy=k1.get("wy", st["wy"]),
-                    scale=k1.get("scale", st["scale"]), sx=k1.get("sx", 1.0), sy=k1.get("sy", 1.0),
-                    angle=k1.get("rot", k1.get("angle", st["angle"])), alpha=k1.get("alpha", 1.0),
-                )
+                st.update(wx=k1.get("wx", st["wx"]), wy=k1.get("wy", st["wy"]), scale=k1.get("scale", st["scale"]),
+                          sx=k1.get("sx", 1.0), sy=k1.get("sy", 1.0), angle=k1.get("rot", k1.get("angle", st["angle"])), alpha=k1.get("alpha", 1.0))
                 if a.get("idle_bob"):
                     st["yoff"] += float(a["idle_bob"]) * px * math.sin(2 * math.pi * 0.75 * t)
-                if a.get("idle_sway"):
+                if a.get("idle_sway") and a.get("role") != "character":
                     st["angle"] += float(a["idle_sway"]) * math.sin(2 * math.pi * 0.55 * t)
             else:
                 for ka, kb in zip(keys[:-1], keys[1:]):
@@ -1010,7 +970,6 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             if st["alpha"] <= 0.01:
                 st["visible"] = False
 
-    # Composable poses[] overlay on ANY motion class (unlocks simultaneous movement + expression swaps)
     if cls != "POSE_SEQUENCE" and a.get("poses"):
         poses = sorted(a.get("poses") or [], key=lambda p: p.get("at", 0.0))
         if poses:
@@ -1027,31 +986,17 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             if cur_p.get("angle") is not None:
                 st["angle"] += float(cur_p["angle"])
 
-    # Timed tint_at override (e.g., freezing blue ostriches mid-scene)
     if a.get("tint_at") is not None and t < float(a["tint_at"]):
         st["tint"] = None
 
-    # hinge_edge pivot & optional damped pendulum / breaking-chain swing
     hedge = a.get("hinge_edge")
     if hedge:
-        _HINGE_MAP = {
-            "left": [0.0, 0.5],
-            "right": [1.0, 0.5],
-            "top": [0.5, 0.0],
-            "bottom": [0.5, 1.0],
-            "top_left": [0.0, 0.0],
-            "top_right": [1.0, 0.0],
-        }
+        _HINGE_MAP = {"left": [0.0, 0.5], "right": [1.0, 0.5], "top": [0.5, 0.0], "bottom": [0.5, 1.0], "top_left": [0.0, 0.0], "top_right": [1.0, 0.0]}
         if hedge in _HINGE_MAP and st["anchor_override"] is None:
             st["anchor_override"] = _HINGE_MAP[hedge]
-        if a.get("swing_amp_deg"):
-            amp = float(a["swing_amp_deg"])
-            freq = float(a.get("swing_freq", 0.7))
-            damp = float(a.get("swing_damp", 0.0))
-            t_s0 = float(a.get("swing_start", 0.0))
-            if t >= t_s0:
-                tau_s = t - t_s0
-                st["angle"] += amp * math.exp(-damp * tau_s) * math.sin(2.0 * math.pi * freq * tau_s)
+        if a.get("swing_amp_deg") and t >= float(a.get("swing_start", 0.0)):
+            tau_s = t - float(a.get("swing_start", 0.0))
+            st["angle"] += float(a["swing_amp_deg"]) * math.exp(-float(a.get("swing_damp", 0.0)) * tau_s) * math.sin(2.0 * math.pi * float(a.get("swing_freq", 0.7)) * tau_s)
         snap_t = a.get("chain_snap_at")
         if snap_t is not None and t >= float(snap_t):
             tau_sn = t - float(snap_t)
@@ -1059,7 +1004,7 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             target_ang = float(a.get("snap_angle_deg", -28.0 if a.get("snap_side", "left") == "left" else 28.0))
             st["angle"] += target_ang * (1.0 - math.exp(-4.5 * tau_sn) * math.cos(10.0 * tau_sn))
 
-    # Generic attach_to parent pinning (full transform + camera-layer lock, cycle-guarded)
+    # Parent pinning (cycle-guarded; render.py overrides Layer 2 head coordinates with exact live collar weld)
     att = a.get("attach_to")
     if att and isinstance(att, dict) and att.get("id") in actors and att["id"] != a.get("id"):
         vis = set(_visited) if _visited is not None else set()
@@ -1079,8 +1024,7 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
                 p_asp = float(p_meta.get("aspect") or ((p_sz[0] / max(float(p_sz[1]), 1.0)) if (isinstance(p_sz, (list, tuple)) and len(p_sz) == 2) else 0.75))
                 p_anc = parent_actor.get("anchor") or p_meta.get("anchor") or [0.5, 1.0]
                 canvas_asp = (H / float(W)) if (W and H) else (1920.0 / 1080.0)
-                bw_wx = p_wh * p_asp * canvas_asp
-                base_ox = (float(nx) - float(p_anc[0])) * bw_wx
+                base_ox = (float(nx) - float(p_anc[0])) * p_wh * p_asp * canvas_asp
                 default_pad = max(0.036, 0.095 * p_wh)
                 base_oy = (float(ny) - float(p_anc[1])) * p_wh + float(att.get("neck_pad", default_pad))
                 ox = (-base_ox if ps["flip"] else base_ox) * ps["scale"] * ps["sx"]
@@ -1092,27 +1036,18 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             if att.get("inherit_angle", True) and abs(ps["angle"]) > 0.01:
                 rad = math.radians(ps["angle"])
                 ca, sa = math.cos(rad), math.sin(rad)
-                # Correct for aspect ratio when rotating normalized world offsets
                 asp = (W / float(H)) if (W and H) else 1.0
                 ox_px = ox * asp
-                rx = ox_px * ca - oy * sa
-                ry = ox_px * sa + oy * ca
-                ox, oy = rx / max(asp, 1e-6), ry
+                ox, oy = (ox_px * ca - oy * sa) / max(asp, 1e-6), (ox_px * sa + oy * ca)
                 st["angle"] += ps["angle"]
-            st["wx"] = ps["wx"] + ox
-            st["wy"] = ps["wy"] + oy
-            st["yoff"] += ps["yoff"]
+            st["wx"], st["wy"], st["yoff"] = ps["wx"] + ox, ps["wy"] + oy, st["yoff"] + ps["yoff"]
             if att.get("inherit_scale", True):
                 st["scale"] *= ps["scale"]
             if att.get("inherit_alpha", True):
                 st["alpha"] *= ps["alpha"]
             st["visible"] = st["visible"] and ps["visible"]
             if att.get("lock_camera", True):
-                st["cam_layer_override"] = (
-                    ps["cam_layer_override"]
-                    if ps.get("cam_layer_override") is not None
-                    else parent_actor.get("layer", 1)
-                )
+                st["cam_layer_override"] = ps["cam_layer_override"] if ps.get("cam_layer_override") is not None else parent_actor.get("layer", 1)
     return st
 
 
@@ -1123,18 +1058,11 @@ def chunk_params(a, seed):
     out = []
     for j in range(rows):
         for i in range(cols):
-            cx_f = (i + 0.5) / cols - 0.5
-            cy_f = (j + 0.5) / rows - 0.5
-            if dstyle == "scatter_out" or a.get("order", "top_down") == "center_out":
-                d = math.hypot(cx_f, cy_f) / 0.71
-            else:
-                d = (j + rng.uniform(0, 0.6)) / max(rows, 1)
+            cx_f, cy_f = (i + 0.5) / cols - 0.5, (j + 0.5) / rows - 0.5
+            d = (math.hypot(cx_f, cy_f) / 0.71) if (dstyle == "scatter_out" or a.get("order", "top_down") == "center_out") else ((j + rng.uniform(0, 0.6)) / max(rows, 1))
             mag = max(0.08, math.hypot(cx_f, cy_f))
-            rx = (cx_f / mag) * rng.uniform(0.22, 0.45)
-            ry = (cy_f / mag) * rng.uniform(0.22, 0.45) - 0.12
-            out.append(dict(i=i, j=j, delay=c01(d) * DISINT_SPREAD,
-                            omega=rng.choice([-1, 1]) * rng.uniform(45, 120),
-                            vx=rng.uniform(-0.06, 0.06), rx=rx, ry=ry))
+            out.append(dict(i=i, j=j, delay=c01(d) * DISINT_SPREAD, omega=rng.choice([-1, 1]) * rng.uniform(45, 120),
+                            vx=rng.uniform(-0.06, 0.06), rx=(cx_f / mag) * rng.uniform(0.22, 0.45), ry=(cy_f / mag) * rng.uniform(0.22, 0.45) - 0.12))
     return cols, rows, out
 
 
@@ -1142,30 +1070,24 @@ def draw_disint(canvas, spr, ax, ay, bx, by, t_rel, grid_params, H, W, style="sh
     cols, rows, params = grid_params
     h, w = spr.shape[:2]
     if style == "collapse_fold":
-        total = DISINT_SPREAD * 0.5 + DISINT_FALL * 0.85
-        u = c01(t_rel / max(total, 1e-4))
+        u = c01(t_rel / max(DISINT_SPREAD * 0.5 + DISINT_FALL * 0.85, 1e-4))
         alpha = 1.0 - c01((u - 0.72) / 0.28)
         if alpha <= 0.0:
             return
         e = ease_in_cubic(u)
-        sy = max(0.03, 1.0 - e)
-        tilt = fold_deg * e
-        img, ax2, ay2 = xform(spr, w, h, [ax / max(w, 1), ay / max(h, 1)], angle=tilt, sx=1.0, sy=sy)
+        img, ax2, ay2 = xform(spr, w, h, [ax / max(w, 1), ay / max(h, 1)], angle=fold_deg * e, sx=1.0, sy=max(0.03, 1.0 - e))
         blit(canvas, img, bx - ax2, by - ay2, alpha=alpha)
         if 0.15 <= u <= 0.98:
             draw_puff(canvas, bx, by, (u - 0.15) / 0.83, size_px=max(16, w * 0.32), seed=seed)
         return
-
     xtl, ytl = bx - ax, by - ay
     g = (1.1 if style == "scatter_out" else 2.4) * H
     for p in params:
-        x0, x1 = int(p["i"] * w / cols), int((p["i"] + 1) * w / cols)
-        y0, y1 = int(p["j"] * h / rows), int((p["j"] + 1) * h / rows)
+        x0, x1, y0, y1 = int(p["i"] * w / cols), int((p["i"] + 1) * w / cols), int(p["j"] * h / rows), int((p["j"] + 1) * h / rows)
         piece = spr[y0:y1, x0:x1]
         if piece.shape[0] == 0 or piece.shape[1] == 0 or piece[..., 3].max() == 0:
             continue
-        delay = p["delay"] * (0.35 if style == "scatter_out" else 1.0)
-        tau = t_rel - delay
+        tau = t_rel - p["delay"] * (0.35 if style == "scatter_out" else 1.0)
         if tau <= 0:
             blit(canvas, piece, xtl + x0, ytl + y0)
             continue
@@ -1174,12 +1096,8 @@ def draw_disint(canvas, spr, ax, ay, bx, by, t_rel, grid_params, H, W, style="sh
             continue
         cx, cy = (x1 - x0) / 2, (y1 - y0) / 2
         img, (ax2, ay2) = rotate_pm(piece, p["omega"] * tau, (cx, cy))
-        if style == "scatter_out":
-            dx_px = p["rx"] * W * tau
-            dy_px = p["ry"] * H * tau + 0.5 * g * tau * tau
-        else:
-            dx_px = p["vx"] * W * tau
-            dy_px = 0.5 * g * tau * tau
+        dx_px = (p["rx"] if style == "scatter_out" else p["vx"]) * W * tau
+        dy_px = (p["ry"] * H * tau if style == "scatter_out" else 0.0) + 0.5 * g * tau * tau
         blit(canvas, img, xtl + x0 + cx + dx_px - ax2, ytl + y0 + cy + dy_px - ay2, alpha)
 
 
@@ -1192,8 +1110,7 @@ _NUM_WORDS = {
     "zero": 0, "oh": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
     "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
     "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
-    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
-    "eighty": 80, "ninety": 90,
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
 }
 _SCALE_WORDS = {"hundred": 100, "thousand": 1000, "million": 1000000, "billion": 1000000000}
 
@@ -1202,112 +1119,10 @@ def _clean_tok(s):
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
-def _parse_spoken_number(tokens, brief_nums=None):
-    """Parse spoken English number phrase tokens (without punctuation) -> (numeric_val, is_currency) or (None, False)."""
-    if not tokens:
-        return None, False
-    is_cur = any(t in ("dollar", "dollars", "cent", "cents") for t in tokens)
-    num_toks = [
-        t for t in tokens
-        if t in _NUM_WORDS or t in _SCALE_WORDS or t in ("dollar", "dollars", "cent", "cents", "percent", "and", "point")
-    ]
-    if len(num_toks) != len(tokens):
-        return None, False
-
-    core_tokens = [t for t in tokens if t != "percent"]
-    if not core_tokens:
-        return None, False
-
-    # Strip trailing currency/percent tokens for decimal ("point") handling like "seven point eight million dollars"
-    if "point" in core_tokens:
-        if core_tokens.count("point") != 1:
-            return None, False
-        core = [t for t in core_tokens if t not in ("dollar", "dollars", "cent", "cents")]
-        p_idx = core.index("point")
-        left_toks = [t for t in core[:p_idx] if t != "and"]
-        right_toks = core[p_idx + 1:]
-        if not left_toks or not right_toks:
-            return None, False
-        int_part = _eval_int_words(left_toks)
-        if int_part is None:
-            return None, False
-        mult = 1
-        if right_toks[-1] in ("thousand", "million", "billion"):
-            mult = _SCALE_WORDS[right_toks[-1]]
-            right_toks = right_toks[:-1]
-        if not right_toks or any(t in _SCALE_WORDS or t in ("and", "point") for t in right_toks):
-            return None, False
-        if all(t in _NUM_WORDS and 0 <= _NUM_WORDS[t] <= 9 for t in right_toks):
-            frac_str = "".join(str(_NUM_WORDS[t]) for t in right_toks)
-        else:
-            frac_int = _eval_int_words(right_toks)
-            if frac_int is None or frac_int < 0:
-                return None, False
-            frac_str = str(frac_int)
-        val = round(float(f"{int_part}.{frac_str}") * mult, 6)
-        if val.is_integer():
-            val = int(val)
-        return val, is_cur
-
-    # Explicit "dollars"/"dollar" or "cents"/"cent"
-    if "dollar" in core_tokens or "dollars" in core_tokens:
-        idx = core_tokens.index("dollars") if "dollars" in core_tokens else core_tokens.index("dollar")
-        major = _eval_int_words([t for t in core_tokens[:idx] if t != "and"])
-        minor_toks = [t for t in core_tokens[idx + 1:] if t not in ("and", "cent", "cents")]
-        if major is not None and not minor_toks:
-            return major, True
-        if major is not None and minor_toks:
-            minor = _eval_int_words(minor_toks)
-            if minor is not None and 0 <= minor < 100:
-                return round(major + minor / 100.0, 2), True
-        return None, False
-    if "cent" in core_tokens or "cents" in core_tokens:
-        idx = core_tokens.index("cents") if "cents" in core_tokens else core_tokens.index("cent")
-        minor = _eval_int_words([t for t in core_tokens[:idx] if t != "and"])
-        if minor is not None and 0 <= minor < 100 and idx == len(core_tokens) - 1:
-            return round(minor / 100.0, 2), True
-        return None, False
-
-    # Spoken 4-digit years BEFORE currency shorthand (no scale words / "and" in tail)
-    if len(core_tokens) >= 2 and core_tokens[0] in _NUM_WORDS and not any(t in _SCALE_WORDS or t == "and" for t in core_tokens[1:]):
-        n0 = _NUM_WORDS[core_tokens[0]]
-        if len(core_tokens) == 3 and core_tokens[1] in ("oh", "zero") and core_tokens[2] in _NUM_WORDS and 1 <= _NUM_WORDS[core_tokens[2]] <= 9:
-            if 11 <= n0 <= 20:
-                return n0 * 100 + _NUM_WORDS[core_tokens[2]], False
-        rest_val = _eval_int_words(core_tokens[1:])
-        if rest_val is not None:
-            # 20 + 10..29 -> 2010..2029 (e.g. "twenty twelve", "twenty twenty", "twenty twenty six")
-            if n0 == 20 and 10 <= rest_val <= 29:
-                return 2000 + rest_val, False
-            # 11..19 + 10..99 -> year (e.g. 1992) unless brief_nums explicitly has $N.CC (and not the year itself)
-            if 11 <= n0 <= 19 and 10 <= rest_val <= 99:
-                year_candidate = n0 * 100 + rest_val
-                cur_candidate = round(n0 + rest_val / 100.0, 2)
-                has_cur_in_brief = bool(brief_nums and any(
-                    raw.lstrip().startswith("$") and abs(bv - cur_candidate) <= 1e-3
-                    for bv, raw in brief_nums
-                ))
-                has_year_in_brief = bool(brief_nums and any(
-                    not raw.lstrip().startswith("$") and abs(bv - year_candidate) <= 1e-3
-                    for bv, raw in brief_nums
-                ))
-                if has_cur_in_brief and not has_year_in_brief:
-                    return cur_candidate, True
-                return year_candidate, False
-            # Spoken currency shorthand when N <= 9 (e.g. "two sixty one" -> $2.61, "three seventeen" -> $3.17)
-            if 1 <= n0 <= 9 and 10 <= rest_val <= 99 and "percent" not in tokens:
-                return round(n0 + rest_val / 100.0, 2), True
-
-    val = _eval_int_words([t for t in core_tokens if t != "and"])
-    return val, is_cur
-
-
 def _eval_int_words(tokens):
     if not tokens:
         return None
-    total, cur = 0, 0
-    seen = False
-    last_kind = None  # None | 'zero' | 'unit' | 'teen' | 'tens' | 'hundred' | 'scale'
+    total, cur, seen, last_kind = 0, 0, False, None
     for t in tokens:
         if t in _NUM_WORDS:
             v = _NUM_WORDS[t]
@@ -1323,7 +1138,7 @@ def _eval_int_words(tokens):
                 if last_kind not in (None, "hundred", "scale"):
                     return None
                 last_kind = "teen"
-            else:  # 20, 30, ..., 90
+            else:
                 if last_kind not in (None, "hundred", "scale"):
                     return None
                 last_kind = "tens"
@@ -1333,22 +1148,83 @@ def _eval_int_words(tokens):
             if last_kind not in (None, "unit", "teen", "scale"):
                 return None
             cur = max(1, cur) * 100
-            last_kind = "hundred"
-            seen = True
+            last_kind, seen = "hundred", True
         elif t in ("thousand", "million", "billion"):
             if cur == 0 and last_kind != "zero":
                 cur = 1
             total += cur * _SCALE_WORDS[t]
-            cur = 0
-            last_kind = "scale"
-            seen = True
+            cur, last_kind, seen = 0, "scale", True
         else:
             return None
     return (total + cur) if seen else None
 
 
+def _parse_spoken_number(tokens, brief_nums=None):
+    if not tokens:
+        return None, False
+    is_cur = any(t in ("dollar", "dollars", "cent", "cents") for t in tokens)
+    if any(t not in _NUM_WORDS and t not in _SCALE_WORDS and t not in ("dollar", "dollars", "cent", "cents", "percent", "and", "point") for t in tokens):
+        return None, False
+    core_tokens = [t for t in tokens if t != "percent"]
+    if not core_tokens:
+        return None, False
+    if "point" in core_tokens:
+        if core_tokens.count("point") != 1:
+            return None, False
+        core = [t for t in core_tokens if t not in ("dollar", "dollars", "cent", "cents")]
+        p_idx = core.index("point")
+        left_toks, right_toks = [t for t in core[:p_idx] if t != "and"], core[p_idx + 1:]
+        int_part = _eval_int_words(left_toks)
+        if int_part is None or not right_toks:
+            return None, False
+        mult = 1
+        if right_toks[-1] in ("thousand", "million", "billion"):
+            mult, right_toks = _SCALE_WORDS[right_toks[-1]], right_toks[:-1]
+        if not right_toks or any(t in _SCALE_WORDS or t in ("and", "point") for t in right_toks):
+            return None, False
+        if all(t in _NUM_WORDS and 0 <= _NUM_WORDS[t] <= 9 for t in right_toks):
+            frac_str = "".join(str(_NUM_WORDS[t]) for t in right_toks)
+        else:
+            frac_int = _eval_int_words(right_toks)
+            if frac_int is None or frac_int < 0:
+                return None, False
+            frac_str = str(frac_int)
+        val = round(float(f"{int_part}.{frac_str}") * mult, 6)
+        return (int(val) if val.is_integer() else val), is_cur
+    if "dollar" in core_tokens or "dollars" in core_tokens:
+        idx = core_tokens.index("dollars") if "dollars" in core_tokens else core_tokens.index("dollar")
+        major = _eval_int_words([t for t in core_tokens[:idx] if t != "and"])
+        minor_toks = [t for t in core_tokens[idx + 1:] if t not in ("and", "cent", "cents")]
+        if major is not None and not minor_toks:
+            return major, True
+        if major is not None and minor_toks:
+            minor = _eval_int_words(minor_toks)
+            if minor is not None and 0 <= minor < 100:
+                return round(major + minor / 100.0, 2), True
+        return None, False
+    if "cent" in core_tokens or "cents" in core_tokens:
+        idx = core_tokens.index("cents") if "cents" in core_tokens else core_tokens.index("cent")
+        minor = _eval_int_words([t for t in core_tokens[:idx] if t != "and"])
+        return (round(minor / 100.0, 2), True) if (minor is not None and 0 <= minor < 100 and idx == len(core_tokens) - 1) else (None, False)
+    if len(core_tokens) >= 2 and core_tokens[0] in _NUM_WORDS and not any(t in _SCALE_WORDS or t == "and" for t in core_tokens[1:]):
+        n0 = _NUM_WORDS[core_tokens[0]]
+        if len(core_tokens) == 3 and core_tokens[1] in ("oh", "zero") and core_tokens[2] in _NUM_WORDS and 1 <= _NUM_WORDS[core_tokens[2]] <= 9 and 11 <= n0 <= 20:
+            return n0 * 100 + _NUM_WORDS[core_tokens[2]], False
+        rest_val = _eval_int_words(core_tokens[1:])
+        if rest_val is not None:
+            if n0 == 20 and 10 <= rest_val <= 29:
+                return 2000 + rest_val, False
+            if 11 <= n0 <= 19 and 10 <= rest_val <= 99:
+                yr, cur = n0 * 100 + rest_val, round(n0 + rest_val / 100.0, 2)
+                if brief_nums and any(r.lstrip().startswith("$") and abs(bv - cur) <= 1e-3 for bv, r in brief_nums) and not any(not r.lstrip().startswith("$") and abs(bv - yr) <= 1e-3 for bv, r in brief_nums):
+                    return cur, True
+                return yr, False
+            if 1 <= n0 <= 9 and 10 <= rest_val <= 99 and "percent" not in tokens:
+                return round(n0 + rest_val / 100.0, 2), True
+    return _eval_int_words([t for t in core_tokens if t != "and"]), is_cur
+
+
 def _format_canonical_num(val, is_cur, brief_nums):
-    """Format parsed numeric value using closest canonical brief_text formatting if within tight tolerance."""
     if brief_nums:
         same_cur = [x for x in brief_nums if is_cur == x[1].lstrip().startswith("$")]
         if same_cur:
@@ -1359,97 +1235,69 @@ def _format_canonical_num(val, is_cur, brief_nums):
         return f"${val:,.2f}" if is_cur else f"{val}"
     ival = int(round(val))
     if is_cur:
-        if ival >= 1_000_000 and ival % 1_000_000 == 0:
-            return f"${ival // 1_000_000}M"
-        return f"${ival:,}"
-    if 1900 <= ival <= 2099:
-        return f"{ival}"
-    return f"{ival:,}"
+        return f"${ival // 1_000_000}M" if (ival >= 1_000_000 and ival % 1_000_000 == 0) else f"${ival:,}"
+    return f"{ival}" if 1900 <= ival <= 2099 else f"{ival:,}"
 
 
 def _extract_brief_facts(brief_text):
-    """Extract canonical numbers [(val, str)] and proper nouns {lower: canonical} from topic_brief.md."""
     brief_nums, nouns = [], {}
     if not brief_text:
         return brief_nums, nouns
-    num_pat = re.compile(r"\$?\d+(?:,\d{3})*(?:\.\d+)?(?:(?i:\s*(?:thousand|million|billion)\b)|\s*[MBK]\b|k\b)?")
-    for m in num_pat.finditer(brief_text):
+    for m in re.finditer(r"\$?\d+(?:,\d{3})*(?:\.\d+)?(?:(?i:\s*(?:thousand|million|billion)\b)|\s*[MBK]\b|k\b)?", brief_text):
         raw = m.group(0).strip().rstrip(",.")
-        clean = raw.replace("$", "").replace(",", "").strip()
-        mult = 1.0
-        if clean.lower().endswith("thousand"):
-            mult, clean = 1e3, clean[:-8].strip()
-        elif clean.lower().endswith("million"):
-            mult, clean = 1e6, clean[:-7].strip()
-        elif clean.lower().endswith("billion"):
-            mult, clean = 1e9, clean[:-7].strip()
-        elif clean.endswith("M"):
-            mult, clean = 1e6, clean[:-1].strip()
-        elif clean.endswith("B"):
-            mult, clean = 1e9, clean[:-1].strip()
-        elif clean.endswith(("K", "k")):
-            mult, clean = 1e3, clean[:-1].strip()
+        clean, mult = raw.replace("$", "").replace(",", "").strip(), 1.0
+        for suf, fac in (("thousand", 1e3), ("million", 1e6), ("billion", 1e9)):
+            if clean.lower().endswith(suf):
+                mult, clean = fac, clean[:-len(suf)].strip()
+                break
+        else:
+            if clean.endswith("M"): mult, clean = 1e6, clean[:-1].strip()
+            elif clean.endswith("B"): mult, clean = 1e9, clean[:-1].strip()
+            elif clean.endswith(("K", "k")): mult, clean = 1e3, clean[:-1].strip()
         try:
             brief_nums.append((float(clean) * mult, raw))
         except ValueError:
             pass
     for m in re.finditer(r"\b([A-Z][a-zA-Z'’-]{2,})\b", brief_text):
-        w = m.group(1)
-        nouns[w.lower()] = w
+        nouns[m.group(1).lower()] = m.group(1)
     return brief_nums, nouns
 
 
 def align_words_to_script(words, script_text, brief_text=None):
-    """Align Whisper words[] timestamps to authoritative script.txt (and topic_brief.md canonical numbers/names).
-
-    Prevents Whisper digit hallucinations (e.g. '$19,100,000' when script says 'nineteen million one hundred dollars')
-    and misspelled proper nouns from appearing in subtitles.
-    """
     if not words or not script_text:
         return list(words or [])
-
     brief_nums, brief_nouns = _extract_brief_facts(brief_text)
-    # Strip [NARRATOR: ...], [CHARACTER: ...], stage brackets, and <short pause> TTS tags
-    cleaned_script = re.sub(r"\[[^\]]+\]", " ", script_text)
-    cleaned_script = re.sub(r"<[^>]+>", " ", cleaned_script)
+    cleaned_script = re.sub(r"<[^>]+>", " ", re.sub(r"\[[^\]]+\]", " ", script_text))
     raw_script_toks = cleaned_script.split()
 
-    # Build script items: collapse spoken number phrases into single canonical items when followed/surrounded cleanly
-    script_items = []
-    i = 0
+    script_items, i = [], 0
     while i < len(raw_script_toks):
         tok_clean = _clean_tok(raw_script_toks[i])
         if tok_clean in _NUM_WORDS or tok_clean in _SCALE_WORDS:
             j = i + 1
             while j < len(raw_script_toks) and not re.search(r"[.,!?;:]$", raw_script_toks[j - 1]):
-                prev_c = _clean_tok(raw_script_toks[j - 1])
-                nxt = _clean_tok(raw_script_toks[j])
+                prev_c, nxt = _clean_tok(raw_script_toks[j - 1]), _clean_tok(raw_script_toks[j])
                 if nxt in _NUM_WORDS or nxt in _SCALE_WORDS or nxt in ("dollar", "dollars", "cent", "cents", "percent", "point"):
                     j += 1
                 elif nxt == "and" and prev_c in ("hundred", "thousand", "million", "billion", "dollar", "dollars"):
                     j += 1
                 else:
                     break
-            # Strip trailing "and" / "point"
             while j > i + 1 and _clean_tok(raw_script_toks[j - 1]) in ("and", "point"):
                 j -= 1
             span_clean = [_clean_tok(t) for t in raw_script_toks[i:j]]
             is_pct = "percent" in span_clean
             val, is_cur = _parse_spoken_number(span_clean, brief_nums=brief_nums)
             if val is not None and (j - i >= 2 or is_cur or is_pct):
-                trail_punct = ""
                 m_p = re.search(r"([.,!?;:]+)$", raw_script_toks[j - 1])
-                if m_p:
-                    trail_punct = m_p.group(1)
-                num_str = _format_canonical_num(val, is_cur, brief_nums)
-                if is_pct and not num_str.endswith("%"):
-                    num_str += "%"
+                trail_punct = m_p.group(1) if m_p else ""
+                num_str = _format_canonical_num(val, is_cur, brief_nums) + ("%" if is_pct else "")
                 display = num_str + trail_punct
                 cur_alt = None
                 if not is_cur and isinstance(val, int) and 1110 <= val <= 1999 and brief_nums:
-                    cur_cand = round((val // 100) + (val % 100) / 100.0, 2)
-                    if any(raw.lstrip().startswith("$") and abs(bv - cur_cand) <= 1e-3 for bv, raw in brief_nums):
-                        cur_alt = _format_canonical_num(cur_cand, True, brief_nums) + trail_punct
+                    cand = round((val // 100) + (val % 100) / 100.0, 2)
+                    if any(r.lstrip().startswith("$") and abs(bv - cand) <= 1e-3 for bv, r in brief_nums):
+                        cur_alt = _format_canonical_num(cand, True, brief_nums) + trail_punct
                 script_items.append({"display": display, "cur_alt": cur_alt, "key": _clean_tok(display), "is_num": True, "val": val})
                 i = j
                 continue
@@ -1460,22 +1308,18 @@ def align_words_to_script(words, script_text, brief_text=None):
         script_items.append({"display": disp, "key": cln, "is_num": False, "val": None})
         i += 1
 
-    # Collapse consecutive Whisper digit fragments (e.g. ["$19", ",100", ",000,"]) or spoken number spans
     w_raw = [{"word": str(w["word"]).strip(), "start": float(w["start"]), "end": float(w["end"])} for w in words]
-    w_merged = []
-    wi_idx = 0
+    w_merged, wi_idx = [], 0
     while wi_idx < len(w_raw):
         wt = w_raw[wi_idx]["word"]
         tc = _clean_tok(wt)
-        is_num_frag = bool(re.match(r"^[$€£¥]?\d[\d,.]*[MBKmbk%]?[.,!?;:]*$", wt) or re.match(r"^[.,]\d+[.,!?;:]*$", wt))
-        if is_num_frag:
-            st0, en0 = w_raw[wi_idx]["start"], w_raw[wi_idx]["end"]
-            acc = wt
+        if re.match(r"^[$€£¥]?\d[\d,.]*[MBKmbk%]?[.,!?;:]*$", wt) or re.match(r"^[.,]\d+[.,!?;:]*$", wt):
+            st0, en0, acc = w_raw[wi_idx]["start"], w_raw[wi_idx]["end"], wt
             wi_idx += 1
             while wi_idx < len(w_raw):
                 nw = w_raw[wi_idx]["word"]
                 if re.match(r"^[.,]\d+[.,!?;:]*$", nw) or nw.lower().rstrip(",.") in ("million", "billion", "thousand", "hundred", "dollars", "dollar", "percent"):
-                    acc = acc.rstrip(",.") + " " + nw if nw[0].isalpha() else acc.rstrip(",.") + nw
+                    acc = (acc.rstrip(",.") + " " + nw) if nw[0].isalpha() else (acc.rstrip(",.") + nw)
                     en0 = w_raw[wi_idx]["end"]
                     wi_idx += 1
                 else:
@@ -1484,8 +1328,7 @@ def align_words_to_script(words, script_text, brief_text=None):
         elif tc in _NUM_WORDS or tc in _SCALE_WORDS:
             j = wi_idx + 1
             while j < len(w_raw) and not re.search(r"[.,!?;:]$", w_raw[j - 1]["word"]):
-                prev_c = _clean_tok(w_raw[j - 1]["word"])
-                nxt = _clean_tok(w_raw[j]["word"])
+                prev_c, nxt = _clean_tok(w_raw[j - 1]["word"]), _clean_tok(w_raw[j]["word"])
                 if nxt in _NUM_WORDS or nxt in _SCALE_WORDS or nxt in ("dollar", "dollars", "cent", "cents", "percent", "point"):
                     j += 1
                 elif nxt == "and" and prev_c in ("hundred", "thousand", "million", "billion", "dollar", "dollars"):
@@ -1494,15 +1337,9 @@ def align_words_to_script(words, script_text, brief_text=None):
                     break
             while j > wi_idx + 1 and _clean_tok(w_raw[j - 1]["word"]) in ("and", "point"):
                 j -= 1
-            span_clean = [_clean_tok(w_raw[k]["word"]) for k in range(wi_idx, j)]
-            val, is_cur = _parse_spoken_number(span_clean, brief_nums=brief_nums)
+            val, is_cur = _parse_spoken_number([_clean_tok(w_raw[k]["word"]) for k in range(wi_idx, j)], brief_nums=brief_nums)
             if val is not None and (j - wi_idx >= 2 or is_cur):
-                w_merged.append({
-                    "word": " ".join(w_raw[k]["word"] for k in range(wi_idx, j)),
-                    "start": w_raw[wi_idx]["start"],
-                    "end": w_raw[j - 1]["end"],
-                    "_is_num": True,
-                })
+                w_merged.append({"word": " ".join(w_raw[k]["word"] for k in range(wi_idx, j)), "start": w_raw[wi_idx]["start"], "end": w_raw[j - 1]["end"], "_is_num": True})
                 wi_idx = j
                 continue
             w_merged.append({"word": wt, "start": w_raw[wi_idx]["start"], "end": w_raw[wi_idx]["end"], "_is_num": False})
@@ -1511,7 +1348,6 @@ def align_words_to_script(words, script_text, brief_text=None):
             w_merged.append({"word": wt, "start": w_raw[wi_idx]["start"], "end": w_raw[wi_idx]["end"], "_is_num": False})
             wi_idx += 1
 
-    # Map numeric keys so SequenceMatcher pairs script numbers with Whisper number spans (many-to-one / one-to-many)
     w_match = ["__NUM__" if w["_is_num"] else _clean_tok(w["word"]) for w in w_merged]
     s_match = ["__NUM__" if s["is_num"] else s["key"] for s in script_items]
 
@@ -1519,60 +1355,32 @@ def align_words_to_script(words, script_text, brief_text=None):
         item = script_items[sj]
         alt = item.get("cur_alt")
         if alt:
-            if wi is not None:
-                ww = w_merged[wi]["word"]
-                if ww.lstrip().startswith("$") or re.search(r"\d+\.\d+", ww):
-                    return alt
+            if wi is not None and (w_merged[wi]["word"].lstrip().startswith("$") or re.search(r"\d+\.\d+", w_merged[wi]["word"])):
+                return alt
             if sj > 0 and script_items[sj - 1]["key"] in ("cost", "costs", "paid", "pay", "price", "worth", "spent", "spend", "charged"):
                 return alt
         return item["display"]
 
-    sm = difflib.SequenceMatcher(None, w_match, s_match, autojunk=False)
     aligned = []
-    for tag, i1, i2, j1, j2 in sm.get_opcodes():
-        if tag == "equal":
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, w_match, s_match, autojunk=False).get_opcodes():
+        if tag == "equal" or (tag == "replace" and (i2 - i1) == (j2 - j1)):
             for wi, sj in zip(range(i1, i2), range(j1, j2)):
-                aligned.append({
-                    "word": _pick_display(sj, wi),
-                    "start": round(w_merged[wi]["start"], 3),
-                    "end": round(w_merged[wi]["end"], 3),
-                })
+                aligned.append({"word": _pick_display(sj, wi), "start": round(w_merged[wi]["start"], 3), "end": round(w_merged[wi]["end"], 3)})
         elif tag == "replace":
-            n_w, n_s = i2 - i1, j2 - j1
-            if n_w == n_s:
-                for wi, sj in zip(range(i1, i2), range(j1, j2)):
-                    aligned.append({
-                        "word": _pick_display(sj, wi),
-                        "start": round(w_merged[wi]["start"], 3),
-                        "end": round(w_merged[wi]["end"], 3),
-                    })
-            else:
-                t0 = w_merged[i1]["start"]
-                t1 = w_merged[i2 - 1]["end"]
-                weights = [max(1, len(_clean_tok(script_items[sj]["display"]))) for sj in range(j1, j2)]
-                tot_w = float(sum(weights))
-                acc_w = 0.0
-                for sj, wt_len in zip(range(j1, j2), weights):
-                    ws = lerp(t0, t1, acc_w / tot_w)
-                    acc_w += wt_len
-                    we = lerp(t0, t1, acc_w / tot_w)
-                    aligned.append({"word": _pick_display(sj, i1 if n_w == 1 else None), "start": round(ws, 3), "end": round(we, 3)})
+            t0, t1 = w_merged[i1]["start"], w_merged[i2 - 1]["end"]
+            weights = [max(1, len(_clean_tok(script_items[sj]["display"]))) for sj in range(j1, j2)]
+            tot_w, acc_w = float(sum(weights)), 0.0
+            for sj, wt_len in zip(range(j1, j2), weights):
+                ws = lerp(t0, t1, acc_w / tot_w)
+                acc_w += wt_len
+                aligned.append({"word": _pick_display(sj, i1 if (i2 - i1) == 1 else None), "start": round(ws, 3), "end": round(lerp(t0, t1, acc_w / tot_w), 3)})
         elif tag == "insert":
             prev_end = aligned[-1]["end"] if aligned else w_merged[0]["start"]
             next_start = w_merged[i1]["start"] if i1 < len(w_merged) else prev_end + 0.25 * (j2 - j1)
-            t0, t1 = prev_end, max(prev_end + 0.05 * (j2 - j1), next_start)
-            n_s = j2 - j1
+            t0, t1, n_s = prev_end, max(prev_end + 0.05 * (j2 - j1), next_start), j2 - j1
             for k, sj in enumerate(range(j1, j2)):
-                aligned.append({
-                    "word": _pick_display(sj),
-                    "start": round(lerp(t0, t1, k / n_s), 3),
-                    "end": round(lerp(t0, t1, (k + 1) / n_s), 3),
-                })
-        # "delete" drops spurious Whisper fragments not present in script
+                aligned.append({"word": _pick_display(sj), "start": round(lerp(t0, t1, k / n_s), 3), "end": round(lerp(t0, t1, (k + 1) / n_s), 3)})
     return aligned
-
-
-
 
 
 def blink_times(seed, dur):
@@ -1586,7 +1394,6 @@ def blink_times(seed, dur):
 
 # ------------------------------------------------------------------ scene timeline + events
 def scene_windows(bp):
-    """Visual windows. Scene i+1 becomes visible at trans_start; both render during [trans_start, trans_start+dur]."""
     fps = bp["meta"]["fps"]
     sc = bp["scenes"]
     out, vstart = [], snap(sc[0]["start"], fps)
@@ -1612,7 +1419,6 @@ def actor_intensity(world_h, scale):
 
 
 def iter_subtitles(bp, wins=None):
-    """Yield normalized global subtitle entries from top-level bp['subtitles'] and per-scene scene['subtitles']."""
     wins = wins if wins is not None else scene_windows(bp)
     for sub in bp.get("subtitles", []):
         st_t = float(sub.get("start", 0.0))
@@ -1627,48 +1433,26 @@ def iter_subtitles(bp, wins=None):
 
 
 def derive_events(bp):
-    """Frame-snapped events[] for the audio engine, computed from the same blueprint the renderer plays."""
     fps = bp["meta"]["fps"]
     sprites = bp["assets"]["sprites"]
     W = scene_windows(bp)
-    ev = []
+    ev, formed = [], {}
 
     def add(t, typ, ref, **kw):
         ev.append(dict(t=round(snap(t, fps), 4), type=typ, ref=ref, **kw))
 
-    prev_present, prev_mood = False, None
-    formed = {}
     for s, w in zip(bp["scenes"], W):
         v0 = w["vstart"]
-        narr = s.get("narrator") or {}
-        present = bool(narr.get("present"))
-        if present and not prev_present:
-            add(v0, "narrator_enter", narr.get("pose", "narrator"), intensity=1)
-        if prev_present and not present:
-            add(v0, "narrator_exit", "narrator", intensity=1)
-        mood = narr.get("mood")
-        if present and prev_mood and mood and mood != prev_mood:
-            add(v0, "mood_switch", narr.get("pose", "narrator"), intensity=2, note=mood)
-        for pc in narr.get("pose_changes", []):
-            if pc.get("mood") and pc["mood"] != mood:
-                add(v0 + pc["at"], "mood_switch", pc.get("pose", "narrator"), intensity=2, note=pc["mood"])
-                mood = pc["mood"]
-        prev_present, prev_mood = present, (mood if present else prev_mood)
         if s.get("chapter_break"):
             add(v0, "chapter_break", s["id"], intensity=2)
-
-        keys = normalize_camera(s.get("camera"), w["vend"] - v0)
-        for a0, b0, dz in camera_resets(keys):
+        for a0, b0, dz in camera_resets(normalize_camera(s.get("camera"), w["vend"] - v0)):
             if dz > 0:
                 add(v0 + a0, "punch_in", s["id"], intensity=2, duration=round(b0 - a0, 3))
 
         drops, dis = [], []
         for a in s.get("actors", []):
             cls = a["class"]
-            sname = a.get("sprite") or (
-                ((a.get("poses") or [{}])[0].get("sprite")) if cls == "POSE_SEQUENCE"
-                else (formed.get(a["id"]) if cls == "DISINTEGRATE" else None)
-            )
+            sname = a.get("sprite") or (((a.get("poses") or [{}])[0].get("sprite")) if cls == "POSE_SEQUENCE" else (formed.get(a["id"]) if cls == "DISINTEGRATE" else None))
             wh = sprites.get(sname, {}).get("world_h", 0.2)
             if cls in ("FORMATION_ENTER", "FORMATION_DROP"):
                 if a.get("sprite"):
@@ -1677,23 +1461,25 @@ def derive_events(bp):
                 land = v0 + a.get("enter_at", 0.0) + dur_e
                 drops.append((v0 + a.get("enter_at", 0.0), land))
                 add(land, "formation_drop", a["id"], wx=a.get("wx", 0.5), wy=a.get("wy", 0.5),
-                    scale=round(a.get("scale", 1) * wh, 3),
-                    intensity=actor_intensity(wh, a.get("scale", 1)), duration=0.5,
+                    scale=round(a.get("scale", 1) * wh, 3), intensity=actor_intensity(wh, a.get("scale", 1)), duration=0.5,
                     note=a.get("enter_style", "drop_in" if cls == "FORMATION_DROP" else "rise_up"))
             elif cls in ("STATIC_WORLD", "POSE_SEQUENCE", "PROP_REACT"):
                 psname = a.get("sprite") or (((a.get("poses") or [{}])[0].get("sprite")) if cls == "POSE_SEQUENCE" else None)
                 if psname:
                     formed.setdefault(a["id"], psname)
                 if cls == "PROP_REACT" and a.get("react_style") in ("beat_pop", "shake", "slide_in"):
-                    trig = v0 + float(a.get("trigger_at", a.get("enter_at", 0.0)))
-                    add(trig, "prop_react", a["id"], wx=a.get("wx", 0.5), wy=a.get("wy", 0.5),
-                        intensity=2, note=a.get("react_style"))
-            elif cls in ("PATH_MOVE", "STEP_WALK", "SPRITE_SHEET_4") and a.get("p0") and a.get("p1"):
-                add(v0 + a["t0"], "prop_move", a["id"], wx=a["p0"][0], wy=a["p0"][1],
+                    add(v0 + float(a.get("trigger_at", a.get("enter_at", 0.0))), "prop_react", a["id"],
+                        wx=a.get("wx", 0.5), wy=a.get("wy", 0.5), intensity=2, note=a.get("react_style"))
+            elif cls in ("PATH_MOVE", "STEP_WALK", "SPRITE_SHEET") and a.get("p0") and a.get("p1"):
+                t0_m, t1_m = float(a.get("t0", 0.0)), float(a.get("t1", max(0.5, w["vend"] - v0)))
+                add(v0 + t0_m, "prop_move", a["id"], wx=a["p0"][0], wy=a["p0"][1],
                     scale=round(a.get("s0", a.get("scale", 1)) * wh, 3), wx1=a["p1"][0], wy1=a["p1"][1],
                     scale1=round(a.get("s1", a.get("scale", 1)) * wh, 3),
-                    intensity=1 if cls in ("SPRITE_SHEET_4", "STEP_WALK") else 2,
-                    duration=round(a["t1"] - a["t0"], 3), note=cls)
+                    intensity=1 if cls in ("SPRITE_SHEET", "STEP_WALK") else 2,
+                    duration=round(t1_m - t0_m, 3), note=cls)
+            elif cls == "SPRITE_SHEET" and (abs(float(a.get("vx", 0.0))) > 1e-4 or abs(float(a.get("vy", 0.0))) > 1e-4):
+                add(v0, "prop_move", a["id"], wx=a.get("wx", 0.5), wy=a.get("wy", 0.8),
+                    scale=round(a.get("scale", 1) * wh, 3), intensity=1, duration=round(w["vend"] - v0, 3), note="SPRITE_SHEET")
             elif cls == "DISINTEGRATE":
                 s_at = float(a.get("start_at", 0.0))
                 dis.append((v0 + s_at, v0 + disint_end(a)))
@@ -1706,54 +1492,33 @@ def derive_events(bp):
             add(min(d[0] for d in dis), "disintegration_start", s["id"], intensity=3 if len(dis) >= 3 else 2,
                 duration=round(max(d[1] for d in dis) - min(d[0] for d in dis), 3))
             add(max(d[1] for d in dis), "disintegration_end", s["id"], intensity=2)
-
         for ch in s.get("charts", []):
             add(v0 + ch["at"], "chart_tick", s["id"], intensity=1, note="start")
             add(v0 + ch["at"] + ch.get("dur", 1.0), "chart_tick", s["id"], intensity=1, note="end")
-
         if w["type"] != "end":
             tc = w["trans_start"] + w["trans_dur"] / 2
             kind = {
-                "wipe": "wipe",
-                "crossfade": "crossfade",
-                "pan": "wipe",
-                "whip_pan": "wipe",
-                "blur_cut": "wipe",
-                "whip_blur": "wipe",
-                "zoom_in": "wipe",
-                "zoom_out": "wipe",
-                "flash_cut": "flash_cut",
-                "paper_rip": "paper_rip",
+                "wipe": "wipe", "crossfade": "crossfade", "pan": "wipe", "whip_pan": "wipe",
+                "blur_cut": "wipe", "whip_blur": "wipe", "zoom_in": "wipe", "zoom_out": "wipe",
+                "flash_cut": "flash_cut", "paper_rip": "paper_rip",
             }.get(w["type"], "cut")
             add(tc, kind, s["id"], intensity=2 if w["type"] != "cut" else 1, duration=round(w["trans_dur"], 3),
                 note=w["type"] if w["type"] != "cut" else None)
 
-    # Inline highlight_words[] (and legacy style='big') emit stamp & key_number events directly
     for sub in iter_subtitles(bp, W):
         hl_words = sub.get("highlight_words") or ([] if not sub.get("accent_word") else [sub["accent_word"]])
-        if hl_words or sub.get("style") == "big":
+        if hl_words:
             dur_sub = max(0.2, sub["end"] - sub["start"])
-            hl_norm = set()
-            for hw in hl_words:
-                if not hw:
-                    continue
-                for tok in str(hw).split():
-                    wn = re.sub(r"[^a-z0-9]", "", tok.lower())
-                    if wn:
-                        hl_norm.add(wn)
+            hl_norm = {re.sub(r"[^a-z0-9]", "", tok.lower()) for hw in hl_words if hw for tok in str(hw).split()} - {""}
             cue_t = sub["start"]
             if hl_norm and sub.get("words"):
                 for wobj in sub["words"]:
-                    wn = re.sub(r"[^a-z0-9]", "", str(wobj.get("word", "")).lower())
-                    if wn in hl_norm:
+                    if re.sub(r"[^a-z0-9]", "", str(wobj.get("word", "")).lower()) in hl_norm:
                         cue_t = float(wobj.get("start", sub["start"]))
                         break
-            label = " ".join(str(hw) for hw in hl_words) if hl_words else sub["text"]
+            label = " ".join(str(hw) for hw in hl_words)
             add(cue_t, "stamp", label, intensity=2, duration=round(dur_sub, 3))
-            has_num = bool(sub.get("key_number")) or any(re.search(r"[\d$%]", str(hw)) for hw in hl_words) or (
-                sub.get("style") == "big" and bool(re.search(r"[\d$%]", sub["text"]))
-            )
-            if has_num:
+            if bool(sub.get("key_number")) or any(re.search(r"[\d$%]", str(hw)) for hw in hl_words):
                 add(cue_t, "key_number", label, intensity=3)
 
     ev.sort(key=lambda e: (e["t"], e["type"]))
@@ -1770,25 +1535,21 @@ def _load_raw_words(raw_data):
         if isinstance(raw_data.get("words"), list):
             return raw_data["words"]
         if isinstance(raw_data.get("segments"), list):
-            out = []
-            for seg in raw_data["segments"]:
-                out.extend(seg.get("words") or [])
-            return out
-    raise ValueError("Unsupported raw words JSON format; expected list, {words: [...]}, or {segments: [{words: [...]}]}")
+            return [w for seg in raw_data["segments"] for w in (seg.get("words") or [])]
+    raise ValueError("Unsupported raw words JSON format")
 
 
 def main():
     import argparse
     import json
-    import os
 
     ap = argparse.ArgumentParser(description="animlib CLI utilities")
     sub = ap.add_subparsers(dest="cmd", required=True)
     aw = sub.add_parser("align-words", help="Align Whisper word timestamps to script.txt and topic_brief.md")
-    aw.add_argument("words_raw", help="Path to raw Whisper words JSON")
-    aw.add_argument("script", help="Path to authoritative script.txt")
-    aw.add_argument("--brief", help="Optional path to topic_brief.md for canonical numbers/proper nouns")
-    aw.add_argument("--out", help="Output path for aligned words.json (defaults to stdout)")
+    aw.add_argument("words_raw")
+    aw.add_argument("script")
+    aw.add_argument("--brief")
+    aw.add_argument("--out")
     args = ap.parse_args()
 
     if args.cmd == "align-words":
@@ -1796,10 +1557,7 @@ def main():
             raw_words = _load_raw_words(json.load(f))
         with open(args.script, "r", encoding="utf-8") as f:
             script_text = f.read()
-        brief_text = None
-        if args.brief:
-            with open(args.brief, "r", encoding="utf-8") as f:
-                brief_text = f.read()
+        brief_text = open(args.brief, "r", encoding="utf-8").read() if args.brief else None
         aligned = align_words_to_script(raw_words, script_text, brief_text=brief_text)
         payload = json.dumps(aligned, indent=2, ensure_ascii=False)
         if args.out:
