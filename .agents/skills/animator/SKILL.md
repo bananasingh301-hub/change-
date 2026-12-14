@@ -1,6 +1,6 @@
 ---
 name: animator
-description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine (asset_qc.py, spatial_engine.py, build_subtitles.py, validate_blueprint.py, render.py, qa_sheets.py). Supports auto subject DoF blur, permanent collar-welded Layer 2 heads, unified N-frame SPRITE_SHEET human actors, X_LATERAL/Z_PERSPECTIVE procedural 2D motion, grounded breathing (zero flag sway), and 16-state expression acting.
+description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine (asset_qc.py, spatial_engine.py, build_subtitles.py, validate_blueprint.py, render.py, qa_sheets.py). Supports auto subject DoF blur, permanent collar-welded Layer 2 heads, crisp POSE_SEQUENCE mouth swaps, 0-5 optional flat diegetic cards (opt-in effect_3d), 2.0-3.5s rich animated beats, unified N-frame SPRITE_SHEET human actors, X_LATERAL/Z_PERSPECTIVE procedural 2D motion, and grounded breathing.
 ---
 # Animator (Blueprint Schema & CLI)
 
@@ -33,9 +33,9 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
    python .agents/skills/animator/scripts/qa_sheets.py projects/<slug>/final.mp4 --full-video --blueprint projects/<slug>/animation_blueprint.json --out-prefix projects/<slug>/qa_sheets
    ```
 
-## Blueprint Schema Additions (v2 Engine)
+## Blueprint Schema Additions (v2.1 Engine)
 
-### 1. Auto Character Shallow-DoF Blur & Motion Axis (Scene-Level)
+### 1. Auto Character Shallow-DoF Blur, Motion Axis & Rich-Beat Pacing
 ```json
 {
   "id": "s02",
@@ -44,40 +44,28 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
   "plate_motion_axis": "X_LATERAL"
 }
 ```
-- `plate_blur`: `"auto"` (default: `sigma=4.8px` blur when any human/character actor is present; `0` sharp DSLR when absent), or explicit float sigma (`0`, `4.5`, `6.0`).
-- `plate_motion_axis`: `"X_LATERAL"` | `"Z_PERSPECTIVE"` | `null` (must match every `PATH_MOVE` vehicle/prop `motion_axis` in the scene).
+- `plate_blur`: `"auto"` (`sigma=4.8px` when any character actor is present; `0` sharp DSLR when absent), or explicit float sigma.
+- `plate_motion_axis`: `"X_LATERAL"` | `"Z_PERSPECTIVE"` | `null` (must match `PATH_MOVE` `motion_axis`).
+- **Scene Duration:** Standard scenes `<= 2.0s`; rich animated beats (`phone_ui` balance roll, `comic_bubble` icon build, `Z_PERSPECTIVE` car drive, `SPRITE_SHEET` walk/action, `stack_pile`) may hold **`2.0–3.5s`**.
 
-### 2. Unified Full-Body `SPRITE_SHEET` Actor (Human Walk / Talk / Gesture)
-Register the sliced sheet in `assets.sprites`:
+### 2. Optional Story-Native Diegetic UI & Icon Bubbles (`cards[]`, 0–5 Max)
+- Supported kinds: `phone_ui`, `calendar_flip`, `calendar_grid`, `comic_bubble` (with `icons[]` equations), `doc_card`, `flip_counter`, `price_tag`, `vs_split`, `ink_markup`.
+- Cards render **crisp and flat by default** (matching `@curiousmotions` iPhone screens and thought clouds). Pass `"effect_3d": true` only when 3D bevel/tilt is explicitly desired. Never force cards on scenes that don't need them.
+
+### 3. Unified Full-Body `SPRITE_SHEET` Actor & Foreground Hands (`W2H`)
 ```json
 "man_walk": { "type": "sprite_sheet", "dir": "sheets/man_walk", "world_h": 0.42 }
 ```
-Use in `scenes[].actors[]`:
 ```json
 {
-  "id": "man_1",
-  "role": "character",
-  "class": "SPRITE_SHEET",
-  "sprite": "man_walk",
-  "wx": 0.42,
-  "wy": 0.84,
-  "sprite_fps": 9.5,
-  "loop": "cycle",
-  "vx": -0.15,
-  "vy": 0.0,
-  "ramp_s": 0.30,
-  "flip_x": false,
-  "cast_shadow": true,
-  "shadow_dir": [0.85, 0.18],
-  "layer": 1
+  "id": "man_1", "role": "character", "class": "SPRITE_SHEET", "sprite": "man_walk",
+  "wx": 0.42, "wy": 0.84, "sprite_fps": 9.5, "loop": "cycle", "vx": -0.15, "vy": 0.0,
+  "ramp_s": 0.30, "flip_x": false, "cast_shadow": true, "shadow_dir": [0.85, 0.18], "layer": 1
 }
 ```
+- Foreground hands (`W2H`, e.g., hand holding blank smartphone or frame-edge pointing arm) sit on `layer: 2` or `layer: 3` via `KEYFRAME_TRACK` (`ease_out_back` slide-in).
 
-### 3. Procedural 2D Vehicle / Object Motion (`X_LATERAL` vs. `Z_PERSPECTIVE`)
-- **`X_LATERAL`:** Standard `PATH_MOVE` (`p0` -> `p1`, constant `s0 == s1`, `motion_axis: "X_LATERAL"`).
-- **`Z_PERSPECTIVE`:** `PATH_MOVE` with `motion_axis: "Z_PERSPECTIVE"`, `p0`, `p1`, `s0` (far scale, e.g. `0.35`), `s1` (near scale, e.g. `1.15`) — uses `eval_z_perspective_path` exponential foreshortening toward/away from the vanishing point.
-
-### 4. Permanent Collar-Welded Layer 2 Heads + 16-State Acting
-- Body actor (`layer: 1`, `role: "character"`, `body_sway_deg: 0`) renders first with grounded vertical ribcage breathing only (zero flag sway) and writes its live screen-space collar pixel `(collar_px, collar_py)` to the frame cache.
-- Head actor (`layer: 2`, `role: "character_head"`, `attach_to: {"id": "<body_id>", "use_neck_uv": true, "lock_camera": true}`, `speaking: true`, `poses: [...]`) welds directly onto `(collar_px, collar_py)` in the same pass — zero flying or drifting heads.
-- **Hard Guardrails (`validate_blueprint.py`):** Max `2` focal props/scene; zero `body_sway_deg > 0.5`; zero detached heads on `SPRITE_SHEET` actors; mandatory `neck_uv` on every 2D body; `0` stickmen across all formats.
+### 4. Permanent Collar-Welded Heads + Crisp 16-State Mouth Swaps
+- Body actor (`layer: 1`, `role: "character"`, `body_sway_deg: 0`) uses grounded ribcage breathing only and writes its live screen collar pixel to `collar_cache`.
+- Head actor (`layer: 2`, `role: "character_head"`, `class: "POSE_SEQUENCE"`, `attach_to: {"id": "<body_id>", "use_neck_uv": true, "lock_camera": true}`, `speaking: true`, `head_w / shoulder_w = 0.36–0.54`) welds directly to the live collar pixel and uses crisp mouth/expression sprite swaps with zero rubbery stretching.
+- Subtitles keep bold white text + thick dark outline + **`#FFD166` active yellow spoken word** (`y = 0.74` Format A).

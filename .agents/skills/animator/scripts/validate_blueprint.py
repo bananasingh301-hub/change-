@@ -39,6 +39,7 @@ from animlib import (
 from motion_cards import CARD_KINDS
 
 MAX_FOCAL_PROPS_PER_SCENE = 2
+MAX_DIEGETIC_CARDS_FORMAT_A = 5
 VALID_MOTION_AXES = {"X_LATERAL", "Z_PERSPECTIVE"}
 NEUTRAL = {"#111111", "#2E2E2E", "#FFFFFF", "#F4EFE6", "#C89B3C"}
 STATIC_FORBIDDEN = (
@@ -102,25 +103,19 @@ def _overlap_frac(box_a, box_b):
     return inter / area_b
 
 
-def _sample_times_for_actor(a, dur, solo):
-    cls_a = a.get("class")
-    t_start, t_end = 0.0, max(0.0, min(dur, solo))
-    if cls_a in ("FORMATION_ENTER", "FORMATION_DROP"):
-        edur_a = a.get("drop_dur", a.get("enter_dur", 0.35))
-        t_start = min(dur, a.get("enter_at", 0.0) + edur_a + 0.05)
-    elif cls_a in ("PATH_MOVE", "STEP_WALK", "SPRITE_SHEET") and "t0" in a and "t1" in a:
-        t_start, t_end = max(0.0, float(a["t0"])), min(dur, float(a["t1"]))
-    elif cls_a == "DISINTEGRATE":
-        t_end = max(0.0, float(a.get("start_at", 0.0)) - 0.05)
-    pts = {round(t_start, 3), round(t_end, 3), round(0.5 * (t_start + t_end), 3)}
-    if t_end > t_start:
-        pts.add(round(t_start + 0.25 * (t_end - t_start), 3))
-        pts.add(round(t_start + 0.75 * (t_end - t_start), 3))
-    if cls_a == "KEYFRAME_TRACK" and a.get("keys"):
-        for kobj in a["keys"]:
-            if "t" in kobj:
-                pts.add(round(min(dur, max(0.0, float(kobj["t"]))), 3))
-    return sorted(pts)
+def _has_rich_animated_beat(scene: dict) -> bool:
+    """True if scene has continuous motion or multi-beat animation justifying a 2.0-3.5s hold."""
+    if scene.get("cards") or scene.get("fx") or scene.get("living_plate"):
+        return True
+    for a in (scene.get("actors") or []):
+        cls = a.get("class")
+        if cls in ("SPRITE_SHEET", "PATH_MOVE", "STEP_WALK", "KEYFRAME_TRACK", "DISINTEGRATE"):
+            return True
+        if cls == "POSE_SEQUENCE" and len(a.get("poses") or []) >= 2:
+            return True
+        if a.get("articulated_rig"):
+            return True
+    return False
 
 
 def _resolve_aspects(bp, loaded_sprites=None, assets_dir=None):
@@ -142,9 +137,8 @@ def _resolve_aspects(bp, loaded_sprites=None, assets_dir=None):
 
 def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
     """
-    Validate head-to-shoulder proportions (head_w / shoulder_w <= 0.62),
+    Validate head-to-shoulder proportions (target 0.36-0.54, WARN > 0.56, ERROR > 0.64),
     zero detached heads on full-body SPRITE_SHEET actors, and rapid body-cutout reuse.
-    Folded directly into validate_blueprint.py (replaces deleted fx_and_lint_patches.py).
     """
     errors, warnings = [], []
     meta = bp.get("meta") or {}
@@ -186,14 +180,14 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                     sh_w_n = b_wh * float(body_a.get("scale", 1.0)) * b_asp * sh_frac
                     if sh_w_n > 1e-6:
                         ratio = head_w_n / sh_w_n
-                        if ratio > 0.62:
+                        if ratio > 0.64:
                             errors.append(
                                 f"[{sid}] head '{a.get('id')}' oversized vs body shoulders "
-                                f"(head_w/shoulder_w={ratio:.2f} > 0.62; target 0.36-0.48)"
+                                f"(head_w/shoulder_w={ratio:.2f} > 0.64; target 0.36-0.54)"
                             )
-                        elif ratio > 0.52:
+                        elif ratio > 0.56:
                             warnings.append(
-                                f"[{sid}] head '{a.get('id')}' slightly large vs shoulders (ratio={ratio:.2f}; ideal 0.36-0.48)"
+                                f"[{sid}] head '{a.get('id')}' slightly large vs shoulders (ratio={ratio:.2f}; ideal 0.36-0.54)"
                             )
 
     for sp_id, uses in char_body_uses.items():
@@ -237,9 +231,9 @@ def lint(bp, assets_dir=None, font_path=None):
         warn("meta", f"Format A Short runtime {runtime:.1f}s is below 35s target (strictly 35-45s)")
     if fmt == "C" and (runtime < 540 or runtime > 660):
         warn("meta", f"Format C Long-form runtime {runtime / 60:.1f} min deviates from 10-min target (9-11 min ideal)")
-    ceiling = float(meta.get("hold_ceiling_s", 2.0))
-    if ceiling > 2.0 + 1e-6:
-        err("meta", f"hold_ceiling_s={ceiling:.2f}s exceeds 2.0s hard visual ceiling (visuals > 2.0s are forbidden)")
+    ceiling = float(meta.get("hold_ceiling_s", 3.5))
+    if ceiling > 3.5 + 1e-6:
+        err("meta", f"hold_ceiling_s={ceiling:.2f}s exceeds 3.5s absolute ceiling")
 
     sprites = bp.get("assets", {}).get("sprites", {})
     plates = bp.get("assets", {}).get("plates", {})
@@ -301,7 +295,6 @@ def lint(bp, assets_dir=None, font_path=None):
 
     used_sprites, formed = set(), {}
     char_signatures = {}
-    untagged_char_scenes = {}
     mode_time = {"formation": 0.0, "simple": 0.0, "disintegration": 0.0}
     narr_total, narr_scene_count = 0.0, 0
     total_formation_actors, drop_in_actors = 0, 0
@@ -320,26 +313,16 @@ def lint(bp, assets_dir=None, font_path=None):
             if len(_s0_non_ambient) > 3:
                 err(sid, f"s01 Frame-0 clutter: {len(_s0_non_ambient)} independent actors (keep <= 3 so eyes lock cleanly onto main subject)")
 
-        if solo > 2.0 + 1e-6:
-            err(sid, f"Format {fmt} scene duration {solo:.2f}s exceeds 2.0s hard visual ceiling (visuals > 2.0s are forbidden)")
+        # Standard <= 2.0s ceiling; allow 2.0-3.5s ONLY on rich animated beats (rolling UI, thought-cloud build, Z-axis drive, SPRITE_SHEET, stack/FX)
+        rich_beat = _has_rich_animated_beat(s)
+        if solo > 3.5 + 1e-6:
+            err(sid, f"Format {fmt} scene duration {solo:.2f}s exceeds 3.5s absolute ceiling")
+        elif solo > 2.0 + 1e-6 and not rich_beat:
+            err(sid, f"Format {fmt} scene duration {solo:.2f}s exceeds 2.0s standard ceiling with no rich continuous animation/UI beat")
         elif solo < 0.20 - 1e-6:
             err(sid, f"Format {fmt} scene duration {solo:.2f}s below 0.20s minimum")
-        elif float(s.get("start", 0.0)) < 3.0 - 1e-6 and solo > 0.55 + 1e-6:
-            _s_fx = s.get("fx") or []
-            _s_acts = s.get("actors") or []
-            _has_internal_beats = (
-                bool(_s_fx)
-                or any(
-                    a.get("class") in ("PATH_MOVE", "ROTATE_CENTER", "KEYFRAME_TRACK", "DISINTEGRATE", "SPRITE_SHEET")
-                    or (a.get("class") == "POSE_SEQUENCE" and len(a.get("poses") or []) >= 2)
-                    or a.get("articulated_rig")
-                    for a in _s_acts
-                )
-                or bool(s.get("handheld_camera"))
-                or bool(s.get("living_plate"))
-            )
-            if not _has_internal_beats:
-                err(sid, f"Opening 0-3s scene {sid} is {solo:.2f}s with no internal kinetic beats (add 0.25-0.50s physical action, SPRITE_SHEET, expression swap, FX, or camera beat)")
+        elif float(s.get("start", 0.0)) < 3.0 - 1e-6 and solo > 0.55 + 1e-6 and not (rich_beat or bool(s.get("handheld_camera"))):
+            err(sid, f"Opening 0-3s scene {sid} is {solo:.2f}s with no internal kinetic beats (add 0.25-0.50s physical action, SPRITE_SHEET, expression swap, FX, or camera beat)")
 
         mode = s.get("mode", "simple")
         if mode not in MODES:
@@ -383,8 +366,7 @@ def lint(bp, assets_dir=None, font_path=None):
             err(sid, "duplicate actor ids in scene")
 
         narr = s.get("narrator") or {}
-        present = bool(narr.get("present"))
-        if present or vmode in ("NARRATOR_CUT", "NARRATOR_BEAT"):
+        if bool(narr.get("present")) or vmode in ("NARRATOR_CUT", "NARRATOR_BEAT"):
             narr_scene_count += 1
             narr_total += solo
             err(sid, "stickman narrator is banned across ALL formats A/B/C (0 stickman characters anywhere)")
@@ -407,7 +389,7 @@ def lint(bp, assets_dir=None, font_path=None):
             err(
                 sid,
                 f"{len(focal_props)} focal props in scene (max {MAX_FOCAL_PROPS_PER_SCENE}); "
-                f"cut filler inanimate props and carry the beat with 16-state facial acting or SPRITE_SHEET motion",
+                f"cut filler inanimate props and carry the beat with 16-state facial acting, foreground hands, or SPRITE_SHEET motion",
             )
 
         # ---- actors validation
@@ -423,14 +405,12 @@ def lint(bp, assets_dir=None, font_path=None):
             if cls in ANIMATED_CLASSES and cls not in ("POSE_SEQUENCE", "KEYFRAME_TRACK"):
                 has_stage_actor_motion = True
 
-            # Ban flag-like body sway on character bodies
             if a.get("role") == "character":
                 if abs(float(a.get("body_sway_deg", 0.0))) > 0.5:
                     err(sid, f"character '{a['id']}' sets body_sway_deg={a.get('body_sway_deg')} (flag-like sway banned; keep grounded at 0)")
                 if abs(float(a.get("idle_sway", 0.0))) > 0.5:
                     err(sid, f"character '{a['id']}' sets idle_sway={a.get('idle_sway')} (flag-like sway banned on human bodies)")
 
-            # Ban narrator library inside actors[]
             actor_sprite_refs = ([a["sprite"]] if a.get("sprite") else [])
             if cls == "POSE_SEQUENCE":
                 actor_sprite_refs.extend(p.get("sprite") for p in (a.get("poses") or []) if p.get("sprite"))
@@ -550,7 +530,6 @@ def lint(bp, assets_dir=None, font_path=None):
                 if not a.get("parent"):
                     anim_windows.append((0, dur, ("ambient:" if a.get("ambient") else "") + a["id"]))
 
-            # Procedural 2D motion axis lock (X_LATERAL vs Z_PERSPECTIVE)
             if cls == "PATH_MOVE" and a.get("p0") and a.get("p1"):
                 if "t0" not in a or "t1" not in a:
                     err(sid, f"actor '{a['id']}' PATH_MOVE requires 't0' and 't1'")
@@ -559,7 +538,7 @@ def lint(bp, assets_dir=None, font_path=None):
                     err(sid, f"actor '{a['id']}' path times outside scene (0..{dur:.2f})")
                 act_axis = str(a.get("motion_axis")).upper() if a.get("motion_axis") else None
                 if act_axis and act_axis not in VALID_MOTION_AXES:
-                    err(sid, f"actor '{a['id']}' invalid motion_axis '{act_axis}' (expected X_LATERAL or Z_PERSPECTIVE)")
+                    err(sid, f"actor '{a['id']}' invalid motion_axis '{act_axis}'")
                 if plate_axis and act_axis and plate_axis != act_axis:
                     err(sid, f"actor '{a['id']}' motion_axis={act_axis} contradicts plate_motion_axis={plate_axis}")
 
@@ -569,7 +548,7 @@ def lint(bp, assets_dir=None, font_path=None):
                 if (act_axis == "X_LATERAL" or plate_axis == "X_LATERAL") and abs(s1 - s0) > 0.02:
                     err(sid, f"'{a['id']}' changes scale ({s0:.2f}->{s1:.2f}) on X_LATERAL broadside plate (keep s0 == s1)")
                 if (act_axis == "Z_PERSPECTIVE" or plate_axis == "Z_PERSPECTIVE") and dx_p > 0.15 and dy_p < 0.06 and abs(s1 - s0) <= 0.02:
-                    err(sid, f"'{a['id']}' slides flatly across a Z_PERSPECTIVE plate without depth scaling (use X_LATERAL plate or set s0 != s1 along Z)")
+                    err(sid, f"'{a['id']}' slides flatly across a Z_PERSPECTIVE plate without depth scaling")
 
                 v = plate.get("vanishing")
                 if v and abs(s1 - s0) > 0.02:
@@ -579,7 +558,7 @@ def lint(bp, assets_dir=None, font_path=None):
                     if n1 > 1e-6 and n2 > 1e-6:
                         ang = math.degrees(math.acos(max(-1, min(1, (dx * vx + dy * vy) / (n1 * n2)))))
                         if min(ang, 180 - ang) > 15:
-                            err(sid, f"'{a['id']}' path is {min(ang, 180 - ang):.0f} deg off the plate's vanishing line (max 15)")
+                            err(sid, f"'{a['id']}' path is {min(ang, 180 - ang):.0f} deg off vanishing line (max 15)")
                 anim_windows.append((float(a["t0"]), float(a["t1"]), a["id"]))
 
             if cls in ("FORMATION_ENTER", "FORMATION_DROP"):
@@ -619,7 +598,6 @@ def lint(bp, assets_dir=None, font_path=None):
                 if a.get("sprite"):
                     formed.setdefault(a["id"], a["sprite"])
 
-            # Attach / permanent collar-weld validation
             att_obj = a.get("attach_to")
             if att_obj is not None:
                 if not isinstance(att_obj, dict) or not att_obj.get("id"):
@@ -660,7 +638,7 @@ def lint(bp, assets_dir=None, font_path=None):
             if a.get("accent"):
                 color_ok(sid, a["accent"], f"actor {a['id']} accent")
 
-        # ---- procedural cards[] validation
+        # ---- story-native diegetic cards[] validation (0-5 optional, never forced)
         cards = s.get("cards") or []
         sub_safe_y = 0.68 if portrait else 0.80
         for ci, c in enumerate(cards):
@@ -686,12 +664,13 @@ def lint(bp, assets_dir=None, font_path=None):
             for ai, ann in enumerate(c.get("annotations") or []):
                 if isinstance(ann, dict) and str(ann.get("type") or "").strip().lower() == "stamp":
                     err(sid, f"cards[{ci}] annotations[{ai}] type='stamp' is banned")
+            has_stage_actor_motion = True
 
         for ps_id in single_pose_seqs:
             if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 2.0 and not has_stage_actor_motion:
                 err(sid, f"POSE_SEQUENCE '{ps_id}' has < 2 poses on {vmode} scene")
 
-        # ---- geometry, grounding & facing checks
+        # ---- geometry & facing checks
         t_sample = min(solo * 0.5, max(0.0, dur * 0.5))
         char_boxes = []
         for a in actors:
@@ -717,8 +696,7 @@ def lint(bp, assets_dir=None, font_path=None):
             anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
             wh_eff = float(a.get("world_h") or sp_m.get("world_h") or 0.40)
             box = _bbox_norm(st["wx"], st["wy"], wh_eff, st["scale"], anc, aspects.get(sname, 0.55), Wpx, Hpx)
-            is_char = bool(cid_lock) or a.get("role") == "character"
-            if is_char:
+            if bool(cid_lock) or a.get("role") == "character":
                 char_boxes.append((a["id"], st["wx"], sp_m.get("facing"), st["flip"], box))
 
         for i_c in range(len(char_boxes)):
@@ -734,7 +712,6 @@ def lint(bp, assets_dir=None, font_path=None):
                 if (wx1 < wx2 and dir1 < 0 and dir2 > 0) or (wx2 < wx1 and dir2 < 0 and dir1 > 0):
                     err(sid, f"interacting characters '{id1}' and '{id2}' face away from each other (adjust flip)")
 
-        # ---- camera & FX checks
         keys = normalize_camera(s.get("camera"), dur)
         for k in keys:
             if not (1.0 <= k["zoom"] <= 2.4):
@@ -765,13 +742,12 @@ def lint(bp, assets_dir=None, font_path=None):
             err(sid, "widgets[] is banned")
 
         chooks = s.get("custom_hooks")
-        has_custom_hook = bool(s.get("custom_hook") or (isinstance(chooks, dict) and any(chooks.values())))
-        if has_custom_hook:
+        if bool(s.get("custom_hook") or (isinstance(chooks, dict) and any(chooks.values()))):
             has_stage_actor_motion = True
         if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 1.5 and not has_stage_actor_motion and not (solo > 2.0 and single_pose_seqs):
             err(sid, f"{vmode} scene > 1.5s has zero animated actors")
 
-    # ---- camera angle hold (<= 3.0s) & plate reuse caps
+    # ---- camera angle hold (<= 3.5s) & plate reuse caps
     plate_scenes = collections.defaultdict(list)
     angle_run_s, prev_cam_sig = 0.0, None
     for idx, (s, w) in enumerate(zip(scenes, W_)):
@@ -787,8 +763,8 @@ def lint(bp, assets_dir=None, font_path=None):
         cam_sig = (pid, _p_angle, round(z0 * 2.5) / 2.5)
         if cam_sig == prev_cam_sig and not cam_changed_inside:
             angle_run_s += dur_s
-            if angle_run_s > 3.0 + 1e-6:
-                err(s["id"], f"same camera angle held for {angle_run_s:.2f}s (> 3.0s max)")
+            if angle_run_s > 3.5 + 1e-6:
+                err(s["id"], f"same camera angle held for {angle_run_s:.2f}s (> 3.5s max)")
         else:
             prev_cam_sig = cam_sig
             angle_run_s = dur_s if not cam_changed_inside else 0.0
@@ -797,30 +773,28 @@ def lint(bp, assets_dir=None, font_path=None):
     if fmt == "A" and len(hero_plates_used) > 1:
         err("meta", f"{len(hero_plates_used)} plates marked hero_plate=true (max 1 in Format A)")
     for pid, occs in plate_scenes.items():
-        is_hero = bool((plates.get(pid) or {}).get("hero_plate"))
-        if is_hero and fmt == "A" and len(occs) > 2:
+        if bool((plates.get(pid) or {}).get("hero_plate")) and fmt == "A" and len(occs) > 2:
             err("meta", f"hero_plate '{pid}' spammed across {len(occs)} scenes (max 2 in Format A)")
 
-    # ---- cards, smooth transitions, FX caps, speaking sync, prop-vs-head collisions
+    # ---- optional diegetic cards[] cap (0-5 max in Format A; never forced)
     total_cards = sum(len(s.get("cards") or []) for s in scenes)
-    if fmt == "A" and total_cards > 1:
-        err("meta", f"Format A Short uses {total_cards} overlay cards[] (max 1)")
+    if fmt == "A" and total_cards > MAX_DIEGETIC_CARDS_FORMAT_A:
+        err("meta", f"Format A Short uses {total_cards} diegetic cards/bubbles (max {MAX_DIEGETIC_CARDS_FORMAT_A}; never spam or force)")
 
+    # ---- smooth transitions (recommend >= 15%; crisp hard cuts + blur_cut encouraged)
     if len(scenes) >= 6:
         smooth_cnt = sum(1 for s in scenes[:-1] if (s.get("transition_out") or {}).get("type", "cut") in SMOOTH_TRANSITIONS)
-        if smooth_cnt / max(len(scenes) - 1, 1) < 0.25:
-            err("meta", f"only {smooth_cnt}/{len(scenes) - 1} transitions are smooth (need >= 25%)")
+        if smooth_cnt / max(len(scenes) - 1, 1) < 0.15:
+            warn("meta", f"only {smooth_cnt}/{len(scenes) - 1} transitions are smooth (consider blur_cut/zoom_in/whip_pan on major transitions)")
 
+    # ---- mandatory multi-voice speaking sync (kept as channel differentiator)
     if runtime >= 8.0:
-        shock_fx_cnt = sum(1 for s in scenes for f in (s.get("fx") or []) if f.get("kind") in SHOCK_FX_KINDS)
-        if shock_fx_cnt == 0:
-            err("meta", f"Format {fmt} has 0 viral/shock FX (add >= 1)")
         speaking_cnt = sum(
             1 for s in scenes for a in (s.get("actors") or [])
             if a.get("speaking") or a.get("speaking_windows") or (a.get("class") == "SPRITE_SHEET" and a.get("is_speaking"))
         )
         if speaking_cnt == 0:
-            err("meta", f"Format {fmt} has 0 speaking character actors (set speaking=true / speaking_windows / is_speaking=true)")
+            err("meta", f"Format {fmt} has 0 speaking character actors (mandatory multi-voice TTS requires speaking=true / speaking_windows / is_speaking=true)")
 
     _HEAVY_FS_FX = {"speed_lines", "earthquake", "paparazzi_flash"}
     _heavy_scenes = 0
@@ -859,12 +833,11 @@ def lint(bp, assets_dir=None, font_path=None):
                 if _overlap_frac((_px - _pwh * 0.45, _py - _pwh * 0.45, _px + _pwh * 0.45, _py + _pwh * 0.45), _hbox) > 0.35:
                     err(s["id"], f"prop '{p.get('id')}' collides with character head '{h.get('id')}' (>35% overlap)")
 
-    # ---- folded proportion & pose-reuse check
     p_errs, p_warns = check_proportions_and_poses(bp, assets_dir=assets_dir)
     E.extend(p_errs)
     W.extend(p_warns)
 
-    # ---- subtitles validation
+    # ---- subtitles validation (white + #FFD166 active yellow word kept)
     normal_frac = 0.050 if portrait else 0.048
     default_y = 0.74 if portrait else 0.87
     if not all_subs and runtime > 2.0:
@@ -920,6 +893,7 @@ def lint(bp, assets_dir=None, font_path=None):
         "mode_share": {k: round(v, 3) for k, v in share.items()},
         "unique_sprites": len(used_sprites),
         "scenes": len(scenes),
+        "diegetic_cards": total_cards,
         "drop_in_share": round(drop_in_actors / max(total_formation_actors, 1), 3),
     }
     return E, W, stats

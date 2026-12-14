@@ -5,6 +5,7 @@ render.py - 2.5D programmatic video renderer for the Mixed-Media Photorealistic 
 Features:
   - Auto subject-focused shallow-DoF background blur (plate_blur: "auto")
   - Permanent screen-space collar-welded Layer 2 heads (zero flying/detaching heads)
+  - Crisp POSE_SEQUENCE mouth/expression swaps (no rubbery head squash on pose-swapped heads)
   - Zero flag-sway grounded character breathing (eval_grounded_breathing)
   - Unified N-frame full-body SPRITE_SHEET human actors + directional ground shadows
   - X_LATERAL / Z_PERSPECTIVE procedural 2D vehicle/object animation
@@ -339,7 +340,6 @@ def render_scene_frame(
             canvas = sample_plate(plate_entry["mid"], cam1, W, H)
 
     canvas = apply_plate_fx(canvas, scene.get("plate_fx"))
-    # Auto shallow-DoF background blur when characters appear; 100% sharp DSLR when absent
     if not (isinstance(plate_ref, dict) and "solid" in plate_ref):
         canvas = apply_subject_dof_blur(canvas, scene, actors)
     if scene.get("living_plate"):
@@ -348,7 +348,7 @@ def render_scene_frame(
         draw_ambient_motes(canvas, local_t, scene.get("ambient_motes"), seed=seed)
 
     cam_map = {0: cam0, 1: cam1, 2: cam2, 3: cam2}
-    # Always sort unattached bodies before attached heads within each layer
+
     def _sort_key(a):
         return (1 if a.get("attach_to") else 0, a.get("z_index", 0), a.get("wy", 0.5))
 
@@ -394,7 +394,6 @@ def render_scene_frame(
             th = float(a.get("world_h") or sp_meta.get("world_h") or 0.40) * st["scale"] * eff_cam[0] * H
             tw = th * (sw / max(sh, 1))
 
-            # Optional articulated rig (standing_alive = zero flag sway; frontal_run = hip-pivot sealed)
             _rig = a.get("articulated_rig")
             if _rig:
                 _rmode = _rig.get("mode", "standing_alive") if isinstance(_rig, dict) else "standing_alive"
@@ -420,18 +419,20 @@ def render_scene_frame(
             anchor = st.get("anchor_override") or a.get("anchor") or sp_meta.get("anchor") or default_anchor
             clip_rect = _resolve_clip_rect(a, st)
 
-            # Living motion: ZERO flag sway on character bodies; grounded breathing + expressive head/eye/mouth acting
+            # Living motion: ZERO flag sway on character bodies; crisp pose/expression swaps on heads
             live_angle = float(st["angle"])
             live_sx, live_sy = float(st["sx"]), float(st["sy"])
             ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
             is_speaking = bool(a.get("speaking", False))
             if not is_speaking and a.get("speaking_windows"):
                 is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
+            has_pose_swaps = (a.get("class") == "POSE_SEQUENCE") or (len(a.get("poses") or []) >= 2)
 
             if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
                 if is_head_live or has_speaking_cfg:
-                    tilt_amp = 4.6 if is_speaking else 2.2
-                    tilt_hz = 2.4 if is_speaking else 0.85
+                    # Subtle conversational head-nod micro-tilt (no wild bobbing)
+                    tilt_amp = 2.8 if is_speaking else 1.6
+                    tilt_hz = 2.2 if is_speaking else 0.75
                     live_angle += tilt_amp * math.sin(2.0 * math.pi * tilt_hz * global_t + ph_id)
                 elif role_live == "character" and a.get("class") != "SPRITE_SHEET":
                     # Grounded ribcage breathing ONLY (zero flag sway!)
@@ -442,27 +443,22 @@ def render_scene_frame(
             img, ax, ay = xform(src, tw, th, anchor, angle=live_angle, flip=st["flip"], sx=live_sx, sy=live_sy)
 
             if (is_head_live or has_speaking_cfg) and not a.get("static", False):
-                if is_speaking:
-                    talk_wave = abs(math.sin(2.0 * math.pi * 5.2 * global_t + ph_id))
-                    old_h_t, old_w_t = img.shape[:2]
-                    nh_t, nw_t = max(2, int(round(old_h_t * (1.0 + 0.055 * talk_wave)))), max(2, int(round(old_w_t * (1.0 - 0.022 * talk_wave))))
-                    img = cv2.resize(img, (nw_t, nh_t), interpolation=cv2.INTER_LINEAR)
-                    ay *= nh_t / max(1.0, float(old_h_t))
-                    ax *= nw_t / max(1.0, float(old_w_t))
-                    by -= 4.2 * (H / 1920.0) * talk_wave
+                # Avoid rubbery head-stretching when crisp POSE_SEQUENCE mouth/expression swaps drive acting
+                if is_speaking and not has_pose_swaps:
+                    talk_wave = abs(math.sin(2.0 * math.pi * 5.0 * global_t + ph_id))
+                    by -= 2.2 * (H / 1920.0) * talk_wave
                 if is_head_live and a.get("blink", True):
-                    blink_cyc = (global_t + (ph_id % 1.1)) % 2.1
-                    if blink_cyc < 0.11:
-                        b_k = math.sin(math.pi * (blink_cyc / 0.11))
+                    blink_cyc = (global_t + (ph_id % 1.1)) % 2.8
+                    if blink_cyc < 0.10:
+                        b_k = math.sin(math.pi * (blink_cyc / 0.10))
                         old_h_b = img.shape[0]
-                        nh_b = max(2, int(round(old_h_b * (1.0 - 0.065 * b_k))))
+                        nh_b = max(2, int(round(old_h_b * (1.0 - 0.045 * b_k))))
                         img = cv2.resize(img, (img.shape[1], nh_b), interpolation=cv2.INTER_LINEAR)
                         ay *= nh_b / max(1.0, float(old_h_b))
 
             if st.get("tint"):
                 img = apply_tint_pm(img, st["tint"])
 
-            # Store live screen-space collar weld coordinate for any character body
             dst_x0, dst_y0 = bx - ax, by - ay
             if role_live == "character" and a.get("class") != "SPRITE_SHEET" and "neck_uv" in sp_meta:
                 collar_cache[a["id"]] = compute_welded_collar_px(
@@ -471,7 +467,6 @@ def render_scene_frame(
                     flip_x=bool(st["flip"]),
                 )
 
-            # Grounded shadows: directional cast shadow for SPRITE_SHEET humans; contact + cutout shadow for standard actors
             if a.get("class") == "SPRITE_SHEET" and a.get("cast_shadow", True):
                 sdir = tuple(a.get("shadow_dir") or (0.85, 0.18))
                 composite_directional_shadow(canvas, img, int(round(bx)), int(round(by_ground)), shadow_dir=sdir)
@@ -633,7 +628,7 @@ def main():
         tail_s = min(tail_s, 0.25)
     if wins and tail_s > 0:
         last_dur = wins[-1]["vend"] - wins[-1]["vstart"]
-        eff_tail = min(tail_s, max(0.0, 2.0 - last_dur))
+        eff_tail = min(tail_s, max(0.0, 3.5 - last_dur))
         wins[-1]["trans_start"] += eff_tail
         wins[-1]["vend"] += eff_tail
 

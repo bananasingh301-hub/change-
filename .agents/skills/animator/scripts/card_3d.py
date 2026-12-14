@@ -1,8 +1,10 @@
-"""Compulsory 3D physical finish for all procedural motion cards & text boxes.
+"""Opt-in 3D physical finish for procedural motion cards & diegetic UI.
 
-Applies extruded physical depth, directional top-left specular bevel lighting,
-3D perspective yaw/pitch tilt with pop-in spring settle, and a soft elevated
-Gaussian drop shadow to every card rendered by `motion_cards.draw_motion_card`.
+By default, story-native diegetic UI (phone_ui, comic_bubble, calendar_flip,
+calendar_grid, doc_card, price_tag, vs_split, flip_counter) renders crisp and
+flat (@curiousmotions aesthetic). Set `"effect_3d": true` on any card entry to
+enable extruded physical depth, top-left specular bevel lighting, 3D perspective
+yaw/pitch tilt with pop-in spring settle, and soft elevated Gaussian drop shadow.
 """
 import math
 import cv2
@@ -45,7 +47,6 @@ def apply_3d_card_effect_rgba(
     pad = max(36, depth_px + max(abs(shadow_offset[0]), abs(shadow_offset[1])) + 20)
     H, W = h0 + pad * 2, w0 + pad * 2
 
-    # 1. Directional lighting ramp + crisp 2px top-left specular bevel rim
     front = np.zeros((H, W, 4), dtype=np.float32)
     f_arr = rgba.astype(np.float32)
     gx = np.linspace(1.03, 0.95, w0, dtype=np.float32)[None, :]
@@ -62,7 +63,6 @@ def apply_3d_card_effect_rgba(
     f_arr[rim, :3] = np.clip(f_arr[rim, :3] * 0.65 + 255.0 * 0.35, 0, 255)
     front[pad:pad + h0, pad:pad + w0] = f_arr
 
-    # 2. Extruded 3D thickness behind the front face
     extruded = np.zeros((H, W, 4), dtype=np.float32)
     step_x = 0.65 if tilt_y_deg >= 0 else -0.65
     step_y = 0.90
@@ -86,7 +86,6 @@ def apply_3d_card_effect_rgba(
             extruded[:, :, :3] = (sl[:, :, :3] * sa + extruded[:, :, :3] * da * (1.0 - sa)) / soa
             extruded[:, :, 3:4] = oa * 255.0
 
-    # Composite front face cleanly over extruded block
     sa = front[:, :, 3:4] / 255.0
     da = extruded[:, :, 3:4] / 255.0
     oa = sa + da * (1.0 - sa)
@@ -96,7 +95,6 @@ def apply_3d_card_effect_rgba(
     block[:, :, 3:4] = oa * 255.0
     block_u8 = np.clip(block, 0, 255).astype(np.uint8)
 
-    # 3. 3D perspective homography with subtle pop-in spring settle
     settle = 1.0 + 0.55 * math.exp(-7.0 * max(0.0, tau)) * math.cos(11.0 * max(0.0, tau))
     ry = math.radians(tilt_y_deg * settle)
     rx = math.radians(tilt_x_deg * settle)
@@ -122,7 +120,6 @@ def apply_3d_card_effect_rgba(
         borderValue=(0, 0, 0, 0),
     )
 
-    # 4. Soft elevated Gaussian drop shadow behind the tilted silhouette
     sh_alpha = (warped[:, :, 3].astype(np.float32) * shadow_alpha).astype(np.uint8)
     sx, sy = shadow_offset
     sh_shifted = np.zeros((H, W), dtype=np.uint8)
@@ -147,7 +144,6 @@ def apply_3d_card_effect_rgba(
 
 
 def apply_3d_to_premult(pm: np.ndarray, tau: float = 1.0, card: dict | None = None) -> tuple[np.ndarray, int]:
-    """Convert premultiplied uint8 RGBA card -> compulsory 3D premultiplied uint8 RGBA + pad."""
     a = pm[..., 3:4].astype(np.float32) / 255.0
     rgb = np.where(a > 1e-4, np.clip(pm[..., :3].astype(np.float32) / np.maximum(a, 1e-4), 0, 255), 0.0)
     rgba = np.concatenate([rgb, pm[..., 3:4].astype(np.float32)], axis=-1).astype(np.uint8)
@@ -156,16 +152,23 @@ def apply_3d_to_premult(pm: np.ndarray, tau: float = 1.0, card: dict | None = No
 
 
 def install_3d_cards(mc_mod) -> None:
-    """Compulsorily wrap `motion_cards` so every card renders in 3D with zero flat 2D boxes."""
+    """Wrap `motion_cards` so cards default to crisp flat diegetic UI, applying 3D only when `effect_3d: true`."""
     if getattr(mc_mod, "_card_3d_installed", False):
         return
 
     orig_blit = mc_mod.blit
     orig_draw_card = mc_mod.draw_motion_card
+    orig_draw_shadow_box = getattr(mc_mod, "_draw_shadow_box", None)
     active_ctx: dict = {"canvas": None, "card": None, "tau": 1.0}
 
-    # Disable legacy flat 2D PIL drop shadow so it never doubles under the 3D shadow
-    mc_mod._draw_shadow_box = lambda *args, **kwargs: None
+    def wrapped_shadow_box(*args, **kwargs):
+        if active_ctx["card"] is not None:
+            return None
+        if orig_draw_shadow_box is not None:
+            return orig_draw_shadow_box(*args, **kwargs)
+        return None
+
+    mc_mod._draw_shadow_box = wrapped_shadow_box
 
     def wrapped_blit(canvas, spr, x, y, alpha=1.0, clip_bottom_y=None, clip_rect=None):
         if active_ctx["canvas"] is canvas and active_ctx["card"] is not None:
@@ -181,7 +184,7 @@ def install_3d_cards(mc_mod) -> None:
 
     def wrapped_draw_motion_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=None):
         ctype = (card or {}).get("kind") or (card or {}).get("type", "")
-        if ctype in CARD_3D_DEFAULTS:
+        if bool((card or {}).get("effect_3d", False)) and ctype in CARD_3D_DEFAULTS:
             t0 = float(card.get("at", card.get("start", card.get("t", 0.0))))
             active_ctx["canvas"] = canvas
             active_ctx["card"] = card
