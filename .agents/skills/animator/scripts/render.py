@@ -4,12 +4,13 @@ render.py - 2.5D programmatic video renderer for the Mixed-Media Photorealistic 
 
 Features:
   - Auto subject-focused shallow-DoF background blur (plate_blur: "auto")
+  - Story-driven subject-targeted camera choreography (focus_target: "actor:mouth|eyes|prop|side")
+  - Automatic word-synced lip-sync sprite cycling + visible eye-blink acting on speaking heads
+  - Auto-fitted phone_ui compositing strictly inside W2H smartphone screen bezels (zero overhang)
   - Permanent screen-space collar-welded Layer 2 heads with true chin-locked anchors & zero magic padding
-  - Crisp POSE_SEQUENCE mouth/expression swaps (no rubbery head squash on pose-swapped heads)
   - Zero flag-sway grounded character breathing (eval_grounded_breathing)
   - Unified N-frame full-body SPRITE_SHEET human actors + directional ground shadows
   - X_LATERAL / Z_PERSPECTIVE procedural 2D vehicle/object animation
-  - Direct FFmpeg rgb24 pipe (zero temp PNGs) + frame-snapped events.json
 """
 import argparse
 import glob
@@ -52,13 +53,20 @@ from animlib import (
     normalize_camera,
     premult,
     render_text,
+    resolve_camera_keys,
     sample_plate,
     scene_windows,
     subtitle_pose,
     world_to_screen,
     xform,
 )
-from asset_qc import detect_head_chin_anchor, detect_neck_anchor
+from asset_qc import (
+    EXPRESSION_STATES_16,
+    detect_cropped_bottom,
+    detect_head_chin_anchor,
+    detect_neck_anchor,
+    detect_phone_screen_box,
+)
 from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
 import motion_cards as _mc_mod
 from card_3d import install_3d_cards
@@ -93,6 +101,15 @@ from procedural_fx import (
 )
 from validate_blueprint import check_proportions_and_poses, lint
 
+_LOCKED_GAG_SUFFIXES = (
+    "shock_bug_eyed",
+    "crying_devastated",
+    "bloodshot_unhinged",
+    "angry_yell",
+    "deadpan_blank",
+    "cute_sparkly",
+)
+
 
 def compute_welded_collar_px(
     body_dst_rect: tuple[float, float, float, float],
@@ -100,17 +117,125 @@ def compute_welded_collar_px(
     flip_x: bool = False,
     neck_pad_frac: float = 0.0,
 ) -> tuple[float, float]:
-    """
-    PERMANENT FLYING-HEAD & CHEST-SINK FIX:
-    Compute the exact screen-space collar pixel directly from the parent body's
-    final rendered destination rect using Vision-pinned neck_uv and ZERO magic
-    downward padding (neck_pad_frac defaults to 0.0; true chin anchor handles the rim tuck).
-    """
+    """Compute exact screen-space collar pixel from parent body's live rendered rect (neck_pad_frac=0.0)."""
     x0, y0, bw, bh = body_dst_rect
     nu, nv = float(neck_uv[0]), float(neck_uv[1])
     if flip_x:
         nu = 1.0 - nu
     return (x0 + nu * bw, y0 + nv * bh + bh * float(neck_pad_frac))
+
+
+def _extract_char_prefix(sprite_id: str) -> str:
+    if not sprite_id:
+        return ""
+    for st in sorted(EXPRESSION_STATES_16, key=len, reverse=True):
+        suf = "_" + st
+        if sprite_id.endswith(suf):
+            return sprite_id[:-len(suf)]
+    for suf in ("_open", "_wide", "_mid", "_closed", "_neutral", "_talk", "_blink", "_shock", "_angry", "_smug", "_nervous", "_happy", "_sad"):
+        if sprite_id.endswith(suf):
+            return sprite_id[:-len(suf)]
+    return sprite_id.rsplit("_", 1)[0] if "_" in sprite_id else sprite_id
+
+
+def _discover_head_siblings(sprite_id: str, all_sprites: dict) -> dict:
+    """Auto-discover neutral, talk_open_mid, talk_open_wide, and blink sibling sprites for a head prefix."""
+    prefix = _extract_char_prefix(sprite_id)
+    if not prefix:
+        return {}
+    out = {}
+    for cand in (f"{prefix}_neutral_listen", f"{prefix}_neutral", f"{prefix}_closed"):
+        if cand in all_sprites:
+            out["neutral"] = cand
+            break
+    for cand in (f"{prefix}_talk_open_mid", f"{prefix}_talk_mid", f"{prefix}_open", f"{prefix}_talk"):
+        if cand in all_sprites:
+            out["mid"] = cand
+            break
+    for cand in (f"{prefix}_talk_open_wide", f"{prefix}_talk_wide", f"{prefix}_wide"):
+        if cand in all_sprites:
+            out["wide"] = cand
+            break
+    for cand in (f"{prefix}_blink", f"{prefix}_eyes_closed"):
+        if cand in all_sprites:
+            out["blink"] = cand
+            break
+    return out
+
+
+def _is_word_active(global_t: float, word_intervals: list[tuple[float, float]]) -> bool:
+    if not word_intervals:
+        return (global_t % 0.85) < 0.68
+    for w0, w1 in word_intervals:
+        if w0 - 0.02 <= global_t <= w1 + 0.02:
+            return True
+    return False
+
+
+def _resolve_lipsync_sprite(
+    base_sname: str,
+    actor: dict,
+    is_speaking: bool,
+    global_t: float,
+    ph_id: float,
+    sprites: dict,
+    word_intervals: list[tuple[float, float]],
+) -> tuple[str, bool]:
+    """
+    Automatic word-synced lip-sync + eye-blink sprite resolver.
+    Returns (chosen_sprite_id, is_procedural_blink_frame).
+    """
+    siblings = _discover_head_siblings(base_sname, sprites)
+
+    # 1. Eye blink every ~2.6s for 0.11s
+    if actor.get("blink", True):
+        blink_cyc = (global_t + (ph_id % 1.3)) % 2.6
+        if blink_cyc < 0.11:
+            if actor.get("blink_sprite") and actor["blink_sprite"] in sprites:
+                return actor["blink_sprite"], False
+            if "blink" in siblings:
+                return siblings["blink"], False
+            return base_sname, True
+
+    if not is_speaking:
+        return base_sname, False
+
+    # Keep locked dramatic/gag expressions intact while they hold
+    if any(base_sname.endswith("_" + g) for g in _LOCKED_GAG_SUFFIXES):
+        return base_sname, False
+
+    explicit_mouths = [m for m in (actor.get("mouth_sprites") or []) if m in sprites]
+    if explicit_mouths:
+        cycle = explicit_mouths
+        closed_sp = siblings.get("neutral") or explicit_mouths[0]
+    else:
+        cycle = [s for s in (siblings.get("mid"), siblings.get("wide"), siblings.get("mid"), siblings.get("neutral")) if s]
+        closed_sp = siblings.get("neutral") or base_sname
+
+    if len(set(cycle)) < 2:
+        return base_sname, False
+
+    if _is_word_active(global_t, word_intervals):
+        idx = int(math.floor(global_t * 7.5 + ph_id)) % len(cycle)
+        return cycle[idx], False
+    return closed_sp, False
+
+
+def _apply_visible_eyelid_blink(img_pm: np.ndarray) -> np.ndarray:
+    """Subtle crisp upper-face eyelid blink fallback when no dedicated _blink sprite exists."""
+    out = img_pm.copy()
+    h, w = out.shape[:2]
+    y0, y1 = int(h * 0.34), int(h * 0.50)
+    if y1 > y0 + 2:
+        band = out[y0:y1, :, :]
+        mask = band[..., 3] > 80
+        # Slight horizontal eyelid crease compression + darkening across eye band
+        mid_y = (y0 + y1) // 2
+        if 0 <= mid_y - 1 and mid_y + 1 < h:
+            row_m = out[mid_y, :, 3] > 120
+            out[mid_y - 1 : mid_y + 2, row_m, :3] = (out[mid_y - 1 : mid_y + 2, row_m, :3].astype(np.float32) * 0.35).astype(np.uint8)
+        out[y0:y1, :, :3][mask] = (band[..., :3][mask].astype(np.float32) * 0.88).astype(np.uint8)
+    return out
 
 
 def load_custom_fx_module(blueprint_path, bp):
@@ -197,10 +322,17 @@ def load_assets(bp, assets_dir):
                     neck_info = detect_neck_anchor(frames[0])
                     sp["neck_uv"] = [neck_info["neck_x"], neck_info["neck_y"]]
                     sp.setdefault("shoulder_w_frac", neck_info.get("shoulder_w_frac", 0.72))
+                    sp.setdefault("is_cropped_bottom", neck_info.get("is_cropped_bottom", False))
+                elif "is_cropped_bottom" not in sp:
+                    sp["is_cropped_bottom"] = detect_cropped_bottom(frames[0])["is_cropped_bottom"]
                 if "chin_anchor" not in sp:
                     chin_info = detect_head_chin_anchor(frames[0])
                     sp["chin_anchor"] = chin_info["chin_anchor"]
                     sp.setdefault("face_w_frac", chin_info["face_w_frac"])
+                if "screen_box" not in sp and ("phone" in sid.lower() or "hand" in sid.lower() or sp.get("is_phone_hand")):
+                    sb = detect_phone_screen_box(frames[0])
+                    if sb is not None:
+                        sp["screen_box"] = sb
         sprites[sid] = {"meta": sp, "frames": frames}
 
     return plates, sprites
@@ -307,12 +439,66 @@ def _blit_cutout_shadow(canvas, img_pm, x, y, alpha=0.26, ox=10, oy=14, blur_k=1
     blit(canvas, sh, x + ox - pad, y + oy - pad, alpha=alpha, clip_rect=clip_rect)
 
 
+def _draw_bezel_fitted_phone_ui(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers, actor_rect_cache):
+    """If a W2H smartphone hand cutout with a detected screen_box is present, composite phone_ui strictly inside its bezel."""
+    target_id = card.get("fit_to_actor") or ((card.get("attach_to") or {}).get("id") if isinstance(card.get("attach_to"), dict) else None)
+    hit = None
+    if target_id and target_id in actor_rect_cache and actor_rect_cache[target_id][4].get("screen_box"):
+        hit = actor_rect_cache[target_id]
+    else:
+        for _, entry in actor_rect_cache.items():
+            if entry[4].get("screen_box"):
+                hit = entry
+                break
+
+    if hit is None:
+        draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=cam_layers)
+        return
+
+    dx0, dy0, dw, dh, sp_meta = hit
+    u0, v0, u1, v1 = sp_meta["screen_box"]
+    sx0 = max(0, int(round(dx0 + u0 * dw)))
+    sy0 = max(0, int(round(dy0 + v0 * dh)))
+    sx1 = min(W, int(round(dx0 + u1 * dw)))
+    sy1 = min(H, int(round(dy0 + v1 * dh)))
+    sw, sh = sx1 - sx0, sy1 - sy0
+    if sw < 24 or sh < 24:
+        draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=cam_layers)
+        return
+
+    fitted = dict(card)
+    fitted["pos"] = [((sx0 + sx1) * 0.5) / float(W), ((sy0 + sy1) * 0.5) / float(H)]
+    fitted["width_frac"] = (sw * 0.96) / float(W)
+    fitted["effect_3d"] = False
+
+    tmp = np.zeros((H, W, 4), dtype=np.uint8)
+    draw_motion_card(tmp, fitted, local_t, eff_font, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=cam_layers)
+    # Crop non-empty rendered UI and fit strictly inside bezel rect (zero overhang)
+    ys, xs = np.where(tmp[..., 3] > 10)
+    if len(xs) > 10:
+        ui_crop = tmp[int(ys.min()) : int(ys.max()) + 1, int(xs.min()) : int(xs.max()) + 1]
+        uh, uw = ui_crop.shape[:2]
+        sc = min(sw / max(1.0, float(uw)), sh / max(1.0, float(uh)))
+        nw, nh = max(2, int(round(uw * sc))), max(2, int(round(uh * sc)))
+        ui_fit = cv2.resize(ui_crop, (nw, nh), interpolation=cv2.INTER_AREA if sc < 1.0 else cv2.INTER_LINEAR)
+        px = sx0 + (sw - nw) // 2
+        py = sy0 + (sh - nh) // 2
+        blit(canvas, ui_fit, px, py, alpha=1.0, clip_rect=(sx0, sy0, sx1, sy1))
+
+
 def render_scene_frame(
-    scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=None, custom_fx=None, fx_state=None
+    scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
+    font_path=None, custom_fx=None, fx_state=None, word_intervals=None,
 ):
     local_t = max(0.0, global_t - win["vstart"])
     dur = max(win["vend"] - win["vstart"], 1e-3)
-    keys = normalize_camera(scene.get("camera"), dur)
+
+    actors = scene.get("actors", [])
+    actors_map = {a["id"]: a for a in actors}
+    sprites_meta = {k: v["meta"] for k, v in sprites.items()}
+    seed = bp["meta"].get("seed", 1)
+
+    keys = resolve_camera_keys(normalize_camera(scene.get("camera"), dur), actors_map, sprites_meta, H, W=W)
     z, px, py = cam_at(keys, local_t)
     sdx, sdy = cam_shake_offset((scene.get("camera") or {}).get("shakes") if isinstance(scene.get("camera"), dict) else None, local_t, H)
     px, py = px + sdx, py + sdy
@@ -322,11 +508,6 @@ def render_scene_frame(
     cam0 = cam_state(z, px, py, LAYER_FACTOR[0])
     cam1 = cam_state(z, px, py, LAYER_FACTOR[1])
     cam2 = cam_state(z, px, py, LAYER_FACTOR[2])
-
-    actors = scene.get("actors", [])
-    actors_map = {a["id"]: a for a in actors}
-    sprites_meta = {k: v["meta"] for k, v in sprites.items()}
-    seed = bp["meta"].get("seed", 1)
 
     plate_ref = scene.get("plate")
     if isinstance(plate_ref, dict) and "solid" in plate_ref:
@@ -361,8 +542,8 @@ def render_scene_frame(
     l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=_sort_key)
     l3_actors = sorted([a for a in actors if a.get("layer", 1) == 3], key=_sort_key)
 
-    # Stores (dst_rect, neck_uv, flip_x) for every rendered Layer 1 body so attached heads weld at 0 magic padding
     collar_cache: dict[str, tuple[tuple[float, float, float, float], tuple[float, float], bool]] = {}
+    actor_rect_cache: dict[str, tuple[float, float, float, float, dict]] = {}
 
     def _run_hook(hook_name):
         if custom_fx is not None and hook_name and hasattr(custom_fx, hook_name):
@@ -386,9 +567,27 @@ def render_scene_frame(
                 getattr(custom_fx, ct_name)(st, local_t, dur, a, scene, W, H, fx_state if fx_state is not None else {})
             if not st["visible"]:
                 continue
+
+            role_live = a.get("role", "")
+            att_live = a.get("attach_to")
+            is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
+            has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
+            ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
+            is_speaking = bool(a.get("speaking", False))
+            if not is_speaking and a.get("speaking_windows"):
+                is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
+
             sname = st.get("sprite_override") or a.get("sprite") or resolved_disint.get(scene["id"], {}).get(a["id"])
             if not sname or sname not in sprites:
                 continue
+
+            # Automatic word-synced lip-sync + visible eye-blink swap for speaking/living heads
+            proc_blink = False
+            if (is_head_live or has_speaking_cfg) and not a.get("static", False):
+                sname, proc_blink = _resolve_lipsync_sprite(
+                    sname, a, is_speaking, global_t, ph_id, sprites, word_intervals or [],
+                )
+
             sp_entry = sprites[sname]
             sp_meta = sp_entry["meta"]
             frames = sp_entry["frames"]
@@ -408,14 +607,9 @@ def render_scene_frame(
                 rect = render_articulated_fullbody(canvas, src, local_t, int(bx), int(by_ground), int(th), mode=_rmode, stride_hz=_shz, hip_frac=_hfrac, flip=bool(st["flip"]))
                 if a.get("role") == "character" and "neck_uv" in sp_meta:
                     collar_cache[a["id"]] = (rect, tuple(sp_meta["neck_uv"]), bool(st["flip"]))
+                actor_rect_cache[a["id"]] = (rect[0], rect[1], rect[2], rect[3], sp_meta)
                 continue
 
-            role_live = a.get("role", "")
-            att_live = a.get("attach_to")
-            is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
-            has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
-
-            # PERMANENT COLLAR WELD: zero magic padding by default (neck_pad_frac=0.0); optional per-actor nudge
             if is_head_live and isinstance(att_live, dict) and att_live.get("id") in collar_cache:
                 p_rect, p_nuv, p_flip = collar_cache[att_live["id"]]
                 pad_frac = float(att_live.get("neck_pad_frac", 0.0))
@@ -432,11 +626,6 @@ def render_scene_frame(
 
             live_angle = float(st["angle"])
             live_sx, live_sy = float(st["sx"]), float(st["sy"])
-            ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
-            is_speaking = bool(a.get("speaking", False))
-            if not is_speaking and a.get("speaking_windows"):
-                is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
-            has_pose_swaps = (a.get("class") == "POSE_SEQUENCE") or (len(a.get("poses") or []) >= 2)
 
             if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
                 if is_head_live or has_speaking_cfg:
@@ -449,24 +638,14 @@ def render_scene_frame(
                     live_sy *= b_sy
 
             img, ax, ay = xform(src, tw, th, anchor, angle=live_angle, flip=st["flip"], sx=live_sx, sy=live_sy)
-
-            if (is_head_live or has_speaking_cfg) and not a.get("static", False):
-                if is_speaking and not has_pose_swaps:
-                    talk_wave = abs(math.sin(2.0 * math.pi * 5.0 * global_t + ph_id))
-                    by -= 2.2 * (H / 1920.0) * talk_wave
-                if is_head_live and a.get("blink", True):
-                    blink_cyc = (global_t + (ph_id % 1.1)) % 2.8
-                    if blink_cyc < 0.10:
-                        b_k = math.sin(math.pi * (blink_cyc / 0.10))
-                        old_h_b = img.shape[0]
-                        nh_b = max(2, int(round(old_h_b * (1.0 - 0.045 * b_k))))
-                        img = cv2.resize(img, (img.shape[1], nh_b), interpolation=cv2.INTER_LINEAR)
-                        ay *= nh_b / max(1.0, float(old_h_b))
+            if proc_blink:
+                img = _apply_visible_eyelid_blink(img)
 
             if st.get("tint"):
                 img = apply_tint_pm(img, st["tint"])
 
             dst_x0, dst_y0 = bx - ax, by - ay
+            actor_rect_cache[a["id"]] = (dst_x0, dst_y0, float(img.shape[1]), float(img.shape[0]), sp_meta)
             if role_live == "character" and a.get("class") != "SPRITE_SHEET" and "neck_uv" in sp_meta:
                 collar_cache[a["id"]] = (
                     (dst_x0, dst_y0, float(img.shape[1]), float(img.shape[0])),
@@ -568,7 +747,10 @@ def render_scene_frame(
     for ch in scene.get("charts", []):
         draw_bars(canvas, ch, local_t)
     for card in scene.get("cards", []):
-        draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
+        if card.get("kind") == "phone_ui":
+            _draw_bezel_fitted_phone_ui(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H, (cam1, cam2), actor_rect_cache)
+        else:
+            draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
 
     for idx, f in enumerate(scene.get("fx", [])):
         kind = f["kind"]
@@ -645,6 +827,12 @@ def main():
     fx_state = {}
     resolved_disint = resolve_disint_sprites(bp)
     subtitles = list(iter_subtitles(bp, wins))
+    word_intervals = [
+        (float(w["start"]), float(w["end"]))
+        for sub in subtitles
+        for w in (sub.get("words") or [])
+        if "start" in w and "end" in w
+    ]
     wins_by_id = {w["id"]: w for w in wins}
     sub_cache = {}
 
@@ -682,12 +870,21 @@ def main():
                         active = [(scenes[-1], wins[-1])]
                 if len(active) == 1:
                     s0, w0 = active[0]
-                    frame = render_scene_frame(s0, w0, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state)
+                    frame = render_scene_frame(
+                        s0, w0, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
+                        font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals,
+                    )
                 else:
                     (s_out, w_out), (s_in, w_in) = active[-2], active[-1]
                     u = max(0.0, min(1.0, (global_t - w_out["trans_start"]) / max(w_out["trans_dur"], 1e-6)))
-                    img_a = render_scene_frame(s_out, w_out, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state)
-                    img_b = render_scene_frame(s_in, w_in, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state)
+                    img_a = render_scene_frame(
+                        s_out, w_out, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
+                        font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals,
+                    )
+                    img_b = render_scene_frame(
+                        s_in, w_in, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
+                        font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals,
+                    )
                     frame = TRANSITIONS.get(w_out["type"], TRANSITIONS["crossfade"])(img_a, img_b, u)
                 render_subtitles_on_frame(frame, global_t, active, wins_by_id, subtitles, sub_cache, eff_font, W, H)
                 proc.stdin.write(frame.tobytes())
