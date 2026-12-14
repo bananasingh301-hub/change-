@@ -37,7 +37,7 @@ EXPRESSION_STATES_16 = (
     "crying_devastated",
     "confused_squint",
     "greedy_starry",
-    "deadpan_blank",
+    "eyes_closed_blink",
 )
 
 
@@ -121,11 +121,7 @@ def _as_rgba_array(rgba_or_path) -> np.ndarray:
 
 
 def detect_cropped_bottom(rgba_or_path) -> dict:
-    """
-    Detect if a body cutout is horizontally chopped at waist/thighs rather than showing full feet/shoes.
-    Checks the bottom 3% opaque band: if the largest single contiguous opaque run spans > 25% of
-    the body width (meaning a flat waist/thigh chop rather than two distinct shoes), returns is_cropped_bottom=True.
-    """
+    """Detect if a body cutout is horizontally chopped at waist/thighs rather than showing full feet/shoes."""
     arr = _as_rgba_array(rgba_or_path)
     alpha = arr[..., 3] > 40
     ys, xs = np.where(alpha)
@@ -143,7 +139,6 @@ def detect_cropped_bottom(rgba_or_path) -> dict:
     if len(b_xs) == 0:
         return {"is_cropped_bottom": False, "bottom_span_frac": 0.0, "max_bottom_run_frac": 0.0}
 
-    # Measure longest single contiguous opaque horizontal run along the bottom edge
     padded = np.concatenate([[0], row_any.astype(np.uint8), [0]])
     diffs = np.diff(padded)
     starts = np.where(diffs == 1)[0]
@@ -162,10 +157,7 @@ def detect_cropped_bottom(rgba_or_path) -> dict:
 
 
 def detect_phone_screen_box(rgba_or_path) -> list[float] | None:
-    """
-    Detect the blank-white smartphone screen rectangle inside a W2H hand-holding-phone cutout.
-    Returns normalized [u0, v0, u1, v1] inset slightly inside the black bezel, or None if not found.
-    """
+    """Detect the blank-white smartphone screen rectangle inside a W2H hand-holding-phone cutout."""
     arr = _as_rgba_array(rgba_or_path)
     h, w = arr.shape[:2]
     if h < 32 or w < 32:
@@ -191,7 +183,6 @@ def detect_phone_screen_box(rgba_or_path) -> list[float] | None:
             continue
         fill_ratio = area / max(1.0, float(bw * bh))
         aspect = bh / max(1.0, float(bw))
-        # Phone screen is a clean tall rectangle (fill >= 0.72, aspect 1.2..2.6)
         if fill_ratio >= 0.72 and 1.15 <= aspect <= 2.65 and area > best_area:
             best_area = area
             best = (x, y, bw, bh)
@@ -210,12 +201,7 @@ def detect_phone_screen_box(rgba_or_path) -> list[float] | None:
 
 
 def detect_head_chin_anchor(rgba_or_path) -> dict:
-    """
-    True Chin-Locked Head Anchor:
-    Measures the exact lowest opaque chin pixel (chin_x, chin_y) and mid-face width
-    (ignoring tall hats, caps, or hair) so Layer 2 heads sit flush on the collar rim
-    with ZERO magic downward padding (neck_pad_frac = 0.0).
-    """
+    """Measure the exact lowest opaque chin pixel (chin_x, chin_y) and mid-face width."""
     arr = _as_rgba_array(rgba_or_path)
     h, w = arr.shape[:2]
     alpha = arr[..., 3] > 40
@@ -414,10 +400,7 @@ def slice_grid_sheet(
 
 
 def detect_neck_anchor(rgba_path) -> dict:
-    """
-    Initial collar seed (neck_x, neck_y), shoulder width, and cropped-bottom flag on a keyed photo body.
-    Always refine visually using qc_00_collar_grid.png in Stage 7.5 before final render.
-    """
+    """Initial collar seed (neck_x, neck_y), shoulder width, and cropped-bottom flag on a keyed photo body."""
     if isinstance(rgba_path, np.ndarray):
         arr = rgba_path
         fname = "<ndarray>"

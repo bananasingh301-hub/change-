@@ -15,6 +15,7 @@ FORBIDDEN_PATTERNS = [
     r"Prop-For-Everything",
     r"sway_deg\s*=\s*1\.25",
     r"neck_pad_frac.*=\s*0\.095",
+    r"_apply_visible_eyelid_blink",
 ]
 
 for f in list(ROOT.rglob("*.md")) + list(ROOT.rglob("*.py")):
@@ -38,6 +39,7 @@ for rel in MUST_NOT_EXIST:
 REQUIRED_SYMBOLS = {
     ".agents/skills/animator/scripts/asset_qc.py": [
         "EXPRESSION_STATES_16",
+        "eyes_closed_blink",
         "despill_magenta_rgba",
         "slice_action_sheet",
         "detect_neck_anchor",
@@ -66,6 +68,7 @@ REQUIRED_SYMBOLS = {
         "_resolve_lipsync_sprite",
         "_draw_bezel_fitted_phone_ui",
         "resolve_camera_keys",
+        "blink_times",
         "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/validate_blueprint.py": [
@@ -102,4 +105,4 @@ if FAILS:
         print(" -", item)
     sys.exit(1)
 
-print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.3 engine upgrades verified.")
+print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.3.1 drawn-sprite lip-sync & opt-in blink upgrades verified.")

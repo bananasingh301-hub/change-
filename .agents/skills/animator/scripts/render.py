@@ -5,7 +5,8 @@ render.py - 2.5D programmatic video renderer for the Mixed-Media Photorealistic 
 Features:
   - Auto subject-focused shallow-DoF background blur (plate_blur: "auto")
   - Story-driven subject-targeted camera choreography (focus_target: "actor:mouth|eyes|prop|side")
-  - Automatic word-synced lip-sync sprite cycling + visible eye-blink acting on speaking heads
+  - Strict speaking-window word-synced lip-sync (never fires during narrator-only beats)
+  - Strict opt-in drawn-sprite blinking via blink_times[] + real eyes_closed_blink cell (zero procedural smudges)
   - Auto-fitted phone_ui compositing strictly inside W2H smartphone screen bezels (zero overhang)
   - Permanent screen-space collar-welded Layer 2 heads with true chin-locked anchors & zero magic padding
   - Zero flag-sway grounded character breathing (eval_grounded_breathing)
@@ -106,7 +107,7 @@ _LOCKED_GAG_SUFFIXES = (
     "crying_devastated",
     "bloodshot_unhinged",
     "angry_yell",
-    "deadpan_blank",
+    "eyes_closed_blink",
     "cute_sparkly",
 )
 
@@ -132,14 +133,14 @@ def _extract_char_prefix(sprite_id: str) -> str:
         suf = "_" + st
         if sprite_id.endswith(suf):
             return sprite_id[:-len(suf)]
-    for suf in ("_open", "_wide", "_mid", "_closed", "_neutral", "_talk", "_blink", "_shock", "_angry", "_smug", "_nervous", "_happy", "_sad"):
+    for suf in ("_open", "_wide", "_mid", "_closed", "_neutral", "_talk", "_blink", "_eyes_closed", "_shock", "_angry", "_smug", "_nervous", "_happy", "_sad"):
         if sprite_id.endswith(suf):
             return sprite_id[:-len(suf)]
     return sprite_id.rsplit("_", 1)[0] if "_" in sprite_id else sprite_id
 
 
 def _discover_head_siblings(sprite_id: str, all_sprites: dict) -> dict:
-    """Auto-discover neutral, talk_open_mid, talk_open_wide, and blink sibling sprites for a head prefix."""
+    """Auto-discover neutral, talk_open_mid, talk_open_wide, and drawn eyes_closed_blink sibling sprites."""
     prefix = _extract_char_prefix(sprite_id)
     if not prefix:
         return {}
@@ -156,7 +157,7 @@ def _discover_head_siblings(sprite_id: str, all_sprites: dict) -> dict:
         if cand in all_sprites:
             out["wide"] = cand
             break
-    for cand in (f"{prefix}_blink", f"{prefix}_eyes_closed"):
+    for cand in (f"{prefix}_eyes_closed_blink", f"{prefix}_blink", f"{prefix}_eyes_closed"):
         if cand in all_sprites:
             out["blink"] = cand
             break
@@ -165,7 +166,7 @@ def _discover_head_siblings(sprite_id: str, all_sprites: dict) -> dict:
 
 def _is_word_active(global_t: float, word_intervals: list[tuple[float, float]]) -> bool:
     if not word_intervals:
-        return (global_t % 0.85) < 0.68
+        return True
     for w0, w1 in word_intervals:
         if w0 - 0.02 <= global_t <= w1 + 0.02:
             return True
@@ -176,33 +177,38 @@ def _resolve_lipsync_sprite(
     base_sname: str,
     actor: dict,
     is_speaking: bool,
+    local_t: float,
     global_t: float,
     ph_id: float,
     sprites: dict,
     word_intervals: list[tuple[float, float]],
-) -> tuple[str, bool]:
+) -> str:
     """
-    Automatic word-synced lip-sync + eye-blink sprite resolver.
-    Returns (chosen_sprite_id, is_procedural_blink_frame).
+    Strict drawn-sprite resolver for intentional blinks and speaking-window lip-sync:
+      1. Blinks ONLY on explicit actor.blink_times[] (local scene seconds) AND ONLY when a real
+         drawn eyes_closed_blink / blink sprite exists (zero random timers, zero procedural smudges).
+      2. Lip-sync ONLY fires when is_speaking is True (inside actor.speaking_windows or explicit
+         speaking-scene flag) AND a spoken word is active in subtitles[].words[].
     """
     siblings = _discover_head_siblings(base_sname, sprites)
 
-    # 1. Eye blink every ~2.6s for 0.11s
-    if actor.get("blink", True):
-        blink_cyc = (global_t + (ph_id % 1.3)) % 2.6
-        if blink_cyc < 0.11:
-            if actor.get("blink_sprite") and actor["blink_sprite"] in sprites:
-                return actor["blink_sprite"], False
-            if "blink" in siblings:
-                return siblings["blink"], False
-            return base_sname, True
+    # 1. Opt-in intentional blink strictly via blink_times[] + real drawn blink sprite
+    blink_times_cfg = actor.get("blink_times") or []
+    if blink_times_cfg:
+        blink_dur = max(0.05, float(actor.get("blink_dur", 0.11)))
+        blink_sp = actor.get("blink_sprite") if (actor.get("blink_sprite") in sprites) else siblings.get("blink")
+        if blink_sp:
+            for bt in blink_times_cfg:
+                bt_f = float(bt)
+                if bt_f <= local_t <= bt_f + blink_dur:
+                    return blink_sp
 
+    # 2. Strict speaking-only lip-sync (stays 100% locked when character is not speaking)
     if not is_speaking:
-        return base_sname, False
+        return base_sname
 
-    # Keep locked dramatic/gag expressions intact while they hold
     if any(base_sname.endswith("_" + g) for g in _LOCKED_GAG_SUFFIXES):
-        return base_sname, False
+        return base_sname
 
     explicit_mouths = [m for m in (actor.get("mouth_sprites") or []) if m in sprites]
     if explicit_mouths:
@@ -213,29 +219,12 @@ def _resolve_lipsync_sprite(
         closed_sp = siblings.get("neutral") or base_sname
 
     if len(set(cycle)) < 2:
-        return base_sname, False
+        return base_sname
 
     if _is_word_active(global_t, word_intervals):
         idx = int(math.floor(global_t * 7.5 + ph_id)) % len(cycle)
-        return cycle[idx], False
-    return closed_sp, False
-
-
-def _apply_visible_eyelid_blink(img_pm: np.ndarray) -> np.ndarray:
-    """Subtle crisp upper-face eyelid blink fallback when no dedicated _blink sprite exists."""
-    out = img_pm.copy()
-    h, w = out.shape[:2]
-    y0, y1 = int(h * 0.34), int(h * 0.50)
-    if y1 > y0 + 2:
-        band = out[y0:y1, :, :]
-        mask = band[..., 3] > 80
-        # Slight horizontal eyelid crease compression + darkening across eye band
-        mid_y = (y0 + y1) // 2
-        if 0 <= mid_y - 1 and mid_y + 1 < h:
-            row_m = out[mid_y, :, 3] > 120
-            out[mid_y - 1 : mid_y + 2, row_m, :3] = (out[mid_y - 1 : mid_y + 2, row_m, :3].astype(np.float32) * 0.35).astype(np.uint8)
-        out[y0:y1, :, :3][mask] = (band[..., :3][mask].astype(np.float32) * 0.88).astype(np.uint8)
-    return out
+        return cycle[idx]
+    return closed_sp
 
 
 def load_custom_fx_module(blueprint_path, bp):
@@ -473,7 +462,6 @@ def _draw_bezel_fitted_phone_ui(canvas, card, local_t, eff_font, sprites, actors
 
     tmp = np.zeros((H, W, 4), dtype=np.uint8)
     draw_motion_card(tmp, fitted, local_t, eff_font, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=cam_layers)
-    # Crop non-empty rendered UI and fit strictly inside bezel rect (zero overhang)
     ys, xs = np.where(tmp[..., 3] > 10)
     if len(xs) > 10:
         ui_crop = tmp[int(ys.min()) : int(ys.max()) + 1, int(xs.min()) : int(xs.max()) + 1]
@@ -573,19 +561,20 @@ def render_scene_frame(
             is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
             has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
             ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
-            is_speaking = bool(a.get("speaking", False))
-            if not is_speaking and a.get("speaking_windows"):
+
+            # Speaking windows take strict precedence over whole-scene speaking flag so narrator voice never moves lips
+            if a.get("speaking_windows"):
                 is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
+            else:
+                is_speaking = bool(a.get("speaking", False))
 
             sname = st.get("sprite_override") or a.get("sprite") or resolved_disint.get(scene["id"], {}).get(a["id"])
             if not sname or sname not in sprites:
                 continue
 
-            # Automatic word-synced lip-sync + visible eye-blink swap for speaking/living heads
-            proc_blink = False
             if (is_head_live or has_speaking_cfg) and not a.get("static", False):
-                sname, proc_blink = _resolve_lipsync_sprite(
-                    sname, a, is_speaking, global_t, ph_id, sprites, word_intervals or [],
+                sname = _resolve_lipsync_sprite(
+                    sname, a, is_speaking, local_t, global_t, ph_id, sprites, word_intervals or [],
                 )
 
             sp_entry = sprites[sname]
@@ -629,8 +618,8 @@ def render_scene_frame(
 
             if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
                 if is_head_live or has_speaking_cfg:
-                    tilt_amp = 2.8 if is_speaking else 1.6
-                    tilt_hz = 2.2 if is_speaking else 0.75
+                    tilt_amp = 2.6 if is_speaking else 1.2
+                    tilt_hz = 2.2 if is_speaking else 0.70
                     live_angle += tilt_amp * math.sin(2.0 * math.pi * tilt_hz * global_t + ph_id)
                 elif role_live == "character" and a.get("class") != "SPRITE_SHEET":
                     _, b_sx, b_sy = eval_grounded_breathing(global_t, phase=ph_id)
@@ -638,8 +627,6 @@ def render_scene_frame(
                     live_sy *= b_sy
 
             img, ax, ay = xform(src, tw, th, anchor, angle=live_angle, flip=st["flip"], sx=live_sx, sy=live_sy)
-            if proc_blink:
-                img = _apply_visible_eyelid_blink(img)
 
             if st.get("tint"):
                 img = apply_tint_pm(img, st["tint"])

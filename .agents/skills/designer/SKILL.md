@@ -1,6 +1,6 @@
 ---
 name: designer
-description: Prompt templates and scene-blueprint staging for photorealistic DSLR worlds (X_LATERAL / Z_PERSPECTIVE motion axis), auto character DoF blur, 16-state eye/mouth expression sheets, reference-chained 3x3/4x3 human sprite sheets, foreground hand-held/pointing cutouts (W2H), optional 0-5 diegetic UI/icon bubbles, and a strict 0-2 focal prop cap. Defers all numeric/pacing rules to GEMINI.md.
+description: Prompt templates and scene-blueprint staging for photorealistic DSLR worlds (X_LATERAL / Z_PERSPECTIVE motion axis), auto character DoF blur, 16-state eye/mouth expression sheets (including drawn eyes_closed_blink), reference-chained 3x3/4x3 human sprite sheets, foreground hand-held/pointing cutouts (W2H), optional 0-5 diegetic UI/icon bubbles, and a strict 0-2 focal prop cap. Defers all numeric/pacing rules to GEMINI.md.
 ---
 # Designer (Prompt Templates & Staging)
 
@@ -11,17 +11,17 @@ Turns `script.txt` and `words.json` into `scene_blueprint.json` and `prompts.jso
 - **0–2 Focal Props + Optional 0–5 Diegetic UI/Bubbles:** Max 2 physical inanimate props per scene. Use **0–5 optional story-native diegetic cards/bubbles** (`phone_ui`, `calendar_flip`, `calendar_grid`, `comic_bubble` icon equations, `doc_card`) ONLY when they genuinely clarify numbers, time skips, or thoughts — never force them.
 - **Pacing:** Standard scenes `<= 2.0s`; allow **`2.0–3.5s` holds on rich animated beats** (rolling bank balance, icon thought-cloud build, Z-axis car drive, `SPRITE_SHEET` walk/action, prop stack).
 - **Hybrid Human Motion + Foreground Hands (`W2H`):**
-  - 2D grounded headless body + **16-state Layer 2 head sheet** (crisp `POSE_SEQUENCE` mouth/expression swaps, zero rubbery stretch, zero flag sway, collar-welded).
+  - 2D grounded headless body + **16-state Layer 2 head sheet** (crisp drawn-sprite swaps for `speaking_windows` lip-sync and opt-in `blink_times`, zero rubbery stretch, zero flag sway, Vision-pinned collar weld).
   - Reference-chained full-body **`SPRITE_SHEET` (`3x3` talking, `4x3` walking/acting)** for human locomotion/gestures.
   - Real **foreground hand-held/pointing cutouts (`W2H`)** for smartphone UI, holding physical documents/food, or pointing arms over `Z_PERSPECTIVE` roads.
 - **Procedural 2D Axis Lock (`plate_motion_axis`):** `X_LATERAL` (90° broadside road + side-profile vehicle) vs. `Z_PERSPECTIVE` (vanishing-point road + front/rear/3-4 vehicle scaling along Z).
 
-## 16-State Eye & Mouth Expression Library (`4x4` or `4x3` Sheet)
-Generate ONE master sheet per recurring 2D-head character on `#FF00FF`:
+## 16-State Eye & Mouth Expression Library (`4x4` Sheet)
+Generate ONE master `4x4` sheet per recurring 2D-head character on `#FF00FF`:
 1. `neutral_listen` | 2. `talk_open_mid` | 3. `talk_open_wide` | 4. `cute_sparkly` (wet starry pupils, slight drool/pout)
 5. `bloodshot_unhinged` (red-veined sclera, pinpoint pupils) | 6. `tired_exhausted` | 7. `angry_yell` | 8. `side_eye_left`
 9. `side_eye_right` | 10. `shock_bug_eyed` | 11. `smug_scheme` | 12. `nervous_sweat`
-13. `crying_devastated` | 14. `confused_squint` | 15. `greedy_starry` | 16. `deadpan_blank`
+13. `crying_devastated` | 14. `confused_squint` | 15. `greedy_starry` | 16. `eyes_closed_blink` (clean closed-eye blink matching exact neutral head silhouette)
 
 ## Positive Prompt Templates (Chroma-Safe `#FF00FF`)
 
@@ -33,8 +33,8 @@ Generate ONE master sheet per recurring 2D-head character on `#FF00FF`:
 ### W2A — Grounded Headless Body (Layer 1, for 2D Head Rig)
 `Solid flat uniform neon magenta (#FF00FF) background edge to edge, zero gradients, zero floor shadows. Crisp photorealistic cutout of a [thigh-up OR full-body] headless human wearing [exact outfit], clean flat horizontal collar cutoff with ZERO head and ZERO bare neck stump, [exact gesture/pose], lighting matching Layer 0 plate, zero pink or violet colors inside art.`
 
-### W2B — 16-State 2D Expressive Head Sheet (`4x4` or `4x3`, Layer 2)
-`Solid flat uniform neon magenta (#FF00FF) background edge to edge, zero grid lines, zero borders, zero text labels. Clean evenly spaced [4x4 OR 4x3] grid of isolated 2D flat-vector cartoon caricature heads of the EXACT SAME [character: hair, skin tone, glasses/features], strictly chin-up with ZERO neck, collar, scarf, or clothing. Uniform bold crisp #000000 ink outline, consistent head scale across every cell. Expressions left-to-right, top-to-bottom: [list exact codes + eye/mouth visuals from the 16-State Library]. Zero pink/purple tones inside art.`
+### W2B — 16-State 2D Expressive Head Sheet (`4x4`, Layer 2)
+`Solid flat uniform neon magenta (#FF00FF) background edge to edge, zero grid lines, zero borders, zero text labels. Clean evenly spaced 4x4 grid of isolated 2D flat-vector cartoon caricature heads of the EXACT SAME [character: hair, skin tone, glasses/features], strictly chin-up with ZERO neck, collar, scarf, or clothing. Uniform bold crisp #000000 ink outline, identical head silhouette and scale across every cell. Expressions left-to-right, top-to-bottom: [list all 16 codes from the 16-State Library, ending with 16. eyes_closed_blink]. Zero pink/purple tones inside art.`
 
 ### W2C — Full-Body Human `SPRITE_SHEET` (`3x3` Talking or `4x3` Walking/Acting)
 - **Talking/Gesturing (`3x3`, `1:1`):** `A 3x3 sprite sheet grid of 9 sequential full-body animation frames (3 rows of 3) on solid flat uniform neon magenta (#FF00FF), zero gradients, zero floor shadows, zero grid lines. Photorealistic 3D/DSLR render of [character description + outfit], sunlight from upper left. Standing in the exact same spot facing [3/4 RIGHT or 3/4 LEFT], full body head-to-toe at identical scale and horizontal foot baseline in all 9 frames: subtle lip movement, slight head nods, and natural chest-height hand gestures.`

@@ -1,6 +1,6 @@
 ---
 name: animator
-description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine. Supports story-driven focus_target camera choreography (1.0-3.2x), auto word-synced lip-sync + visible eye blinks, bezel-fitted phone_ui, cropped-body bottom-pinning, auto subject DoF blur, Vision-pinned collar-welded heads (neck_pad_frac=0.0), 0-5 optional flat diegetic cards, 2.0-3.5s rich animated beats, unified N-frame SPRITE_SHEET human actors, and X_LATERAL/Z_PERSPECTIVE procedural 2D motion.
+description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine. Supports story-driven focus_target camera choreography (1.0-3.2x), strict speaking-window word-synced lip-sync + opt-in drawn-sprite blinking (blink_times), bezel-fitted phone_ui, cropped-body bottom-pinning, auto subject DoF blur, Vision-pinned collar-welded heads (neck_pad_frac=0.0), 0-5 optional flat diegetic cards, 2.0-3.5s rich animated beats, unified N-frame SPRITE_SHEET human actors, and X_LATERAL/Z_PERSPECTIVE procedural 2D motion.
 ---
 # Animator (Blueprint Schema & CLI)
 
@@ -49,9 +49,9 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
 - Supported suffixes: `:mouth`, `:eyes`, `:face`, `:head`, `:left`, `:right`, `:side`, `:center`.
 - Validator blocks dead-static `1.0x` character scenes (`>= 1.0s`) and ping-pong `(body_sprite, plate, zoom_bucket)` reuse across Format A Shorts.
 
-### 2. Automatic Word-Synced Lip-Sync + Visible Eye Blinks
-- Set `"speaking": true` (or `"speaking_windows": [[t0, t1]]`) on a `character_head` actor.
-- `render.py` automatically discovers sibling sprites (`<prefix>_talk_open_mid`, `<prefix>_talk_open_wide`, `<prefix>_neutral_listen`, `<prefix>_blink`) — or uses explicit `"mouth_sprites": [...]` — and cycles mouth shapes at syllable cadence strictly synced to active spoken words in `subtitles[].words[]`, closing on pauses and blinking visibly every `2.6s`.
+### 2. Strict Speaking-Window Lip-Sync & Drawn Opt-In Blinks
+- **Speaking scenes ONLY:** Set `"speaking_windows": [[t0, t1]]` (local scene seconds matched strictly to that character's TTS voice block — never during narrator voiceover). `render.py` swaps strictly between the pre-drawn head sprites (`<prefix>_talk_open_mid`, `<prefix>_talk_open_wide`, `<prefix>_neutral_listen`) synced to active words in `subtitles[].words[]` and stays completely closed outside `speaking_windows`.
+- **Intentional blinks ONLY:** Blinks are OFF by default (zero random timers, zero procedural eyelid overlays). Add `"blink_times": [0.65]` (local scene seconds) ONLY on deliberate beats (awkward pause, deadpan stare), swapping strictly to the drawn `<prefix>_eyes_closed_blink` cell from the character's `4x4` sheet.
 
 ### 3. Cropped-Body Bottom Pinning & Bezel-Fitted `phone_ui`
 - **Cropped bodies (`thigh_up` / `waist_up`):** Must pin `"wy": 1.00` (or higher) so the bottom chop never floats in mid-air (`validate_blueprint.py` auto-detects cropped bottoms and hard-errors if `wy < 0.995`).
