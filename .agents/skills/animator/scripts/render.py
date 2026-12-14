@@ -1,24 +1,17 @@
 #!/usr/bin/env python3
 """
-render.py - 2.5D programmatic video renderer for the Mixed-Media Kinetic Collage pipeline.
+render.py - 2.5D programmatic video renderer for the Mixed-Media Photorealistic DSLR pipeline.
 
-Reads animation_blueprint.json, validates it via validate_blueprint.lint(), keys #FF00FF
-sprites (including Google Flow PNG/JPG exports), composites Layer 0 / Layer 1 / Layer 2 / Layer 3 +
-procedural motion cards (doc_card, flip_counter,
-comic_bubble) + particle_rain/stack_pile FX + crisp dark-outlined word-synced subtitles +
-transitions, pipes raw RGB frames directly to FFmpeg (zero temp PNGs), and exports
-frame-snapped events.json for audio-designer.
-
-Usage:
-  # Full production render + audio events export:
-  python render.py animation_blueprint.json --assets-dir assets --out silent.mp4 --events events.json
-
-  # Fast single-scene half-res preview:
-  python render.py animation_blueprint.json --assets-dir assets --scene s01 --scale 0.5 --out preview_s01.mp4
-
-Needs: opencv-python, numpy, pillow, ffmpeg on PATH.
+Features:
+  - Auto subject-focused shallow-DoF background blur (plate_blur: "auto")
+  - Permanent screen-space collar-welded Layer 2 heads (zero flying/detaching heads)
+  - Zero flag-sway grounded character breathing (eval_grounded_breathing)
+  - Unified N-frame full-body SPRITE_SHEET human actors + directional ground shadows
+  - X_LATERAL / Z_PERSPECTIVE procedural 2D vehicle/object animation
+  - Direct FFmpeg rgb24 pipe (zero temp PNGs) + frame-snapped events.json
 """
 import argparse
+import glob
 import importlib.util
 import json
 import math
@@ -69,44 +62,60 @@ from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_
 import motion_cards as _mc_mod
 from card_3d import install_3d_cards
 install_3d_cards(_mc_mod)
-from fx_and_lint_patches import install_fx_patches, check_proportions_and_poses
-install_fx_patches(_mc_mod)
-from procedural_fx import (
-    apply_living_mesh_warp,
-    draw_ambient_motes,
-    draw_procedural_smoke_plume,
-    draw_recoil_blast,
-    draw_split_fracture,
-    handheld_camera_offset,
-    render_articulated_fullbody,
-)
 from motion_cards import (
     derive_card_events,
     draw_comic_fx,
-    draw_paparazzi_flash,
     draw_earthquake,
-    draw_red_string,
-    draw_speed_lines,
-    draw_vignette_pulse,
     draw_grid_multiply,
     draw_map_route,
     draw_motion_card,
+    draw_paparazzi_flash,
     draw_particle_rain,
+    draw_red_string,
     draw_shelf_deplete,
+    draw_speed_lines,
     draw_stack_pile,
+    draw_vignette_pulse,
 )
-from validate_blueprint import lint
+from procedural_fx import (
+    apply_living_mesh_warp,
+    apply_subject_dof_blur,
+    composite_directional_shadow,
+    draw_ambient_motes,
+    draw_compact_sweat_drops,
+    draw_procedural_smoke_plume,
+    draw_recoil_blast,
+    draw_split_fracture,
+    eval_grounded_breathing,
+    handheld_camera_offset,
+    render_articulated_fullbody,
+)
+from validate_blueprint import check_proportions_and_poses, lint
+
+
+def compute_welded_collar_px(
+    body_dst_rect: tuple[float, float, float, float],
+    neck_uv: tuple[float, float],
+    flip_x: bool = False,
+    neck_pad_frac: float = 0.095,
+) -> tuple[float, float]:
+    """
+    PERMANENT FLYING-HEAD FIX:
+    Compute the exact screen-space collar pixel directly from the parent body's
+    final rendered destination rect (after breathing, scale, flip, and camera projection).
+    Layer 2 heads composite directly onto this pixel in the same frame pass.
+    """
+    x0, y0, bw, bh = body_dst_rect
+    nu, nv = float(neck_uv[0]), float(neck_uv[1])
+    if flip_x:
+        nu = 1.0 - nu
+    return (x0 + nu * bw, y0 + nv * bh + max(4.0, bh * float(neck_pad_frac)))
 
 
 def load_custom_fx_module(blueprint_path, bp):
-    """Optionally load a per-video custom_fx.py plugin for 1-2 bespoke hero gags.
-    Looks for meta.custom_fx or a sibling custom_fx.py next to animation_blueprint.json."""
     cand = (bp.get("meta") or {}).get("custom_fx")
     bp_dir = os.path.dirname(os.path.abspath(blueprint_path))
-    if cand:
-        full = cand if os.path.isabs(cand) else os.path.join(bp_dir, cand)
-    else:
-        full = os.path.join(bp_dir, "custom_fx.py")
+    full = (cand if os.path.isabs(cand) else os.path.join(bp_dir, cand)) if cand else os.path.join(bp_dir, "custom_fx.py")
     if not os.path.exists(full):
         return None
     spec = importlib.util.spec_from_file_location("project_custom_fx", full)
@@ -118,7 +127,6 @@ def load_custom_fx_module(blueprint_path, bp):
 
 
 def load_rgba_sprite(full_path, key_mode="auto", crop=True):
-    """Load a PNG/JPG/WEBP sprite as straight RGBA uint8 (auto-detecting alpha, paper, or #FF00FF)."""
     if not os.path.exists(full_path):
         raise FileNotFoundError(full_path)
     if key_mode == "paper":
@@ -129,28 +137,23 @@ def load_rgba_sprite(full_path, key_mode="auto", crop=True):
     if im.ndim == 3 and im.shape[2] == 4 and (im[:, :, 3] < 250).any():
         return cv2.cvtColor(im, cv2.COLOR_BGRA2RGBA)
     rgb = cv2.cvtColor(im[..., :3], cv2.COLOR_BGR2RGB) if im.ndim == 3 else cv2.cvtColor(im, cv2.COLOR_GRAY2RGB)
-    if is_paper_border(rgb):
-        return key_paper(rgb, crop=crop)
-    return key_magenta(rgb, crop=crop)
+    return key_paper(rgb, crop=crop) if is_paper_border(rgb) else key_magenta(rgb, crop=crop)
 
 
 def load_plate_mid(full_path, has_sky):
-    """Load Layer 1 plate; when Layer 0 sky exists, preserve alpha or key #FF00FF sky cutouts without cropping."""
     if not has_sky:
         return read_rgb(full_path)
     im = read_unchanged(full_path)
     if im is not None and im.ndim == 3 and im.shape[2] == 4 and (im[:, :, 3] < 250).any():
-        rgba = cv2.cvtColor(im, cv2.COLOR_BGRA2RGBA)
-        return premult(rgba)
+        return premult(cv2.cvtColor(im, cv2.COLOR_BGRA2RGBA))
     rgb = read_rgb(full_path)
     if (magenta_score(rgb) > 40).any():
         return premult(key_magenta(rgb, crop=False))
-    alpha = np.full(rgb.shape[:2] + (1,), 255, dtype=np.uint8)
-    return premult(np.concatenate([rgb, alpha], axis=-1))
+    return premult(np.concatenate([rgb, np.full(rgb.shape[:2] + (1,), 255, dtype=np.uint8)], axis=-1))
 
 
 def load_assets(bp, assets_dir):
-    """Preload and premultiply all plates, sprites, and 4-frame sheets."""
+    """Preload and premultiply all plates, sprites, and N-frame full-body SPRITE_SHEET directories."""
     plates = {}
     for pid, pl in bp.get("assets", {}).get("plates", {}).items():
         base_path = os.path.join(assets_dir, pl["path"]) if assets_dir else pl["path"]
@@ -158,38 +161,47 @@ def load_assets(bp, assets_dir):
         if pl.get("sky_path"):
             sp = os.path.join(assets_dir, pl["sky_path"]) if assets_dir else pl["sky_path"]
             sky_img = read_rgb(sp)
-        plates[pid] = {
-            "meta": pl,
-            "mid": load_plate_mid(base_path, sky_img is not None),
-            "sky": sky_img,
-        }
+        plates[pid] = {"meta": pl, "mid": load_plate_mid(base_path, sky_img is not None), "sky": sky_img}
 
     sprites = {}
     for sid, sp in bp.get("assets", {}).get("sprites", {}).items():
-        full_path = os.path.join(assets_dir, sp["path"]) if assets_dir else sp["path"]
+        stype = str(sp.get("type") or "").lower()
         key_mode = sp.get("key", "auto")
-        if sp.get("type") == "sheet4":
-            rgb = read_rgb(full_path)
-            raw_frames = slice_sheet(rgb, frames=4)
-            frames = [premult(f) for f in raw_frames]
+        if stype == "sprite_sheet" and sp.get("dir"):
+            sdir = os.path.join(assets_dir, sp["dir"]) if (assets_dir and not os.path.isabs(sp["dir"])) else sp["dir"]
+            meta_p = os.path.join(sdir, "sheet_meta.json")
+            if os.path.isfile(meta_p):
+                smeta = json.loads(open(meta_p, "r", encoding="utf-8").read())
+                fpaths = [os.path.join(sdir, fn) for fn in smeta.get("frames", [])]
+                if "anchor" not in sp and smeta.get("anchor_uv"):
+                    sp["anchor"] = smeta["anchor_uv"]
+            else:
+                fpaths = sorted(glob.glob(os.path.join(sdir, "frame_*.png")))
+            frames = [premult(load_rgba_sprite(fp, key_mode="auto", crop=False)) for fp in fpaths if os.path.isfile(fp)]
+            sp["frame_count"] = len(frames)
+        elif stype == "sheet4" and sp.get("path"):
+            full_path = os.path.join(assets_dir, sp["path"]) if assets_dir else sp["path"]
+            frames = [premult(f) for f in slice_sheet(read_rgb(full_path), frames=4)]
+            sp["frame_count"] = len(frames)
         else:
-            rgba = load_rgba_sprite(full_path, key_mode=key_mode)
-            frames = [premult(rgba)]
+            full_path = os.path.join(assets_dir, sp["path"]) if assets_dir else sp["path"]
+            frames = [premult(load_rgba_sprite(full_path, key_mode=key_mode))]
+            sp["frame_count"] = len(frames)
+
         if frames:
             fh, fw = frames[0].shape[:2]
             sp.setdefault("aspect", round(fw / max(float(fh), 1.0), 4))
-            if "neck_uv" not in sp:
+            if "neck_uv" not in sp and stype != "sprite_sheet":
                 neck_info = detect_neck_anchor(frames[0])
                 sp["neck_uv"] = [neck_info["neck_x"], neck_info["neck_y"]]
+                sp.setdefault("shoulder_w_frac", neck_info.get("shoulder_w_frac", 0.72))
         sprites[sid] = {"meta": sp, "frames": frames}
 
     return plates, sprites
 
 
 def resolve_disint_sprites(bp):
-    """Map (scene_id, actor_id) -> inherited sprite_id for DISINTEGRATE actors that omit sprite."""
-    formed = {}
-    resolved = {}
+    formed, resolved = {}, {}
     for s in bp.get("scenes", []):
         smap = {}
         for a in s.get("actors", []):
@@ -211,24 +223,14 @@ def resolve_disint_sprites(bp):
 
 
 def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subtitles, sub_cache, font_path, W, H):
-    """Render crisp, zero-fade word-synced subtitles[] with thick solid dark outline."""
     if not subtitles:
         return
-
-    active_subs = [
-        (idx, sub) for idx, sub in enumerate(subtitles)
-        if sub["start"] <= global_t <= sub["end"]
-    ]
+    active_subs = [(idx, sub) for idx, sub in enumerate(subtitles) if sub["start"] <= global_t <= sub["end"]]
     if not active_subs:
         return
 
-    scene_mood = None
-    vmode = "STAGE"
-    if active_scenes:
-        s0 = active_scenes[0][0]
-        scene_mood = s0.get("mood_accent")
-        vmode = s0.get("visual_mode", "STAGE")
-
+    scene_mood = active_scenes[0][0].get("mood_accent") if active_scenes else None
+    vmode = active_scenes[0][0].get("visual_mode", "STAGE") if active_scenes else "STAGE"
     normal_frac = 0.050 if H > W else 0.048
     scene_sub_y = active_scenes[0][0].get("subtitle_y") if active_scenes else None
     default_y = float(scene_sub_y) if scene_sub_y is not None else (0.74 if H > W else 0.87)
@@ -240,7 +242,6 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
         if pose is None:
             continue
         sc, alpha = pose
-
         words_list = sub.get("words") or []
         tokens = sub["text"].split()
         active_word_idx = None
@@ -256,36 +257,29 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
             if active_word_idx is None:
                 active_word_idx = 0
         elif tokens:
-            frac = max(0.0, min(0.999, (global_t - sub["start"]) / dur))
-            active_word_idx = int(frac * len(tokens))
+            active_word_idx = int(max(0.0, min(0.999, (global_t - sub["start"]) / dur)) * len(tokens))
 
         cache_key = (idx, active_word_idx, is_full_art, scene_mood)
         if cache_key not in sub_cache:
             px = max(12, int(round(H * sub.get("size_frac", normal_frac))))
             sw_stroke = max(4, int(px * 0.16))
-            color = sub.get("color") or (255, 255, 255, 255)
-            stroke_fill = (16, 16, 16, 255)
-            accent = sub.get("accent") or scene_mood or "#C62828"
-            active_color = "#FFD166"
-            active_stroke_fill = (16, 16, 16, 255)
             sub_cache[cache_key] = render_text(
                 sub["text"],
                 sub.get("font") or font_path,
                 px,
-                color=color,
+                color=sub.get("color") or (255, 255, 255, 255),
                 accent_word=sub.get("accent_word"),
-                accent=accent,
-                active_color=active_color,
-                active_stroke_fill=active_stroke_fill,
+                accent=sub.get("accent") or scene_mood or "#C62828",
+                active_color="#FFD166",
+                active_stroke_fill=(16, 16, 16, 255),
                 highlight_stroke_fill=(16, 16, 16, 255),
                 chip=hex2rgb(sub["chip"]) + (225,) if isinstance(sub.get("chip"), str) else sub.get("chip"),
                 active_idx=active_word_idx,
                 highlight_words=sub.get("highlight_words"),
-                stroke_fill=stroke_fill,
+                stroke_fill=(16, 16, 16, 255),
                 stroke_width=sw_stroke,
                 highlight_scale=1.10,
             )
-
         simg = sub_cache[cache_key]
         sh, sw = simg.shape[:2]
         out_img, ax, ay = xform(simg, sw * sc, sh * sc, [0.5, 0.5])
@@ -301,8 +295,7 @@ def _blit_cutout_shadow(canvas, img_pm, x, y, alpha=0.26, ox=10, oy=14, blur_k=1
         return
     k = blur_k if blur_k % 2 == 1 else blur_k + 1
     pad = k // 2 + 2
-    padded = cv2.copyMakeBorder(a_ch, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0)
-    blurred = cv2.GaussianBlur(padded, (k, k), 0)
+    blurred = cv2.GaussianBlur(cv2.copyMakeBorder(a_ch, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=0), (k, k), 0)
     sh = np.zeros((blurred.shape[0], blurred.shape[1], 4), dtype=np.uint8)
     sh[:, :, 3] = blurred
     blit(canvas, sh, x + ox - pad, y + oy - pad, alpha=alpha, clip_rect=clip_rect)
@@ -311,7 +304,6 @@ def _blit_cutout_shadow(canvas, img_pm, x, y, alpha=0.26, ox=10, oy=14, blur_k=1
 def render_scene_frame(
     scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=None, custom_fx=None, fx_state=None
 ):
-
     local_t = max(0.0, global_t - win["vstart"])
     dur = max(win["vend"] - win["vstart"], 1e-3)
     keys = normalize_camera(scene.get("camera"), dur)
@@ -325,6 +317,11 @@ def render_scene_frame(
     cam1 = cam_state(z, px, py, LAYER_FACTOR[1])
     cam2 = cam_state(z, px, py, LAYER_FACTOR[2])
 
+    actors = scene.get("actors", [])
+    actors_map = {a["id"]: a for a in actors}
+    sprites_meta = {k: v["meta"] for k, v in sprites.items()}
+    seed = bp["meta"].get("seed", 1)
+
     plate_ref = scene.get("plate")
     if isinstance(plate_ref, dict) and "solid" in plate_ref:
         base_rgb = np.array(hex2rgb(plate_ref["solid"]), dtype=np.float32)
@@ -337,30 +334,33 @@ def render_scene_frame(
         plate_entry = plates[plate_ref]
         if plate_entry["sky"] is not None:
             canvas = sample_plate(plate_entry["sky"], cam0, W, H)
-            mid_rgba = sample_plate(plate_entry["mid"], cam1, W, H)
-            blit(canvas, mid_rgba, 0, 0, alpha=1.0)
+            blit(canvas, sample_plate(plate_entry["mid"], cam1, W, H), 0, 0, alpha=1.0)
         else:
             canvas = sample_plate(plate_entry["mid"], cam1, W, H)
+
     canvas = apply_plate_fx(canvas, scene.get("plate_fx"))
+    # Auto shallow-DoF background blur when characters appear; 100% sharp DSLR when absent
+    if not (isinstance(plate_ref, dict) and "solid" in plate_ref):
+        canvas = apply_subject_dof_blur(canvas, scene, actors)
     if scene.get("living_plate"):
         canvas = apply_living_mesh_warp(canvas, local_t, scene.get("living_plate"))
     if scene.get("ambient_motes"):
-        draw_ambient_motes(canvas, local_t, scene.get("ambient_motes"), seed=bp["meta"].get("seed", 1))
-
-    actors = scene.get("actors", [])
-    actors_map = {a["id"]: a for a in actors}
-    sprites_meta = {k: v["meta"] for k, v in sprites.items()}
-    seed = bp["meta"].get("seed", 1)
+        draw_ambient_motes(canvas, local_t, scene.get("ambient_motes"), seed=seed)
 
     cam_map = {0: cam0, 1: cam1, 2: cam2, 3: cam2}
-    l1_actors = sorted([a for a in actors if a.get("layer", 1) == 1], key=lambda a: (a.get("z_index", 0), a.get("wy", 0.5)))
-    l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=lambda a: (a.get("z_index", 0), a.get("wy", 0.5)))
-    l3_actors = sorted([a for a in actors if a.get("layer", 1) == 3], key=lambda a: (a.get("z_index", 0), a.get("wy", 0.5)))
+    # Always sort unattached bodies before attached heads within each layer
+    def _sort_key(a):
+        return (1 if a.get("attach_to") else 0, a.get("z_index", 0), a.get("wy", 0.5))
+
+    l1_actors = sorted([a for a in actors if a.get("layer", 1) == 1], key=_sort_key)
+    l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=_sort_key)
+    l3_actors = sorted([a for a in actors if a.get("layer", 1) == 3], key=_sort_key)
+
+    collar_cache: dict[str, tuple[float, float]] = {}
 
     def _run_hook(hook_name):
         if custom_fx is not None and hook_name and hasattr(custom_fx, hook_name):
-            fn = getattr(custom_fx, hook_name)
-            fn(canvas, local_t, dur, cam1, sprites, actors_map, scene, W, H, fx_state if fx_state is not None else {})
+            getattr(custom_fx, hook_name)(canvas, local_t, dur, cam1, sprites, actors_map, scene, W, H, fx_state if fx_state is not None else {})
 
     chooks = scene.get("custom_hooks") or {}
     if isinstance(chooks, dict) and chooks.get("pre_actors"):
@@ -389,50 +389,38 @@ def render_scene_frame(
             src = frames[st["frame"] % len(frames)]
             sh, sw = src.shape[:2]
 
-            # Fix 40% head-neck parallax drift: attached actors inherit their parent's camera factor
             eff_cam = cam_map.get(st["cam_layer_override"], cam_layer) if st.get("cam_layer_override") is not None else cam_layer
-
             bx, by_ground = world_to_screen(st["wx"], st["wy"], eff_cam, W, H)
-            th = sp_meta["world_h"] * st["scale"] * eff_cam[0] * H
+            th = float(a.get("world_h") or sp_meta.get("world_h") or 0.40) * st["scale"] * eff_cam[0] * H
             tw = th * (sw / max(sh, 1))
+
+            # Optional articulated rig (standing_alive = zero flag sway; frontal_run = hip-pivot sealed)
             _rig = a.get("articulated_rig")
             if _rig:
-                _rmode = _rig.get("mode", "frontal_run") if isinstance(_rig, dict) else "frontal_run"
+                _rmode = _rig.get("mode", "standing_alive") if isinstance(_rig, dict) else "standing_alive"
                 _shz = float(_rig.get("stride_hz", 2.6)) if isinstance(_rig, dict) else 2.6
                 _hfrac = float(_rig.get("hip_frac", 0.56)) if isinstance(_rig, dict) else 0.56
-                render_articulated_fullbody(canvas, src, local_t, int(bx), int(by_ground), int(th), mode=_rmode, stride_hz=_shz, hip_frac=_hfrac, flip=bool(st["flip"]))
+                rect = render_articulated_fullbody(canvas, src, local_t, int(bx), int(by_ground), int(th), mode=_rmode, stride_hz=_shz, hip_frac=_hfrac, flip=bool(st["flip"]))
+                if a.get("role") == "character" and "neck_uv" in sp_meta:
+                    collar_cache[a["id"]] = compute_welded_collar_px(rect, sp_meta["neck_uv"], flip_x=bool(st["flip"]))
                 continue
+
+            role_live = a.get("role", "")
+            att_live = a.get("attach_to")
+            is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
+            has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
+
+            # PERMANENT FLYING-HEAD FIX: weld Layer 2 head straight onto parent's live screen collar pixel
+            if is_head_live and isinstance(att_live, dict) and att_live.get("id") in collar_cache:
+                bx, by_ground = collar_cache[att_live["id"]]
+
             by = by_ground + st["yoff"] + st.get("rise_frac", 0.0) * th
             is_center = (a["class"] == "ROTATE_CENTER") or bool(a.get("orient_to_path"))
             default_anchor = [0.5, 0.5] if is_center else [0.5, 1.0]
             anchor = st.get("anchor_override") or a.get("anchor") or sp_meta.get("anchor") or default_anchor
             clip_rect = _resolve_clip_rect(a, st)
 
-            # Optional motion-blur ghost trail on fast moves (curiousmotionz cup lift / bell ring / pose burst)
-            mg = a.get("motion_ghost")
-            if mg and st["disint"] is None:
-                mg_steps = int(mg.get("steps", 3)) if isinstance(mg, dict) else 3
-                mg_dt = float(mg.get("dt", 0.04)) if isinstance(mg, dict) else 0.04
-                mg_alpha = float(mg.get("alpha", 0.34)) if isinstance(mg, dict) else 0.34
-                for gi in range(mg_steps, 0, -1):
-                    gt = max(0.0, local_t - gi * mg_dt)
-                    gst = eval_actor(a, gt, actors_map, sprites_meta, H, W=W)
-                    if not gst["visible"]:
-                        continue
-                    g_cam = cam_map.get(gst["cam_layer_override"], cam_layer) if gst.get("cam_layer_override") is not None else cam_layer
-                    gbx, gby_g = world_to_screen(gst["wx"], gst["wy"], g_cam, W, H)
-                    gth = sp_meta["world_h"] * gst["scale"] * g_cam[0] * H
-                    gtw = gth * (sw / max(sh, 1))
-                    gby = gby_g + gst["yoff"] + gst.get("rise_frac", 0.0) * gth
-                    gimg, gax, gay = xform(src, gtw, gth, anchor, angle=gst["angle"], flip=gst["flip"], sx=gst["sx"], sy=gst["sy"])
-                    ga = mg_alpha * (1.0 - (gi - 1) / max(mg_steps, 1)) * gst["alpha"]
-                    blit(canvas, gimg, gbx - gax, gby - gay, alpha=ga, clip_rect=clip_rect)
-
-            # Living secondary animation for characters & heads (real tilt, nod, blink & breath)
-            role_live = a.get("role", "")
-            att_live = a.get("attach_to")
-            is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
-            has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
+            # Living motion: ZERO flag sway on character bodies; grounded breathing + expressive head/eye/mouth acting
             live_angle = float(st["angle"])
             live_sx, live_sy = float(st["sx"]), float(st["sy"])
             ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
@@ -442,32 +430,26 @@ def render_scene_frame(
 
             if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
                 if is_head_live or has_speaking_cfg:
-                    # Expressive head tilt around neck pivot (larger rhythmic nod when speaking)
-                    tilt_amp = 5.2 if is_speaking else 3.0
+                    tilt_amp = 4.6 if is_speaking else 2.2
                     tilt_hz = 2.4 if is_speaking else 0.85
                     live_angle += tilt_amp * math.sin(2.0 * math.pi * tilt_hz * global_t + ph_id)
-                elif role_live == "character" and not a.get("articulated_rig"):
-                    # Subtle organic body lean around grounded feet when not using articulated_rig
-                    live_angle += 1.2 * math.sin(2.0 * math.pi * 0.45 * global_t + ph_id)
+                elif role_live == "character" and a.get("class") != "SPRITE_SHEET":
+                    # Grounded ribcage breathing ONLY (zero flag sway!)
+                    _, b_sx, b_sy = eval_grounded_breathing(global_t, phase=ph_id)
+                    live_sx *= b_sx
+                    live_sy *= b_sy
 
-            img, ax, ay = xform(
-                src, tw, th, anchor, angle=live_angle, flip=st["flip"], sx=live_sx, sy=live_sy
-            )
+            img, ax, ay = xform(src, tw, th, anchor, angle=live_angle, flip=st["flip"], sx=live_sx, sy=live_sy)
 
-            if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
-                # 1. Speaking jaw-bob / rhythmic mouth-talk animation when speaking=True or within speaking_windows
-                if (is_head_live or has_speaking_cfg) and is_speaking:
+            if (is_head_live or has_speaking_cfg) and not a.get("static", False):
+                if is_speaking:
                     talk_wave = abs(math.sin(2.0 * math.pi * 5.2 * global_t + ph_id))
-                    sy_talk = 1.0 + 0.055 * talk_wave
-                    sx_talk = 1.0 - 0.022 * talk_wave
                     old_h_t, old_w_t = img.shape[:2]
-                    nh_t = max(2, int(round(old_h_t * sy_talk)))
-                    nw_t = max(2, int(round(old_w_t * sx_talk)))
+                    nh_t, nw_t = max(2, int(round(old_h_t * (1.0 + 0.055 * talk_wave)))), max(2, int(round(old_w_t * (1.0 - 0.022 * talk_wave))))
                     img = cv2.resize(img, (nw_t, nh_t), interpolation=cv2.INTER_LINEAR)
-                    ay = ay * (nh_t / max(1.0, float(old_h_t)))
-                    ax = ax * (nw_t / max(1.0, float(old_w_t)))
-                    by -= 4.5 * (H / 1920.0) * talk_wave
-                # 2. Periodic natural eye-blink micro-squash on character_head every ~2.1s (triggers even in <=2.0s shots)
+                    ay *= nh_t / max(1.0, float(old_h_t))
+                    ax *= nw_t / max(1.0, float(old_w_t))
+                    by -= 4.2 * (H / 1920.0) * talk_wave
                 if is_head_live and a.get("blink", True):
                     blink_cyc = (global_t + (ph_id % 1.1)) % 2.1
                     if blink_cyc < 0.11:
@@ -475,97 +457,61 @@ def render_scene_frame(
                         old_h_b = img.shape[0]
                         nh_b = max(2, int(round(old_h_b * (1.0 - 0.065 * b_k))))
                         img = cv2.resize(img, (img.shape[1], nh_b), interpolation=cv2.INTER_LINEAR)
-                        ay = ay * (nh_b / max(1.0, float(old_h_b)))
-                # 3. Synced living breath on character body AND attached head (prevents neck separation)
-                if role_live == "character":
-                    breath = math.sin(2.0 * math.pi * 0.55 * global_t + ph_id)
-                    by += 2.2 * (H / 1920.0) * breath
-                elif is_head_live and isinstance(att_live, dict) and att_live.get("id") in actors_map:
-                    p_act_b = actors_map[att_live["id"]]
-                    if p_act_b.get("role", "") == "character" and not p_act_b.get("static", False):
-                        p_ph = (zlib.crc32(p_act_b["id"].encode()) % 1000) / 100.0
-                        by += 2.2 * (H / 1920.0) * math.sin(2.0 * math.pi * 0.55 * global_t + p_ph)
+                        ay *= nh_b / max(1.0, float(old_h_b))
 
             if st.get("tint"):
                 img = apply_tint_pm(img, st["tint"])
 
-            plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
-            y_bot_norm = st["wy"] + (1.0 - float(anchor[1])) * sp_meta["world_h"] * st["scale"]
-            is_grounded = abs(y_bot_norm - plate_ground_y) <= 0.08
-            allow_shadow = (
-                is_grounded
-                and not bool(a.get("airborne"))
-                and not bool(sp_meta.get("has_baked_shadow"))
-                and (a["class"] != "ROTATE_CENTER")
-                and not bool(a.get("orient_to_path"))
-            )
-            if a.get("shadow", True) and allow_shadow and st["disint"] is None:
-                by_shadow = by_ground + (1.0 - float(anchor[1])) * th
-                draw_shadow(
-                    canvas,
-                    bx,
-                    by_shadow,
-                    tw * 0.34 * st["shadow_k"],
-                    max(2, th * 0.045 * st["shadow_k"]),
-                    0.28 * st["alpha"] * st["shadow_k"],
+            # Store live screen-space collar weld coordinate for any character body
+            dst_x0, dst_y0 = bx - ax, by - ay
+            if role_live == "character" and a.get("class") != "SPRITE_SHEET" and "neck_uv" in sp_meta:
+                collar_cache[a["id"]] = compute_welded_collar_px(
+                    (dst_x0, dst_y0, float(img.shape[1]), float(img.shape[0])),
+                    sp_meta["neck_uv"],
+                    flip_x=bool(st["flip"]),
                 )
 
-            role_cur = a.get("role", "")
-            if a.get("cutout_shadow", True) and role_cur in ("character", "character_head", "prop") and not bool(sp_meta.get("has_baked_shadow")) and st["disint"] is None:
-                _blit_cutout_shadow(canvas, img, bx - ax, by - ay, alpha=0.25 * st["alpha"], ox=int(a.get("shadow_ox", 10)), oy=int(a.get("shadow_oy", 14)), blur_k=19, clip_rect=clip_rect)
+            # Grounded shadows: directional cast shadow for SPRITE_SHEET humans; contact + cutout shadow for standard actors
+            if a.get("class") == "SPRITE_SHEET" and a.get("cast_shadow", True):
+                sdir = tuple(a.get("shadow_dir") or (0.85, 0.18))
+                composite_directional_shadow(canvas, img, int(round(bx)), int(round(by_ground)), shadow_dir=sdir)
+            else:
+                plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
+                y_bot_norm = st["wy"] + (1.0 - float(anchor[1])) * float(a.get("world_h") or sp_meta.get("world_h") or 0.40) * st["scale"]
+                is_grounded = abs(y_bot_norm - plate_ground_y) <= 0.08
+                allow_shadow = is_grounded and not bool(a.get("airborne")) and not bool(sp_meta.get("has_baked_shadow")) and (a["class"] != "ROTATE_CENTER") and not bool(a.get("orient_to_path"))
+                if a.get("shadow", True) and allow_shadow and st["disint"] is None:
+                    by_shadow = by_ground + (1.0 - float(anchor[1])) * th
+                    draw_shadow(canvas, bx, by_shadow, tw * 0.34 * st["shadow_k"], max(2, th * 0.045 * st["shadow_k"]), 0.28 * st["alpha"] * st["shadow_k"])
+                if a.get("cutout_shadow", True) and role_live in ("character", "character_head", "prop") and not bool(sp_meta.get("has_baked_shadow")) and st["disint"] is None:
+                    _blit_cutout_shadow(canvas, img, dst_x0, dst_y0, alpha=0.25 * st["alpha"], ox=int(a.get("shadow_ox", 10)), oy=int(a.get("shadow_oy", 14)), blur_k=19, clip_rect=clip_rect)
 
             if a.get("reflect") and st["disint"] is None and not st.get("clip_ground"):
-                refl = np.ascontiguousarray(img[::-1])
-                blit(canvas, refl, bx - ax, by_ground - (img.shape[0] - ay), alpha=0.22 * st["alpha"])
+                blit(canvas, np.ascontiguousarray(img[::-1]), bx - ax, by_ground - (img.shape[0] - ay), alpha=0.22 * st["alpha"])
 
             if st["disint"] is not None and st["disint"]["t_rel"] >= 0:
                 key = (scene["id"], a["id"])
                 if key not in grid_cache:
                     grid_cache[key] = chunk_params(a, seed)
-                draw_disint(
-                    canvas,
-                    img,
-                    ax,
-                    ay,
-                    bx,
-                    by,
-                    st["disint"]["t_rel"],
-                    grid_cache[key],
-                    H,
-                    W,
-                    style=st["disint"].get("style", "shatter_fall"),
-                    fold_deg=st["disint"].get("fold_deg", 18.0),
-                    seed=zlib.crc32(a["id"].encode()) + seed,
-                )
+                draw_disint(canvas, img, ax, ay, bx, by, st["disint"]["t_rel"], grid_cache[key], H, W,
+                            style=st["disint"].get("style", "shatter_fall"), fold_deg=st["disint"].get("fold_deg", 18.0),
+                            seed=zlib.crc32(a["id"].encode()) + seed)
             else:
-                clip_y = (
-                    by_ground
-                    if (st.get("clip_ground") and not bool(a.get("airborne")) and abs(y_bot_norm - plate_ground_y) <= 0.12)
-                    else None
-                )
-                blit(
-                    canvas,
-                    img,
-                    bx - ax,
-                    by - ay,
-                    alpha=st["alpha"],
-                    clip_bottom_y=clip_y,
-                    clip_rect=clip_rect,
-                )
+                plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
+                y_bot_norm = st["wy"] + (1.0 - float(anchor[1])) * float(a.get("world_h") or sp_meta.get("world_h") or 0.40) * st["scale"]
+                clip_y = by_ground if (st.get("clip_ground") and not bool(a.get("airborne")) and abs(y_bot_norm - plate_ground_y) <= 0.12) else None
+                blit(canvas, img, dst_x0, dst_y0, alpha=st["alpha"], clip_bottom_y=clip_y, clip_rect=clip_rect)
 
             if st["land_t"] is not None:
                 tau_puff = local_t - st["land_t"]
                 if 0.0 <= tau_puff <= 0.55:
-                    p_seed = zlib.crc32(a["id"].encode()) + seed
-                    draw_puff(canvas, bx, by_ground, tau_puff / 0.55, size_px=max(14, tw * 0.22), seed=p_seed)
+                    draw_puff(canvas, bx, by_ground, tau_puff / 0.55, size_px=max(14, tw * 0.22), seed=zlib.crc32(a["id"].encode()) + seed)
 
     draw_actor_list(l1_actors, cam1)
     draw_actor_list(l2_actors, cam2)
 
-
     eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
 
-    # Procedural FX (including comic_fx, particle_rain, and stack_pile)
     for idx, f in enumerate(scene.get("fx", [])):
         kind = f["kind"]
         if kind == "stack_pile":
@@ -578,17 +524,13 @@ def render_scene_frame(
         elif kind == "particle_rain":
             draw_particle_rain(canvas, f, local_t, sprites, W, H, seed=seed + idx)
         elif kind == "comic_fx":
-            draw_comic_fx(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, font_path=eff_font, cam_layers=(cam1, cam2))
+            if str(f.get("effect") or "sweat_drops").lower() == "sweat_drops":
+                draw_compact_sweat_drops(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
+            else:
+                draw_comic_fx(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, font_path=eff_font, cam_layers=(cam1, cam2))
         elif kind == "glow":
             gx, gy = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
-            draw_glow(
-                canvas,
-                gx,
-                gy,
-                f.get("r_frac", 0.08) * H * cam1[0],
-                hex2rgb(f.get("color", "#D97706")),
-                f.get("alpha", 0.35),
-            )
+            draw_glow(canvas, gx, gy, f.get("r_frac", 0.08) * H * cam1[0], hex2rgb(f.get("color", "#D97706")), f.get("alpha", 0.35))
         elif kind == "puff":
             px_w, py_w = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
             u = (local_t - f.get("start", 0.0)) / max(f.get("end", dur) - f.get("start", 0.0), 1e-3)
@@ -620,18 +562,12 @@ def render_scene_frame(
     if isinstance(chooks, dict) and chooks.get("post_actors"):
         _run_hook(chooks["post_actors"])
 
-    # Layer 3 foreground occluders (tables, counters, monitors, bars, doors)
     draw_actor_list(l3_actors, cam2)
-
-    # Growing bar charts
     for ch in scene.get("charts", []):
         draw_bars(canvas, ch, local_t)
-
-    # Procedural story-native motion cards (doc_card, phone_ui, calendar_grid, vs_split, flip_counter, comic_bubble)
     for card in scene.get("cards", []):
         draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
 
-    # Full-screen camera/post viral FX run AFTER Layer 3 occluders & cards so desks/bars shake and sit beneath flashes/vignette
     for idx, f in enumerate(scene.get("fx", [])):
         kind = f["kind"]
         if not (f.get("start", 0.0) <= local_t <= f.get("end", dur)):
@@ -655,10 +591,10 @@ def main():
     ap.add_argument("blueprint", help="path to animation_blueprint.json")
     ap.add_argument("--assets-dir", default="", help="base directory for relative asset paths")
     ap.add_argument("--out", default="silent.mp4", help="output video path")
-    ap.add_argument("--events", help="optional path to write frame-snapped events.json for audio-designer")
+    ap.add_argument("--events", help="optional path to write frame-snapped events.json")
     ap.add_argument("--scene", help="render only a single scene id (fast preview)")
-    ap.add_argument("--scale", type=float, default=1.0, help="resolution multiplier (e.g. 0.5 for fast preview)")
-    ap.add_argument("--font", default=None, help="TTF font path for subtitles/cards (overrides meta.font)")
+    ap.add_argument("--scale", type=float, default=1.0, help="resolution multiplier")
+    ap.add_argument("--font", default=None, help="TTF font path for subtitles/cards")
     ap.add_argument("--force", action="store_true", help="render even if validate_blueprint reports errors")
     a = ap.parse_args()
 
@@ -684,9 +620,9 @@ def main():
     plates, sprites = load_assets(bp, a.assets_dir)
     _prop_errs, _prop_warns = check_proportions_and_poses(bp, loaded_sprites=sprites)
     for _pw in _prop_warns:
-        print(f'[RENDER WARN] {_pw}', file=sys.stderr)
+        print(f"[RENDER WARN] {_pw}", file=sys.stderr)
     for _pe in _prop_errs:
-        print(f'[RENDER PROPORTION/POSE ERROR] {_pe}', file=sys.stderr)
+        print(f"[RENDER PROPORTION/POSE ERROR] {_pe}", file=sys.stderr)
     if _prop_errs and not a.force:
         sys.exit(f"Aborting render: {len(_prop_errs)} proportion/pose error(s). Fix them or pass --force.")
 
@@ -709,7 +645,6 @@ def main():
     subtitles = list(iter_subtitles(bp, wins))
     wins_by_id = {w["id"]: w for w in wins}
     sub_cache = {}
-    sub_font = eff_font
 
     match_single = None
     if a.scene:
@@ -727,34 +662,11 @@ def main():
     log_path = os.path.splitext(a.out)[0] + "_ffmpeg.log"
 
     cmd = [
-        "ffmpeg",
-        "-y",
-        "-hide_banner",
-        "-f",
-        "rawvideo",
-        "-vcodec",
-        "rawvideo",
-        "-s",
-        f"{W}x{H}",
-        "-r",
-        str(fps),
-        "-pix_fmt",
-        "rgb24",
-        "-i",
-        "pipe:0",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "medium",
-        "-crf",
-        "18",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-        a.out,
+        "ffmpeg", "-y", "-hide_banner", "-f", "rawvideo", "-vcodec", "rawvideo",
+        "-s", f"{W}x{H}", "-r", str(fps), "-pix_fmt", "rgb24", "-i", "pipe:0",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+        "-pix_fmt", "yuv420p", "-movflags", "+faststart", a.out,
     ]
-
     with open(log_path, "w", encoding="utf-8") as logf:
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=logf)
         try:
@@ -763,43 +675,27 @@ def main():
                 if match_single is not None:
                     active = [match_single]
                 else:
-                    active = [
-                        (s, w)
-                        for s, w in zip(scenes, wins)
-                        if w["vstart"] - 1e-6 <= global_t <= w["vend"] + 1e-6
-                    ]
+                    active = [(s, w) for s, w in zip(scenes, wins) if w["vstart"] - 1e-6 <= global_t <= w["vend"] + 1e-6]
                     if not active:
                         active = [(scenes[-1], wins[-1])]
-
                 if len(active) == 1:
                     s0, w0 = active[0]
-                    frame = render_scene_frame(
-                        s0, w0, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
-                    )
+                    frame = render_scene_frame(s0, w0, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state)
                 else:
                     (s_out, w_out), (s_in, w_in) = active[-2], active[-1]
-                    u = (global_t - w_out["trans_start"]) / max(w_out["trans_dur"], 1e-6)
-                    u = max(0.0, min(1.0, u))
-                    img_a = render_scene_frame(
-                        s_out, w_out, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
-                    )
-                    img_b = render_scene_frame(
-                        s_in, w_in, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state
-                    )
-                    tr_fn = TRANSITIONS.get(w_out["type"], TRANSITIONS["crossfade"])
-                    frame = tr_fn(img_a, img_b, u)
-
-                render_subtitles_on_frame(frame, global_t, active, wins_by_id, subtitles, sub_cache, sub_font, W, H)
+                    u = max(0.0, min(1.0, (global_t - w_out["trans_start"]) / max(w_out["trans_dur"], 1e-6)))
+                    img_a = render_scene_frame(s_out, w_out, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state)
+                    img_b = render_scene_frame(s_in, w_in, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H, font_path=eff_font, custom_fx=custom_fx, fx_state=fx_state)
+                    frame = TRANSITIONS.get(w_out["type"], TRANSITIONS["crossfade"])(img_a, img_b, u)
+                render_subtitles_on_frame(frame, global_t, active, wins_by_id, subtitles, sub_cache, eff_font, W, H)
                 proc.stdin.write(frame.tobytes())
         finally:
             if proc.stdin:
                 proc.stdin.close()
-            rc = proc.wait()
-            if rc != 0:
-                sys.exit(f"FFmpeg failed with exit code {rc}. Check {log_path}")
+            if proc.wait() != 0:
+                sys.exit(f"FFmpeg failed. Check {log_path}")
 
     print(f"Rendered {n_frames} frames ({W}x{H} @ {fps}fps) -> {a.out}")
-
     if a.events:
         ev = sorted(derive_events(bp) + derive_card_events(bp), key=lambda x: x["t"])
         with open(a.events, "w", encoding="utf-8") as ef:
