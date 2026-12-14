@@ -6,15 +6,17 @@ Canonical visual, pacing, rig, and audio rules live exclusively in `GEMINI.md`.
 2. **Stage 2 (`script-writer`):** Write speaker-tagged `script.txt` (`[NARRATOR: Puck]` + `[CHARACTER: Charon|Fenrir|Kore|Aoede]`) + `pinned_comment.txt`.
 3. **Stage 3 (Multi-Voice VO):** Synthesize speaker chunks (`atempo=1.02–1.05` max) -> `python tools/merge_vo.py projects/<slug>/vo_chunks/ --out projects/<slug>/voiceover.wav`.
 4. **Stage 4 (Alignment):** Whisper -> `python .agents/skills/animator/scripts/animlib.py align-words words_raw.json script.txt --brief topic_brief.md --out words.json`.
-5. **Stage 5 (`designer` + `@shot-list-gatekeeper`):** Produce `scene_blueprint.json` + `prompts.json` (DSLR plates with `plate_motion_axis`, 16-state expression sheets, reference-chained `3x3`/`4x3` human `SPRITE_SHEET`s, 0–2 focal props) -> pass `@shot-list-gatekeeper` (`VERDICT: APPROVED`).
-6. **Stage 6 (Image Gen):** Generate all `prompts.json` assets in Google Flow -> `projects/<slug>/raw_assets/`.
+5. **Stage 5 (`designer` + `@shot-list-gatekeeper`):** Produce `scene_blueprint.json` + `prompts.json` (DSLR plates with `plate_motion_axis`, 16-state expression sheets, reference-chained `3x3`/`4x3` human `SPRITE_SHEET`s, `W2H` foreground hands, 0–2 focal props, 0–5 optional flat diegetic cards) -> pass `@shot-list-gatekeeper` (`VERDICT: APPROVED`).
+6. **Stage 6 (Image Gen):** Generate all `prompts.json` assets in Google Flow (Batch 1 independent parallel; Batch 2 reference-chained `SPRITE_SHEET`s) -> `projects/<slug>/raw_assets/`.
 7. **Stage 7 (Asset Prep):**
    - `python tools/watermark_remover.py projects/<slug>/raw_assets/ --out projects/<slug>/assets/`
    - `python .agents/skills/animator/scripts/chroma.py key <in> <out>` (single cutouts)
-   - `python .agents/skills/animator/scripts/asset_qc.py slice-grid <sheet> assets/keyed --prefix <char> --cols 4 --rows 4` (16-state expression sheets)
+   - `python .agents/skills/animator/scripts/asset_qc.py slice-grid <sheet> assets/keyed --prefix <char> --cols 4 --rows 4` (16-state expression sheets + true chin anchors)
    - `python .agents/skills/animator/scripts/asset_qc.py slice-action-sheet <sheet> assets/sheets/<id> --cols 4 --rows 3` (`3x3`/`4x3` human sprite sheets)
    - `python .agents/skills/animator/scripts/asset_qc.py detect-neck assets/keyed --out projects/<slug>/neck_anchors.json`
-8. **Stage 7.5 (Asset QC Gate):** `python .agents/skills/animator/scripts/asset_qc.py build-sheets scene_blueprint.json --assets-dir assets --neck-anchors neck_anchors.json --out-dir qc_sheets` -> `asset-qc-director` approves.
+8. **Stage 7.5 (Asset QC & Vision Collar Pinning Gate):**
+   - `python .agents/skills/animator/scripts/asset_qc.py build-sheets scene_blueprint.json --assets-dir assets --neck-anchors neck_anchors.json --out-dir qc_sheets`
+   - Inspect `qc_00_collar_grid.png` (2.5x zoomed collar inset) -> pin exact visual `(neck_x, neck_y)` into `neck_anchors.json` & `neck_uv` -> re-run `build-sheets` to confirm 1:1 weld on `qc_02_rig_mounts.png` -> `asset-qc-director` approves.
 9. **Stage 8 (`animator`):**
    - `python .agents/skills/animator/scripts/spatial_engine.py scene_blueprint.json --assets-dir assets --out spatial_seed.json`
    - `python .agents/skills/animator/scripts/build_subtitles.py words.json --blueprint animation_blueprint.json --format A --out subtitles_seed.json`

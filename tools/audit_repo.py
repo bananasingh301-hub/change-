@@ -14,6 +14,7 @@ FORBIDDEN_PATTERNS = [
     r"install_fx_patches",
     r"Prop-For-Everything",
     r"sway_deg\s*=\s*1\.25",
+    r"neck_pad_frac.*=\s*0\.095",
 ]
 
 for f in list(ROOT.rglob("*.md")) + list(ROOT.rglob("*.py")):
@@ -40,6 +41,8 @@ REQUIRED_SYMBOLS = {
         "despill_magenta_rgba",
         "slice_action_sheet",
         "detect_neck_anchor",
+        "detect_head_chin_anchor",
+        "build_collar_grid_sheet",
     ],
     ".agents/skills/animator/scripts/procedural_fx.py": [
         "apply_subject_dof_blur",
@@ -56,10 +59,12 @@ REQUIRED_SYMBOLS = {
         "apply_subject_dof_blur",
         "compute_welded_collar_px",
         "composite_directional_shadow",
+        "detect_head_chin_anchor",
         "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/validate_blueprint.py": [
         "MAX_FOCAL_PROPS_PER_SCENE",
+        "MAX_DIEGETIC_CARDS_FORMAT_A",
         "plate_motion_axis",
         "check_proportions_and_poses",
         "SPRITE_SHEET",
@@ -89,4 +94,4 @@ if FAILS:
         print(" -", item)
     sys.exit(1)
 
-print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2 engine upgrades verified.")
+print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.2 collar-weld & engine upgrades verified.")

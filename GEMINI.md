@@ -45,9 +45,9 @@ All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to t
 - **16-State Expressive Eye & Mouth Acting (Crisp Pose Swaps, Zero Rubbery Stretch):**
   - Use `4x4` or `4x3` head sheets covering: `neutral_listen`, `talk_open_mid`, `talk_open_wide`, `cute_sparkly`, `bloodshot_unhinged`, `tired_exhausted`, `angry_yell`, `side_eye_left`, `side_eye_right`, `shock_bug_eyed`, `smug_scheme`, `nervous_sweat`, `crying_devastated`, `confused_squint`, `greedy_starry`, `deadpan_blank`.
   - Drive mouth/face acting via crisp **`POSE_SEQUENCE` sprite swaps** + subtle `±2.5°` head-nod micro-tilt + natural eye blinks (no rubbery vertical head squash/stretch).
-- **Grounded Bodies & Permanent Collar-Welded Heads (Zero Flag Sway, Zero Flying Heads):**
+- **Grounded Bodies & Vision-Pinned Collar-Welded Heads (Zero Flag Sway, Zero Magic Padding):**
   - Bodies NEVER tilt or sway like a flag (`body_sway_deg = 0`). Standing characters use subtle vertical ribcage breathing only (`eval_grounded_breathing`), feet locked with directional shadows.
-  - Layer 2 heads (`head_w / shoulder_w = 0.36–0.54`, hard ERROR `> 0.64`) weld directly to the parent body's live screen-space collar pixel (`compute_welded_collar_px`). Never attach a Layer 2 head onto a full-body `SPRITE_SHEET` character.
+  - **Exact Vision Collar Pinning (`qc_00_collar_grid.png`) + True Chin-Locked Anchor (`detect_head_chin_anchor`):** In Stage 7.5, read each headless body's exact `(neck_x, neck_y)` off the `0.02`-precision `qc_00_collar_grid.png` zoomed collar inset into `neck_anchors.json` / `neck_uv`, verify the 1:1 mount on `qc_02_rig_mounts.png`, and render with **`neck_pad_frac = 0.0`** (zero chest-sinking downward padding). Layer 2 heads (`head_w / shoulder_w = 0.36–0.54`, hard ERROR `> 0.64`) weld directly to the live screen-space collar pixel (`compute_welded_collar_px`). Never attach a Layer 2 head onto a full-body `SPRITE_SHEET` character.
 - **Subtitles (Channel Differentiator), FX Cap & Zero Stickmen:**
   - Word-synced bold white subtitles + thick dark outline + **`#FFD166` active yellow spoken word** + red highlight accent (`y = 0.74` Format A).
   - Cap heavy full-screen FX (`speed_lines`, `earthquake`, `paparazzi_flash`) to `<= 45%` of scenes (`<= 2`/scene). Compact outer-temple `sweat_drops` (`0.40x` head height, never covering eyes).
