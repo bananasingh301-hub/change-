@@ -1,6 +1,6 @@
 ---
 name: animator
-description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine (asset_qc.py, spatial_engine.py, build_subtitles.py, validate_blueprint.py, render.py, qa_sheets.py). Supports auto subject DoF blur, permanent collar-welded Layer 2 heads, crisp POSE_SEQUENCE mouth swaps, 0-5 optional flat diegetic cards (opt-in effect_3d), 2.0-3.5s rich animated beats, unified N-frame SPRITE_SHEET human actors, X_LATERAL/Z_PERSPECTIVE procedural 2D motion, and grounded breathing.
+description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine. Supports story-driven focus_target camera choreography (1.0-3.2x), auto word-synced lip-sync + visible eye blinks, bezel-fitted phone_ui, cropped-body bottom-pinning, auto subject DoF blur, Vision-pinned collar-welded heads (neck_pad_frac=0.0), 0-5 optional flat diegetic cards, 2.0-3.5s rich animated beats, unified N-frame SPRITE_SHEET human actors, and X_LATERAL/Z_PERSPECTIVE procedural 2D motion.
 ---
 # Animator (Blueprint Schema & CLI)
 
@@ -14,10 +14,11 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
    python .agents/skills/animator/scripts/asset_qc.py slice-action-sheet raw_assets/sprites/<char>_walk.png assets/sheets/<char>_walk --cols 4 --rows 3
    python .agents/skills/animator/scripts/asset_qc.py detect-neck assets/keyed --out projects/<slug>/neck_anchors.json
    ```
-2. **Stage 7.5 Asset QC:**
+2. **Stage 7.5 Asset QC & Vision Collar Pinning:**
    ```bash
    python .agents/skills/animator/scripts/asset_qc.py build-sheets projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --neck-anchors projects/<slug>/neck_anchors.json --out-dir projects/<slug>/qc_sheets
    ```
+   Read exact `(neck_x, neck_y)` off `qc_00_collar_grid.png`, update `neck_anchors.json` & `neck_uv`, re-run `build-sheets`, and verify 1:1 weld on `qc_02_rig_mounts.png`.
 3. **Spatial & Subtitle Solvers:**
    ```bash
    python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
@@ -33,39 +34,31 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
    python .agents/skills/animator/scripts/qa_sheets.py projects/<slug>/final.mp4 --full-video --blueprint projects/<slug>/animation_blueprint.json --out-prefix projects/<slug>/qa_sheets
    ```
 
-## Blueprint Schema Additions (v2.1 Engine)
+## Blueprint Schema Additions (v2.3 Engine)
 
-### 1. Auto Character Shallow-DoF Blur, Motion Axis & Rich-Beat Pacing
+### 1. Story-Driven Subject-Targeted Camera Choreography (`focus_target`, zoom `1.0–3.2x`)
 ```json
-{
-  "id": "s02",
-  "plate": "courtyard_wide",
-  "plate_blur": "auto",
-  "plate_motion_axis": "X_LATERAL"
+"camera": {
+  "keys": [
+    {"t": 0.0,  "zoom": 2.4, "focus_target": "tourist_head:mouth"},
+    {"t": 0.65, "zoom": 1.0, "pan": [0.5, 0.5], "ease": "ease_out_cubic"},
+    {"t": 1.35, "zoom": 1.75, "focus_target": "gum_prop:center", "ease": "ease_in_out_cubic"}
+  ]
 }
 ```
-- `plate_blur`: `"auto"` (`sigma=4.8px` when any character actor is present; `0` sharp DSLR when absent), or explicit float sigma.
-- `plate_motion_axis`: `"X_LATERAL"` | `"Z_PERSPECTIVE"` | `null` (must match `PATH_MOVE` `motion_axis`).
-- **Scene Duration:** Standard scenes `<= 2.0s`; rich animated beats (`phone_ui` balance roll, `comic_bubble` icon build, `Z_PERSPECTIVE` car drive, `SPRITE_SHEET` walk/action, `stack_pile`) may hold **`2.0–3.5s`**.
+- Supported suffixes: `:mouth`, `:eyes`, `:face`, `:head`, `:left`, `:right`, `:side`, `:center`.
+- Validator blocks dead-static `1.0x` character scenes (`>= 1.0s`) and ping-pong `(body_sprite, plate, zoom_bucket)` reuse across Format A Shorts.
 
-### 2. Optional Story-Native Diegetic UI & Icon Bubbles (`cards[]`, 0–5 Max)
-- Supported kinds: `phone_ui`, `calendar_flip`, `calendar_grid`, `comic_bubble` (with `icons[]` equations), `doc_card`, `flip_counter`, `price_tag`, `vs_split`, `ink_markup`.
-- Cards render **crisp and flat by default** (matching `@curiousmotions` iPhone screens and thought clouds). Pass `"effect_3d": true` only when 3D bevel/tilt is explicitly desired. Never force cards on scenes that don't need them.
+### 2. Automatic Word-Synced Lip-Sync + Visible Eye Blinks
+- Set `"speaking": true` (or `"speaking_windows": [[t0, t1]]`) on a `character_head` actor.
+- `render.py` automatically discovers sibling sprites (`<prefix>_talk_open_mid`, `<prefix>_talk_open_wide`, `<prefix>_neutral_listen`, `<prefix>_blink`) — or uses explicit `"mouth_sprites": [...]` — and cycles mouth shapes at syllable cadence strictly synced to active spoken words in `subtitles[].words[]`, closing on pauses and blinking visibly every `2.6s`.
 
-### 3. Unified Full-Body `SPRITE_SHEET` Actor & Foreground Hands (`W2H`)
-```json
-"man_walk": { "type": "sprite_sheet", "dir": "sheets/man_walk", "world_h": 0.42 }
-```
-```json
-{
-  "id": "man_1", "role": "character", "class": "SPRITE_SHEET", "sprite": "man_walk",
-  "wx": 0.42, "wy": 0.84, "sprite_fps": 9.5, "loop": "cycle", "vx": -0.15, "vy": 0.0,
-  "ramp_s": 0.30, "flip_x": false, "cast_shadow": true, "shadow_dir": [0.85, 0.18], "layer": 1
-}
-```
-- Foreground hands (`W2H`, e.g., hand holding blank smartphone or frame-edge pointing arm) sit on `layer: 2` or `layer: 3` via `KEYFRAME_TRACK` (`ease_out_back` slide-in).
+### 3. Cropped-Body Bottom Pinning & Bezel-Fitted `phone_ui`
+- **Cropped bodies (`thigh_up` / `waist_up`):** Must pin `"wy": 1.00` (or higher) so the bottom chop never floats in mid-air (`validate_blueprint.py` auto-detects cropped bottoms and hard-errors if `wy < 0.995`).
+- **`phone_ui` on `W2H` smartphone hands:** Add `"fit_to_actor": "<phone_hand_actor_id>"` on the `phone_ui` card (or let `render.py` auto-match the scene's blank-screen phone cutout); `render.py` composites strictly inside the detected `screen_box` bezel with zero overhang.
 
-### 4. Permanent Collar-Welded Heads + Crisp 16-State Mouth Swaps
-- Body actor (`layer: 1`, `role: "character"`, `body_sway_deg: 0`) uses grounded ribcage breathing only and writes its live screen collar pixel to `collar_cache`.
-- Head actor (`layer: 2`, `role: "character_head"`, `class: "POSE_SEQUENCE"`, `attach_to: {"id": "<body_id>", "use_neck_uv": true, "lock_camera": true}`, `speaking: true`, `head_w / shoulder_w = 0.36–0.54`) welds directly to the live collar pixel and uses crisp mouth/expression sprite swaps with zero rubbery stretching.
-- Subtitles keep bold white text + thick dark outline + **`#FFD166` active yellow spoken word** (`y = 0.74` Format A).
+### 4. Auto DoF Blur, Optional 0–5 Flat Diegetic Cards & Unified `SPRITE_SHEET`
+- `plate_blur: "auto"` (`sigma=4.8px` when characters appear; `0` sharp DSLR when absent); `plate_motion_axis`: `"X_LATERAL"` | `"Z_PERSPECTIVE"`.
+- Standard scenes `<= 2.0s`; rich animated beats `2.0–3.5s`.
+- Cards render crisp and flat by default (`0–5` optional max in Format A; `"effect_3d": true` opt-in only).
+- Full-body `SPRITE_SHEET` actors use `type: "sprite_sheet"` + `dir: "sheets/<id>"` with `cast_shadow: true`.

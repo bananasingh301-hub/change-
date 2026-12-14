@@ -42,6 +42,8 @@ REQUIRED_SYMBOLS = {
         "slice_action_sheet",
         "detect_neck_anchor",
         "detect_head_chin_anchor",
+        "detect_cropped_bottom",
+        "detect_phone_screen_box",
         "build_collar_grid_sheet",
     ],
     ".agents/skills/animator/scripts/procedural_fx.py": [
@@ -53,6 +55,7 @@ REQUIRED_SYMBOLS = {
     ".agents/skills/animator/scripts/animlib.py": [
         "eval_z_perspective_path",
         "eval_sprite_sheet_actor",
+        "resolve_camera_keys",
         '"SPRITE_SHEET"',
     ],
     ".agents/skills/animator/scripts/render.py": [
@@ -60,6 +63,9 @@ REQUIRED_SYMBOLS = {
         "compute_welded_collar_px",
         "composite_directional_shadow",
         "detect_head_chin_anchor",
+        "_resolve_lipsync_sprite",
+        "_draw_bezel_fitted_phone_ui",
+        "resolve_camera_keys",
         "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/validate_blueprint.py": [
@@ -67,6 +73,8 @@ REQUIRED_SYMBOLS = {
         "MAX_DIEGETIC_CARDS_FORMAT_A",
         "plate_motion_axis",
         "check_proportions_and_poses",
+        "detect_cropped_bottom",
+        "_has_lipsync_variants",
         "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/qa_sheets.py": [
@@ -94,4 +102,4 @@ if FAILS:
         print(" -", item)
     sys.exit(1)
 
-print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.2 collar-weld & engine upgrades verified.")
+print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.3 engine upgrades verified.")
