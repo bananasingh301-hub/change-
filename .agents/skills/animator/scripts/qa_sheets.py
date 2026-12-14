@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qa_sheets.py - Generate 6-frame contact sheet + onion-skin trail, or 4x3 --batch mega-contact-sheets."""
+"""qa_sheets.py - Generate 6-frame contact sheet + onion-skin trail, 4x3 --batch sheets, or --full-video sheets."""
 import argparse
 import json
 import os
@@ -7,7 +7,7 @@ import re
 import cv2
 import numpy as np
 
-ONION_CLASSES = {"PATH_MOVE", "STEP_WALK", "DISINTEGRATE", "KEYFRAME_TRACK"}
+ONION_CLASSES = {"PATH_MOVE", "STEP_WALK", "SPRITE_SHEET", "DISINTEGRATE", "KEYFRAME_TRACK"}
 
 
 def _read_frames(video_path, n_grid=6, n_onion=12, make_onion=True, fracs=None):
@@ -30,14 +30,8 @@ def _read_frames(video_path, n_grid=6, n_onion=12, make_onion=True, fracs=None):
                 raise RuntimeError(f"Failed to read frame {idx} from {video_path}")
             return frame
 
-        if fracs is not None:
-            idxs = [int(round(f * (total - 1))) for f in fracs]
-        else:
-            idxs = np.linspace(0, total - 1, n_grid, dtype=int)
-        tiles = []
-        for i in idxs:
-            f = read_at(int(i)).copy()
-            tiles.append((int(i), int(i) / fps, f))
+        idxs = [int(round(f * (total - 1))) for f in fracs] if fracs is not None else np.linspace(0, total - 1, n_grid, dtype=int)
+        tiles = [(int(i), int(i) / fps, read_at(int(i)).copy()) for i in idxs]
 
         onion = None
         if make_onion:
@@ -59,16 +53,12 @@ def _stamp_label(img, label):
 
 
 def build_qa_images(video_path, out_prefix, n_grid=6, n_onion=12, make_onion=True):
-    """Read a preview MP4 and emit <out_prefix>_contact.png (and optionally <out_prefix>_onion.png)."""
     out_dir = os.path.dirname(out_prefix)
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
-
     raw_tiles, onion = _read_frames(video_path, n_grid=n_grid, n_onion=n_onion, make_onion=make_onion)
     tiles = [_stamp_label(f, f"t={ts:.2f}s (f{idx})") for idx, ts, f in raw_tiles]
-    row1 = np.hstack(tiles[:3])
-    row2 = np.hstack(tiles[3:6])
-    cv2.imwrite(f"{out_prefix}_contact.png", np.vstack([row1, row2]))
+    cv2.imwrite(f"{out_prefix}_contact.png", np.vstack([np.hstack(tiles[:3]), np.hstack(tiles[3:6])]))
     if onion is not None:
         cv2.imwrite(f"{out_prefix}_onion.png", onion)
 
@@ -79,10 +69,8 @@ def _scene_id_from_path(path, fallback_idx):
 
 
 def build_batch_qa(videos, out_prefix, blueprint_path=None):
-    """Stitch up to 4 scenes onto a 4x3 mega-contact-sheet PNG (start/mid/end per scene) + selective onions."""
     if not videos:
         raise ValueError("No preview videos provided for --batch")
-
     onion_scenes = set()
     if blueprint_path and os.path.exists(blueprint_path):
         with open(blueprint_path, "r", encoding="utf-8") as bf:
@@ -95,12 +83,10 @@ def build_batch_qa(videos, out_prefix, blueprint_path=None):
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
 
-    # Chunk into groups of 4 scenes -> 4x3 sheets
     chunks = [videos[i:i + 4] for i in range(0, len(videos), 4)]
     created = []
     for c_idx, chunk in enumerate(chunks):
-        rows = []
-        base_h, base_w = None, None
+        rows, base_h, base_w = [], None, None
         for v_idx, vp in enumerate(chunk):
             sid = _scene_id_from_path(vp, c_idx * 4 + v_idx + 1)
             need_onion = (sid.lower() in onion_scenes) if blueprint_path else False
@@ -117,8 +103,6 @@ def build_batch_qa(videos, out_prefix, blueprint_path=None):
                 onion_path = os.path.join(out_dir or ".", f"qa_{sid}_onion.png")
                 cv2.imwrite(onion_path, onion)
                 created.append(onion_path)
-
-        # Pad to 4 rows with warm paper border if < 4 scenes? Or stack actual rows (1..4 x 3)
         sheet = np.vstack(rows)
         if len(chunks) == 1:
             contact_path = f"{out_prefix}_contact.png" if not out_prefix.endswith(".png") else out_prefix
@@ -184,10 +168,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Generate QA contact sheet (+ optional onion-skin trail) or 4x3 --batch sheets.")
     ap.add_argument("videos", nargs="+", help="one preview MP4 (single mode) or up to 4+ MP4s (--batch mode)")
     ap.add_argument("--out-prefix", default="qa", help="output prefix for _contact.png / _onion.png")
-    ap.add_argument("--batch", action="store_true", help="stitch up to 4 scenes per 4x3 mega-contact-sheet PNG (start/mid/end)")
-    ap.add_argument("--blueprint", help="optional animation_blueprint.json to emit _onion.png ONLY for PATH_MOVE/STEP_WALK/DISINTEGRATE")
+    ap.add_argument("--batch", action="store_true", help="stitch up to 4 scenes per 4x3 mega-contact-sheet PNG")
+    ap.add_argument("--blueprint", help="optional animation_blueprint.json to emit _onion.png for motion classes")
     ap.add_argument("--skip-onion", action="store_true", help="skip _onion.png in single-scene mode")
-    ap.add_argument("--full-video", action="store_true", help="extract 25%% and 75%% frames across 100%% of scenes from one full video")
+    ap.add_argument("--full-video", action="store_true", help="extract 25%% and 75%% frames across 100%% of scenes")
     a = ap.parse_args()
 
     if a.full_video:
@@ -195,8 +179,7 @@ if __name__ == "__main__":
             raise SystemExit("--full-video requires --blueprint <animation_blueprint.json>")
         build_full_video_qa_sheets(a.videos[0], a.blueprint, a.out_prefix)
     elif a.batch or len(a.videos) > 1:
-        outs = build_batch_qa(a.videos, a.out_prefix, blueprint_path=a.blueprint)
-        for p in outs:
+        for p in build_batch_qa(a.videos, a.out_prefix, blueprint_path=a.blueprint):
             print(f"QA sheet -> {p}")
     else:
         build_qa_images(a.videos[0], a.out_prefix, make_onion=not a.skip_onion)

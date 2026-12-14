@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
 """
-asset_qc.py - Stage 7.5 PNG Sheet Slicer, OpenCV Neck-Rig Calibrator & Cross-Verification Sheet Builder.
-
-Eliminates inconsistent faces, double-collar seams, stiff T-pose bodies, and surviving watermarks
-BEFORE Stage 8 renders a single frame.
+asset_qc.py - Stage 7.5 Sheet Slicer (16-state heads + full-body SPRITE_SHEET),
+OpenCV Neck-Rig Calibrator & Cross-Verification Sheet Builder.
 
 Subcommands:
-  1. slice-grid   : Slices a 2x2 or 3x2 #FF00FF character expression PNG sheet into width-normalized
-                    straight RGBA head sprites (optional bottom-collar trim).
-  2. detect-neck  : Scans keyed waist-up/thigh-up photo body PNGs with OpenCV to compute exact
-                    collar center (neck_x, neck_y), shoulder width, and ideal Layer 2 head scale.
-  3. build-sheets : Generates 3 mandatory PNG cross-verification sheets for asset-qc-director:
-                      - qc_01_heads_grid.png        (all character heads grouped side-by-side)
-                      - qc_02_rig_mounts.png        (every photo body with mounted 2D head preview)
-                      - qc_03_plates_watermarks.png (every plate + 4x zoomed bottom-right corner crop)
-
-Zero extra dependencies (OpenCV, NumPy, PIL, chroma).
+  1. slice-grid         : Slices a 2x2 / 3x2 / 4x3 / 4x4 #FF00FF expression sheet into
+                          width-normalized straight RGBA head sprites (16-state default names).
+  2. slice-action-sheet : Slices a 3x3 / 4x3 full-body Google Flow sprite sheet (walk/talk/action)
+                          into torso-centered, foot-baseline-locked transparent PNGs + sheet_meta.json.
+  3. detect-neck        : Scans keyed photo body PNGs (or RGBA ndarrays) with torso-centered OpenCV
+                          collar detection to compute (neck_x, neck_y) & shoulder width.
+  4. build-sheets       : Generates Stage 7.5 PNG verification sheets:
+                            - qc_01_heads_grid.png
+                            - qc_02_rig_mounts.png
+                            - qc_03_plates_watermarks.png
+                            - qc_04_sprite_sheets.png (when sprite_sheet assets exist)
 """
 import argparse
 import glob
@@ -34,6 +33,25 @@ if _SCRIPT_DIR not in sys.path:
 
 from chroma import key_magenta, read_rgb
 
+EXPRESSION_STATES_16 = (
+    "neutral_listen",
+    "talk_open_mid",
+    "talk_open_wide",
+    "cute_sparkly",
+    "bloodshot_unhinged",
+    "tired_exhausted",
+    "angry_yell",
+    "side_eye_left",
+    "side_eye_right",
+    "shock_bug_eyed",
+    "smug_scheme",
+    "nervous_sweat",
+    "crying_devastated",
+    "confused_squint",
+    "greedy_starry",
+    "deadpan_blank",
+)
+
 
 def _load_font(px: int = 18):
     for cand in (
@@ -49,22 +67,193 @@ def _load_font(px: int = 18):
     return ImageFont.load_default()
 
 
+def despill_magenta_rgba(bgr: np.ndarray, key_thresh: float = 42.0) -> np.ndarray:
+    """Chroma-key #FF00FF magenta with clean edge despill (returns BGRA uint8, zero pink halo)."""
+    b = bgr[:, :, 0].astype(np.float32)
+    g = bgr[:, :, 1].astype(np.float32)
+    r = bgr[:, :, 2].astype(np.float32)
+
+    magenta_score = np.minimum(r, b) - g
+    alpha = np.clip(1.0 - (magenta_score - key_thresh) / 55.0, 0.0, 1.0)
+
+    # Suppress lavender/pink sparkle watermark glow on magenta backgrounds
+    is_sparkle = (magenta_score > 20.0) & (r > 160.0) & (b > 160.0) & (g < 195.0)
+    alpha[is_sparkle] = 0.0
+
+    alpha_u8 = (alpha * 255.0).astype(np.uint8)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    alpha_u8 = cv2.morphologyEx(alpha_u8, cv2.MORPH_OPEN, kernel)
+    alpha_u8 = cv2.GaussianBlur(alpha_u8, (3, 3), 0.6)
+
+    avg_rb = 0.5 * (r + b)
+    spill = np.maximum(0.0, avg_rb - g)
+    fringe = (alpha_u8 < 245).astype(np.float32)
+    r_clean = np.clip(r - spill * 0.88 * fringe, 0, 255)
+    b_clean = np.clip(b - spill * 0.94 * fringe, 0, 255)
+
+    return np.dstack([
+        b_clean.astype(np.uint8),
+        g.astype(np.uint8),
+        r_clean.astype(np.uint8),
+        alpha_u8,
+    ])
+
+
+def keep_main_subject(bgra: np.ndarray, min_area_ratio: float = 0.015) -> np.ndarray:
+    """Keep largest connected subject; auto-strip corner sparkles / Flow UI bars."""
+    mask = (bgra[:, :, 3] > 25).astype(np.uint8)
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    if num_labels <= 1:
+        return bgra
+
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    main_idx = int(np.argmax(areas)) + 1
+    main_area = int(areas[main_idx - 1])
+    h, w = mask.shape
+
+    keep = np.zeros_like(mask)
+    for idx in range(1, num_labels):
+        area = int(stats[idx, cv2.CC_STAT_AREA])
+        x, y, bw, bh, _ = stats[idx]
+        in_bottom_right_ui = (x > w * 0.66 and y > h * 0.80)
+        if idx == main_idx or (area >= main_area * min_area_ratio and not in_bottom_right_ui):
+            keep[labels == idx] = 1
+
+    keep_dil = cv2.dilate(keep, np.ones((5, 5), np.uint8), iterations=1)
+    out = bgra.copy()
+    out[:, :, 3] = (out[:, :, 3].astype(np.uint16) * keep_dil).astype(np.uint8)
+    return out
+
+
+def slice_action_sheet(
+    sheet_path: str,
+    out_dir: str,
+    cols: int = 4,
+    rows: int = 3,
+    skip_cells: list[int] | None = None,
+    mode: str = "full_body",
+    flip_x: bool = False,
+) -> dict:
+    """
+    Slice a Google Flow 3x3 / 4x3 / 4x4 sprite sheet into stabilized transparent PNGs.
+    - full_body: locks upper-torso cx and foot_y baseline with median-height normalization
+      (drops accidentally cropped waist-up rows and preserves subtle +/-4% natural walk bounce).
+    - head_grid: centers face mass on uniform canvas for zero-jitter expression swaps.
+    """
+    skip = set(skip_cells or [])
+    buf = np.fromfile(sheet_path, dtype=np.uint8)
+    img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+    if img is None:
+        raise FileNotFoundError(f"Could not read sprite sheet: {sheet_path}")
+
+    H, W = img.shape[:2]
+    cell_w, cell_h = W / float(cols), H / float(rows)
+    out_path = Path(out_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    raw_frames = []
+    heights = []
+    idx = 0
+    for r in range(rows):
+        for c in range(cols):
+            if idx in skip:
+                idx += 1
+                continue
+            y0_c = max(2 if r == 0 else 0, int(round(r * cell_h)))
+            y1_c = min(H - 6 if r == rows - 1 else H, int(round((r + 1) * cell_h)))
+            x0_c = max(2 if c == 0 else 0, int(round(c * cell_w)))
+            x1_c = min(W - 16 if c == cols - 1 else W, int(round((c + 1) * cell_w)))
+            crop = img[y0_c:y1_c, x0_c:x1_c]
+            bgra = keep_main_subject(despill_magenta_rgba(crop))
+            ys, xs = np.where(bgra[:, :, 3] > 30)
+            if len(xs) < 160:
+                idx += 1
+                continue
+            y0, y1 = int(ys.min()), int(ys.max()) + 1
+            x0, x1 = int(xs.min()), int(xs.max()) + 1
+            sub = bgra[y0:y1, x0:x1]
+            if flip_x:
+                sub = cv2.flip(sub, 1)
+            sh, sw = sub.shape[:2]
+
+            torso = sub[int(sh * 0.14) : max(int(sh * 0.44), 2), :, 3] > 30
+            txs = np.where(torso)[1]
+            torso_cx = float(np.median(txs)) if len(txs) > 10 else sw * 0.5
+
+            raw_frames.append({"idx": idx, "bgra": sub, "h": sh, "w": sw, "torso_cx": torso_cx})
+            heights.append(sh)
+            idx += 1
+
+    if not raw_frames:
+        raise ValueError(f"No valid sprite cells extracted from {sheet_path}")
+
+    med_h = float(np.median(heights))
+    if mode == "full_body":
+        filtered = [f for f in raw_frames if f["h"] >= med_h * 0.78]
+        if filtered:
+            raw_frames = filtered
+
+    pad = max(8, int(med_h * 0.10))
+    max_half_w = max(
+        int(round(max(f["torso_cx"], f["w"] - f["torso_cx"]) * (med_h / max(f["h"], 1))))
+        for f in raw_frames
+    )
+    canvas_w = max_half_w * 2 + pad * 2
+    canvas_h = int(round(med_h * 1.06)) + pad * 2
+    foot_y = canvas_h - pad
+    center_x = canvas_w // 2
+
+    saved_files = []
+    for out_i, f in enumerate(raw_frames):
+        raw_ratio = med_h / max(float(f["h"]), 1.0)
+        scale = float(np.clip(raw_ratio, 0.96, 1.04)) if abs(1.0 - raw_ratio) < 0.08 else raw_ratio
+        nh = max(2, int(round(f["h"] * scale)))
+        nw = max(2, int(round(f["w"] * scale)))
+        resized = cv2.resize(
+            f["bgra"], (nw, nh), interpolation=cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LANCZOS4
+        )
+        canvas = np.zeros((canvas_h, canvas_w, 4), dtype=np.uint8)
+        cx_scaled = int(round(f["torso_cx"] * scale))
+        px = int(np.clip(center_x - cx_scaled, 0, max(0, canvas_w - nw)))
+        py = int(np.clip(foot_y - nh if mode == "full_body" else (canvas_h - nh) // 2, 0, max(0, canvas_h - nh)))
+        canvas[py : py + nh, px : px + nw] = resized
+
+        fname = f"frame_{out_i:02d}.png"
+        ok, enc = cv2.imencode(".png", canvas)
+        if not ok:
+            raise RuntimeError(f"Failed encoding {fname}")
+        enc.tofile(str(out_path / fname))
+        saved_files.append(fname)
+
+    meta = {
+        "source": str(sheet_path),
+        "mode": mode,
+        "frame_count": len(saved_files),
+        "canvas_size": [int(canvas_w), int(canvas_h)],
+        "anchor_uv": [0.5, round(float(foot_y) / max(canvas_h, 1), 4)] if mode == "full_body" else [0.5, 0.5],
+        "frames": saved_files,
+    }
+    (out_path / "sheet_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    return meta
+
+
 def slice_grid_sheet(
     in_path: str,
     out_dir: str,
     prefix: str,
-    cols: int = 2,
-    rows: int = 2,
+    cols: int = 4,
+    rows: int = 4,
     names: list[str] | None = None,
     target_w: int = 512,
     trim_bottom_frac: float = 0.0,
 ) -> list[dict]:
-    """Slice a cols x rows #FF00FF expression sheet into uniform-scale tight-cropped RGBA heads."""
+    """Slice a cols x rows #FF00FF head expression sheet into uniform-scale tight-cropped RGBA heads."""
     rgb = read_rgb(in_path)
     h, w = rgb.shape[:2]
     cw = w // cols
     ch = h // rows
     os.makedirs(out_dir, exist_ok=True)
+    default_names = list(EXPRESSION_STATES_16) if (names is None and cols * rows >= 12) else names
 
     results = []
     idx = 0
@@ -86,13 +275,14 @@ def slice_grid_sheet(
                 cut_h = max(8, int(round(rgba.shape[0] * (1.0 - trim_bottom_frac))))
                 rgba = rgba[:cut_h, :, :]
 
-            # Normalize width so all expressions of the same character render at identical head size
             sh, sw = rgba.shape[:2]
             if target_w > 0 and sw != target_w:
                 new_h = max(8, int(round(sh * (target_w / float(sw)))))
-                rgba = cv2.resize(rgba, (target_w, new_h), interpolation=cv2.INTER_AREA if sw > target_w else cv2.INTER_CUBIC)
+                rgba = cv2.resize(
+                    rgba, (target_w, new_h), interpolation=cv2.INTER_AREA if sw > target_w else cv2.INTER_CUBIC
+                )
 
-            expr = names[idx] if (names and idx < len(names)) else f"expr_{idx:02d}"
+            expr = default_names[idx] if (default_names and idx < len(default_names)) else f"expr_{idx:02d}"
             out_name = f"{prefix}_{expr}.png"
             out_path = os.path.join(out_dir, out_name)
             Image.fromarray(rgba, "RGBA").save(out_path)
@@ -107,7 +297,7 @@ def slice_grid_sheet(
 
 
 def detect_neck_anchor(rgba_path) -> dict:
-    """Detect exact collar center (neck_x, neck_y) and shoulder width on a keyed photo body PNG or RGBA array."""
+    """Detect exact torso-centered collar (neck_x, neck_y) and shoulder width on a keyed photo body PNG or RGBA ndarray."""
     if isinstance(rgba_path, np.ndarray):
         arr = rgba_path
         fname = "<ndarray>"
@@ -126,18 +316,17 @@ def detect_neck_anchor(rgba_path) -> dict:
     bot_y = int(ys.max())
     body_h = max(1, bot_y - top_y)
 
-    # Compute torso horizontal center from mid-torso (25%-55% height) so raised hands/props cannot hijack collar detection
+    # Torso center from mid-torso (25%-55% height) so raised hands/props cannot hijack collar detection
     torso_y0 = min(h - 1, top_y + int(body_h * 0.25))
     torso_y1 = min(h, top_y + max(torso_y0 - top_y + 6, int(body_h * 0.55)))
     _, torso_xs = np.where(alpha[torso_y0:torso_y1, :])
     torso_cx = float(np.median(torso_xs)) if len(torso_xs) else w * 0.5
     torso_w = float(np.percentile(torso_xs, 92) - np.percentile(torso_xs, 8)) if len(torso_xs) >= 10 else w * 0.55
 
-    # Scan central 26% column around torso_cx to locate true collar top (ignoring raised arms/hats/props off-center)
     col_half = max(6, int(torso_w * 0.13))
     cx0 = max(0, int(torso_cx) - col_half)
     cx1 = min(w, int(torso_cx) + col_half + 1)
-    center_ys, center_xs = np.where(alpha[:, cx0:cx1])
+    center_ys, _ = np.where(alpha[:, cx0:cx1])
     if len(center_ys) >= 4:
         collar_top = int(center_ys.min())
         band_end = min(h, collar_top + max(6, int(body_h * 0.06)))
@@ -150,18 +339,12 @@ def detect_neck_anchor(rgba_path) -> dict:
         neck_x_px = float(np.median(top_xs)) if len(top_xs) else w * 0.5
         neck_y_px = float(top_y + max(2, int(body_h * 0.02)))
 
-    # Measure shoulder span around 12%-24% down from top_y
     sh_y0 = min(h - 1, top_y + int(body_h * 0.12))
     sh_y1 = min(h, top_y + max(sh_y0 - top_y + 4, int(body_h * 0.24)))
-    sh_band = alpha[sh_y0:sh_y1, :]
-    _, sh_xs = np.where(sh_band)
-    if len(sh_xs) >= 4:
-        shoulder_w_px = float(np.percentile(sh_xs, 97) - np.percentile(sh_xs, 3))
-    else:
-        shoulder_w_px = float(w * 0.72)
+    _, sh_xs = np.where(alpha[sh_y0:sh_y1, :])
+    shoulder_w_px = float(np.percentile(sh_xs, 97) - np.percentile(sh_xs, 3)) if len(sh_xs) >= 4 else float(w * 0.72)
 
     shoulder_w_frac = max(0.25, min(1.0, shoulder_w_px / float(max(w, 1))))
-    # CuriousMotions ratio: cartoon head width ~ 0.36-0.44x shoulder width
     head_w_rel_body = round(shoulder_w_frac * 0.40, 3)
 
     return {
@@ -175,15 +358,13 @@ def detect_neck_anchor(rgba_path) -> dict:
 
 
 def _corner_watermark_suspicion(rgb: np.ndarray) -> tuple[bool, float]:
-    """Quick heuristic check on bottom-right 10%x8% corner for residual star/AI-badge spikes."""
     h, w = rgb.shape[:2]
     roi = rgb[int(h * 0.90):h, int(w * 0.88):w]
     if roi.size == 0:
         return False, 0.0
     gray = roi.mean(axis=2).astype(np.float32)
     med = cv2.medianBlur(np.clip(gray, 0, 255).astype(np.uint8), 15).astype(np.float32)
-    diff = np.abs(gray - med)
-    peak = float(np.percentile(diff, 99.5))
+    peak = float(np.percentile(np.abs(gray - med), 99.5))
     return peak > 28.0, round(peak, 1)
 
 
@@ -202,7 +383,7 @@ def _paste_fit(canvas: Image.Image, img: Image.Image, box: tuple[int, int, int, 
 
 
 def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anchors_path: str | None = None) -> dict:
-    """Build the 3 mandatory Stage 7.5 PNG verification sheets."""
+    """Build Stage 7.5 PNG verification sheets (heads, rig mounts, DSLR plates/watermarks, sprite sheets)."""
     os.makedirs(out_dir, exist_ok=True)
     with open(blueprint_path, "r", encoding="utf-8") as f:
         bp = json.load(f)
@@ -214,11 +395,10 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
 
     font = _load_font(18)
     font_sm = _load_font(14)
-
     keyed_dir = os.path.join(assets_dir, "keyed")
     plates_dir = os.path.join(assets_dir, "plates")
-
     sprites_meta = (bp.get("assets") or {}).get("sprites") or {}
+
     def _resolve_sprite_path(sp_id: str) -> str:
         sp_entry = sprites_meta.get(sp_id) or {}
         rel = sp_entry.get("path")
@@ -231,52 +411,44 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
                 return bp_cand
         return os.path.join(keyed_dir, f"{sp_id}.png")
 
-    # 1. qc_01_heads_grid.png — Collect all character_head sprites from blueprint + keyed fallback
-    bp_head_paths = []
-    seen_hp = set()
+    # 1. qc_01_heads_grid.png
+    bp_head_paths, seen_hp = [], set()
     for sc in bp.get("scenes", []):
         for a in sc.get("actors", []):
             if a.get("role") == "character_head" or (isinstance(a.get("attach_to"), dict) and "head" in str(a.get("id", "")).lower()):
-                sids = []
-                if a.get("sprite"):
-                    sids.append(a["sprite"])
-                for po in a.get("poses") or []:
-                    if po.get("sprite"):
-                        sids.append(po["sprite"])
+                sids = ([a["sprite"]] if a.get("sprite") else []) + [
+                    po["sprite"] for po in (a.get("poses") or []) if po.get("sprite")
+                ]
                 for sid_h in sids:
                     hp = _resolve_sprite_path(sid_h)
                     if os.path.isfile(hp) and hp not in seen_hp:
                         seen_hp.add(hp)
                         bp_head_paths.append(hp)
-    head_files = sorted(bp_head_paths)
-    if not head_files:
-        head_files = sorted(
-            p for p in glob.glob(os.path.join(keyed_dir, "*.png"))
-            if not os.path.basename(p).lower().startswith(("body_", "prop_", "occ_", "bg_"))
-        )[:36]
+    head_files = sorted(bp_head_paths) or sorted(
+        p for p in glob.glob(os.path.join(keyed_dir, "*.png"))
+        if not os.path.basename(p).lower().startswith(("body_", "prop_", "occ_", "bg_"))
+    )[:36]
 
     cols_h = min(6, max(1, len(head_files)))
     rows_h = max(1, (len(head_files) + cols_h - 1) // cols_h)
     cell_s = 240
     im_heads = Image.new("RGBA", (cols_h * cell_s + 20, rows_h * (cell_s + 32) + 52), (38, 40, 46, 255))
     dh = ImageDraw.Draw(im_heads)
-    dh.text((14, 12), "QC 01: CHARACTER HEADS CONSISTENCY & CHIN-UP COLLAR CHECK", font=font, fill=(255, 220, 100, 255))
+    dh.text((14, 12), "QC 01: 16-STATE EXPRESSION HEADS & CHIN-UP COLLAR CHECK", font=font, fill=(255, 220, 100, 255))
     for i, hp in enumerate(head_files):
         r, c = divmod(i, cols_h)
         x0, y0 = 10 + c * cell_s, 48 + r * (cell_s + 32)
         dh.rectangle([x0 + 4, y0 + 4, x0 + cell_s - 4, y0 + cell_s - 4], fill=(225, 228, 232, 255), outline=(80, 84, 92, 255), width=2)
         try:
-            hi = Image.open(hp).convert("RGBA")
-            _paste_fit(im_heads, hi, (x0 + 12, y0 + 12, x0 + cell_s - 12, y0 + cell_s - 12))
+            _paste_fit(im_heads, Image.open(hp).convert("RGBA"), (x0 + 12, y0 + 12, x0 + cell_s - 12, y0 + cell_s - 12))
         except Exception:
             pass
         dh.text((x0 + 8, y0 + cell_s + 2), os.path.basename(hp)[:26], font=font_sm, fill=(240, 240, 240, 255))
     p1 = os.path.join(out_dir, "qc_01_heads_grid.png")
     im_heads.convert("RGB").save(p1)
 
-    # 2. qc_02_rig_mounts.png — Preview every body + attached head from blueprint
-    rig_pairs = []
-    seen_pairs = set()
+    # 2. qc_02_rig_mounts.png
+    rig_pairs, seen_pairs = [], set()
     for sc in bp.get("scenes", []):
         by_id = {a.get("id"): a for a in sc.get("actors", []) if isinstance(a, dict) and a.get("id")}
         for a in sc.get("actors", []):
@@ -294,21 +466,18 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
     rw_c, rh_c = 300, 380
     im_rigs = Image.new("RGBA", (cols_r * rw_c + 20, rows_r * (rh_c + 34) + 52), (34, 36, 42, 255))
     dr = ImageDraw.Draw(im_rigs)
-    dr.text((14, 12), "QC 02: NECK SEAM, HEAD-TO-SHOULDER RATIO & GESTURE CHECK", font=font, fill=(130, 230, 170, 255))
+    dr.text((14, 12), "QC 02: COLLAR WELD & HEAD-TO-SHOULDER RATIO CHECK", font=font, fill=(130, 230, 170, 255))
     for i, (b_sp, h_sp) in enumerate(rig_pairs):
         r, c = divmod(i, cols_r)
         x0, y0 = 10 + c * rw_c, 48 + r * (rh_c + 34)
         dr.rectangle([x0 + 4, y0 + 4, x0 + rw_c - 4, y0 + rh_c - 4], fill=(215, 222, 230, 255), outline=(80, 84, 92, 255), width=2)
-        bp_png = _resolve_sprite_path(b_sp)
-        hp_png = _resolve_sprite_path(h_sp)
+        bp_png, hp_png = _resolve_sprite_path(b_sp), _resolve_sprite_path(h_sp)
         if os.path.isfile(bp_png) and os.path.isfile(hp_png):
             bi = Image.open(bp_png).convert("RGBA")
             hi = Image.open(hp_png).convert("RGBA")
-            b_meta = sprites_meta.get(b_sp) or {}
-            h_meta = sprites_meta.get(h_sp) or {}
+            b_meta, h_meta = sprites_meta.get(b_sp) or {}, sprites_meta.get(h_sp) or {}
             info = anchors.get(b_sp) or detect_neck_anchor(bp_png)
-            b_wh = float(b_meta.get("world_h") or 0.40)
-            h_wh = float(h_meta.get("world_h") or 0.0)
+            b_wh, h_wh = float(b_meta.get("world_h") or 0.40), float(h_meta.get("world_h") or 0.0)
             if h_wh > 0.0:
                 target_hh = max(24, int(round(bi.height * (h_wh / max(b_wh, 0.05)))))
                 target_hw = max(24, int(round(hi.width * (target_hh / max(hi.height, 1)))))
@@ -323,11 +492,9 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
             nx_f = float(nuv[0]) if (isinstance(nuv, (list, tuple)) and len(nuv) == 2) else float(info.get("neck_x", 0.5))
             ny_f = float(nuv[1]) if (isinstance(nuv, (list, tuple)) and len(nuv) == 2) else float(info.get("neck_y", 0.04))
             nx = int(bi.width * nx_f)
-            neck_pad_px = int(round(bi.height * 0.095))
-            ny = pad_top + int(bi.height * ny_f) + neck_pad_px
+            ny = pad_top + int(bi.height * ny_f) + int(round(bi.height * 0.095))
             h_anc_y = float((h_meta.get("anchor") or [0.5, 0.90])[1])
-            dx = nx - target_hw // 2
-            dy = ny - int(target_hh * h_anc_y)
+            dx, dy = nx - target_hw // 2, ny - int(target_hh * h_anc_y)
             if dx < comp.width and dy < comp.height and dx + hi_r.width > 0 and dy + hi_r.height > 0:
                 comp.alpha_composite(hi_r, dest=(max(0, dx), max(0, dy)), source=(max(0, -dx), max(0, -dy)))
             _paste_fit(im_rigs, comp, (x0 + 10, y0 + 10, x0 + rw_c - 10, y0 + rh_c - 10))
@@ -335,7 +502,7 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
     p2 = os.path.join(out_dir, "qc_02_rig_mounts.png")
     im_rigs.convert("RGB").save(p2)
 
-    # 3. qc_03_plates_watermarks.png — Every plate + 4x zoomed bottom-right corner crop
+    # 3. qc_03_plates_watermarks.png
     plate_files = sorted(
         p for ext in ("*.png", "*.jpg", "*.jpeg", "*.webp")
         for p in glob.glob(os.path.join(plates_dir, ext))
@@ -345,39 +512,62 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
     pw_c, ph_c = 420, 260
     im_plates = Image.new("RGBA", (cols_p * pw_c + 20, rows_p * (ph_c + 34) + 52), (30, 32, 38, 255))
     dp = ImageDraw.Draw(im_plates)
-    dp.text((14, 12), "QC 03: EDITORIAL PLATES & 4X BOTTOM-RIGHT WATERMARK CORNER AUDIT", font=font, fill=(255, 160, 140, 255))
+    dp.text((14, 12), "QC 03: PHOTOREALISTIC DSLR PLATES & 4X WATERMARK AUDIT", font=font, fill=(255, 160, 140, 255))
     flagged_plates = []
     for i, pp in enumerate(plate_files):
         r, c = divmod(i, cols_p)
         x0, y0 = 10 + c * pw_c, 48 + r * (ph_c + 34)
         try:
             pi = Image.open(pp).convert("RGB")
-            rgb_arr = np.array(pi)
-            susp, score = _corner_watermark_suspicion(rgb_arr)
+            susp, score = _corner_watermark_suspicion(np.array(pi))
             if susp:
                 flagged_plates.append({"plate": os.path.basename(pp), "corner_peak": score})
-            # Left: full plate; Right: 4x zoomed bottom-right corner
             _paste_fit(im_plates, pi.convert("RGBA"), (x0 + 6, y0 + 6, x0 + 230, y0 + ph_c - 6))
-            cw_crop = max(40, int(pi.width * 0.14))
-            ch_crop = max(40, int(pi.height * 0.12))
+            cw_crop, ch_crop = max(40, int(pi.width * 0.14)), max(40, int(pi.height * 0.12))
             corner = pi.crop((pi.width - cw_crop, pi.height - ch_crop, pi.width, pi.height))
             _paste_fit(im_plates, corner.convert("RGBA"), (x0 + 236, y0 + 6, x0 + pw_c - 6, y0 + ph_c - 6))
             outline = (255, 70, 70, 255) if susp else (90, 200, 120, 255)
             dp.rectangle([x0 + 236, y0 + 6, x0 + pw_c - 6, y0 + ph_c - 6], outline=outline, width=3)
-            tag = f"{os.path.basename(pp)[:22]} [{'CHECK ' + str(score) if susp else 'OK'}]"
-            dp.text((x0 + 8, y0 + ph_c + 2), tag, font=font_sm, fill=outline)
+            dp.text((x0 + 8, y0 + ph_c + 2), f"{os.path.basename(pp)[:22]} [{'CHECK ' + str(score) if susp else 'OK'}]", font=font_sm, fill=outline)
         except Exception:
             pass
     p3 = os.path.join(out_dir, "qc_03_plates_watermarks.png")
     im_plates.convert("RGB").save(p3)
 
+    # 4. qc_04_sprite_sheets.png (foot-baseline & chroma audit for sliced full-body SPRITE_SHEETs)
+    sheet_dirs = sorted(glob.glob(os.path.join(assets_dir, "sheets", "*")))
+    p4 = None
+    if sheet_dirs:
+        row_h, cell_w_s = 220, 160
+        max_cols_s = 8
+        im_s = Image.new("RGBA", (max_cols_s * cell_w_s + 20, len(sheet_dirs) * (row_h + 30) + 52), (32, 34, 40, 255))
+        ds = ImageDraw.Draw(im_s)
+        ds.text((14, 12), "QC 04: FULL-BODY SPRITE_SHEET FOOT-BASELINE & CHROMA AUDIT", font=font, fill=(140, 210, 255, 255))
+        for ri, sdir in enumerate(sheet_dirs):
+            frames = sorted(glob.glob(os.path.join(sdir, "frame_*.png")))[:max_cols_s]
+            y0 = 48 + ri * (row_h + 30)
+            ds.text((12, y0), f"{os.path.basename(sdir)} ({len(frames)} shown)", font=font_sm, fill=(240, 240, 240, 255))
+            # Green baseline guide across entire row
+            base_line_y = y0 + row_h - 14
+            ds.line([(10, base_line_y), (max_cols_s * cell_w_s, base_line_y)], fill=(60, 220, 120, 255), width=2)
+            for ci, fp in enumerate(frames):
+                x0 = 10 + ci * cell_w_s
+                try:
+                    _paste_fit(im_s, Image.open(fp).convert("RGBA"), (x0 + 4, y0 + 20, x0 + cell_w_s - 4, base_line_y))
+                except Exception:
+                    pass
+        p4 = os.path.join(out_dir, "qc_04_sprite_sheets.png")
+        im_s.convert("RGB").save(p4)
+
     report = {
         "qc_01_heads_grid": p1,
         "qc_02_rig_mounts": p2,
         "qc_03_plates_watermarks": p3,
+        "qc_04_sprite_sheets": p4,
         "heads_count": len(head_files),
         "rigs_count": len(rig_pairs),
         "plates_count": len(plate_files),
+        "sprite_sheets_count": len(sheet_dirs),
         "watermark_flagged_plates": flagged_plates,
     }
     with open(os.path.join(out_dir, "qc_report.json"), "w", encoding="utf-8") as rf:
@@ -386,39 +576,51 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Stage 7.5 PNG Sheet Slicer, Neck Calibrator & QC Sheet Builder.")
+    ap = argparse.ArgumentParser(description="Stage 7.5 Sheet Slicer, Neck Calibrator & QC Sheet Builder.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sg = sub.add_parser("slice-grid", help="Slice a cols x rows #FF00FF head expression sheet into normalized PNGs.")
     sg.add_argument("input", help="Path to raw #FF00FF expression sheet PNG")
     sg.add_argument("out_dir", help="Output directory (e.g., assets/keyed)")
     sg.add_argument("--prefix", required=True, help="Character ID prefix (e.g., protagonist)")
-    sg.add_argument("--cols", type=int, default=2)
-    sg.add_argument("--rows", type=int, default=2)
-    sg.add_argument("--names", default=None, help="Comma-separated expression names (e.g., neutral,shock,angry,happy)")
+    sg.add_argument("--cols", type=int, default=4)
+    sg.add_argument("--rows", type=int, default=4)
+    sg.add_argument("--names", default=None, help="Comma-separated expression names (defaults to 16-state library)")
     sg.add_argument("--target-w", type=int, default=512, help="Normalized output head width in pixels")
-    sg.add_argument("--trim-bottom", type=float, default=0.0, help="Optional bottom fraction to trim stray collars (0.0-0.25)")
+    sg.add_argument("--trim-bottom", type=float, default=0.0, help="Optional bottom fraction to trim stray collars")
+
+    sa = sub.add_parser("slice-action-sheet", help="Slice a 3x3 or 4x3 full-body Google Flow sprite sheet.")
+    sa.add_argument("input", help="Path to raw #FF00FF sprite sheet image")
+    sa.add_argument("out_dir", help="Output directory for frame_XX.png + sheet_meta.json")
+    sa.add_argument("--cols", type=int, default=4)
+    sa.add_argument("--rows", type=int, default=3)
+    sa.add_argument("--skip", default="", help="Comma-separated 0-based cell indices to skip (e.g. 11)")
+    sa.add_argument("--mode", choices=["full_body", "head_grid"], default="full_body")
+    sa.add_argument("--flip-x", action="store_true", help="Mirror sprites horizontally")
 
     dn = sub.add_parser("detect-neck", help="Detect collar anchors and shoulder widths on keyed photo body PNGs.")
     dn.add_argument("keyed_dir", help="Directory containing keyed body PNGs")
     dn.add_argument("--out", required=True, help="Output neck_anchors.json path")
 
-    bs = sub.add_parser("build-sheets", help="Build the 3 mandatory Stage 7.5 PNG cross-verification sheets.")
+    bs = sub.add_parser("build-sheets", help="Build Stage 7.5 PNG cross-verification sheets.")
     bs.add_argument("blueprint", help="Path to scene_blueprint.json")
     bs.add_argument("--assets-dir", required=True, help="Project assets/ directory")
     bs.add_argument("--neck-anchors", default=None, help="Optional neck_anchors.json from detect-neck")
-    bs.add_argument("--out-dir", required=True, help="Output directory for qc_01/qc_02/qc_03 PNG sheets")
+    bs.add_argument("--out-dir", required=True, help="Output directory for qc_01..04 PNG sheets")
 
     args = ap.parse_args()
     if args.cmd == "slice-grid":
         names = [n.strip() for n in args.names.split(",")] if args.names else None
         res = slice_grid_sheet(args.input, args.out_dir, args.prefix, args.cols, args.rows, names, args.target_w, args.trim_bottom)
         print(json.dumps(res, indent=2))
+    elif args.cmd == "slice-action-sheet":
+        skip = [int(x.strip()) for x in args.skip.split(",") if x.strip()]
+        res = slice_action_sheet(args.input, args.out_dir, args.cols, args.rows, skip_cells=skip, mode=args.mode, flip_x=args.flip_x)
+        print(json.dumps(res, indent=2))
     elif args.cmd == "detect-neck":
         out = {}
         for p in sorted(glob.glob(os.path.join(args.keyed_dir, "*.png"))):
-            stem = Path(p).stem
-            out[stem] = detect_neck_anchor(p)
+            out[Path(p).stem] = detect_neck_anchor(p)
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2)
