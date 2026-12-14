@@ -1,33 +1,83 @@
 ---
 name: animator
-description: Compile frame-accurate 2.5D mixed-media kinetic animation blueprints (animation_blueprint.json) with OpenCV/NumPy/SciPy procedural physics (procedural_fx.py), slice 2x2/3x2 character head sheets and build Stage 7.5 PNG verification sheets via asset_qc.py, animate full-body articulated rigs + animatable props, render silent.mp4 + events.json with virtual handheld camera, mesh-warped living backgrounds/clothes, damped-spring recoil/fracture/smoke FX, and smooth transitions, and generate 100% Mute-Test QA sheets.
+description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine (asset_qc.py, spatial_engine.py, build_subtitles.py, validate_blueprint.py, render.py, qa_sheets.py). Supports auto subject DoF blur, permanent collar-welded Layer 2 heads, unified N-frame SPRITE_SHEET human actors, X_LATERAL/Z_PERSPECTIVE procedural 2D motion, grounded breathing (zero flag sway), and 16-state expression acting.
 ---
-# Animator
+# Animator (Blueprint Schema & CLI)
 
-Turns `designer`'s storyboard (`scene_blueprint.json`) and cleaned assets into verified Stage 7.5 PNG QC sheets (`asset_qc.py`), a validated `animation_blueprint.json` (`validate_blueprint.py`), a piped `silent.mp4` render (`render.py` + `procedural_fx.py`), frame-snapped `events.json`, and 100% Mute-Test QA sheets (`qa_sheets.py --full-video`), strictly obeying `GEMINI.md`.
+Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`, `silent.mp4`, `events.json`, and 100% Mute-Test QA sheets. All creative/numeric limits live in `GEMINI.md`.
 
-## Pipeline Flow
-1. **Stage 7 Asset Prep (`chroma.py` + `asset_qc.py`):**
-   - Clean watermarks (`tools/watermark_remover.py`), size plates (`1080x1920` Format A / `1920x1080` Format B/C, with `1.3x–1.5x` headroom for virtual camera pans/sway), key `#FF00FF` sprites (`chroma.py key`).
-   - Slice `2x2`/`3x2` head sheets (`asset_qc.py slice-grid`) and run torso-centered collar detection (`asset_qc.py detect-neck` — immune to raised hands/props).
-2. **Stage 7.5 Asset QC Gate:** Run `asset_qc.py build-sheets` and have `asset-qc-director` approve `qc_01_heads_grid.png`, `qc_02_rig_mounts.png`, and `qc_03_plates_watermarks.png`. Verify full-body head-to-toe grounded characters and animatable-by-design props (separate wheels, propellers, splittable objects).
-3. **Spatial & Subtitle Solvers:** Run `spatial_engine.py` and `build_subtitles.py words.json --blueprint animation_blueprint.json --format A --out subtitles_seed.json` (`y = 0.74`, `size_frac = 0.050` on Format A).
-4. **Compile `animation_blueprint.json`:**
-   - **Pacing (`GEMINI.md`):**
-     - **0–3s Opening Hook:** Do NOT spam chaotic plate swaps. Hold a cohesive, readable `1.5–2.0s` shot with 1 camera setup while driving internal kinetic sub-beats (physical action, `split_fracture`, `recoil_blast`, camera punch, or FX spike) every **`0.25–0.50s`**.
-     - **3–13s:** `1.0–2.0s` scenes; **`<= 2.0s` hard ceiling everywhere** + `1.5s` bursts at 25%/50%/75%. `tail_s: 0.20` (`<= 0.25s`).
-     - **Real Camera Angle Changes (`<= 3.0s`):** Change `camera_angle` (`wide`, `medium`, `closeup`, `low_angle`, `high_angle`, `over_the_shoulder`), swap to a distinct angle plate, or execute a real `>= 0.35x` framing jump — tiny `0.12x` zooms on the same flat plate do NOT count.
-   - **Procedural OpenCV/NumPy/SciPy Engine (`procedural_fx.py`):**
-     - `handheld_camera`: Virtual camera with smooth push-ins, subtle handheld sway, and sharp impact spikes.
-     - `living_plate`: Sinusoidal `cv2.remap` mesh warp for living wind-blown backgrounds, banners, foliage, and water ripples.
-     - `articulated_rig`: Hip-pivot sealed full-body animation (`frontal_run` scales legs from `hip_y` with solid coat-hem overlap so waist gaps NEVER open — use strictly on front-facing symmetric poses, and `POSE_SEQUENCE` for side-stride runs; `standing_alive` adds organic body sway + breathing + cloth `cv2.remap` ripple).
-     - Procedural `fx`: `split_fracture` (true splitting halves), `recoil_blast` (damped-spring recoil + additive core glow + shockwave ring + ballistic sparks with gravity/drag + rim-lighting flash), `smoke_plume` (multi-octave procedural noise), `ambient_motes` (drifting atmospheric particles).
-   - **Layers, Reuse & Readability Caps (enforced by `validate_blueprint.py`):**
-     - Layer 0 paper-textured editorial plate (`hero_plate` capped at **max 1 plate**, **max 2 uses** in Format A, never back-to-back without a distinct angle).
-     - Layer 1 full-body grounded characters (`cutout_shadow: true`) & animatable props (`max_anim` up to 5–6; `hero_prop` capped at **max 2 uses** for `<= 15s` / **3 uses** for Format A; consecutive body-cutout repeats capped at **max 2**).
-     - Layer 2 `2x2`/`3x2` heads (`layer: 2`, `use_neck_uv: true`, `lock_camera: true`, auto-scaled `head_w / shoulder_w <= 0.52`, active head tilt/nod + `2.1s` blink + `POSE_SEQUENCE` expression swaps on `speaking: true`). Zero prop-vs-head collisions (`> 35%` overlap rejected).
-     - Layer 3 foreground occluders; `0` stickman narrator scenes across all formats (A, B, C).
-     - **FX Readability Cap:** Heavy full-screen FX (`earthquake`, `paparazzi_flash`, `speed_lines`, `vignette_pulse`) allowed in `<= 45%` of scenes (`<= 2` per scene). Temple-contact `sweat_drops` anchors to upper-right temple corner (never over eyes).
-   - **Smooth Transitions & Text-Box Restraint:** Use `zoom_in`, `zoom_out`, `whip_pan`, `whip_blur`, `flash_cut`, `paper_rip`, `blur_cut`. Keep `cards[]` to `<= 1` per Short (only for the single most important beat; rendered 3D via `card_3d.py` with fixed `"at"` timing).
-5. **Validate, Render & Audio Master:** Set `meta.topic_research_verified: true` (after `youtube_research.py` passes both 6-month and all-time saturation gates), pass `validate_blueprint.py` (`0 error(s)`), render `silent.mp4` + `events.json` via `render.py`, and master audio via `mix_audio.py` (`-11.5 dB` BGM bed, `-8.0 dB` open, `-2.8 dB @ 2.2 kHz`, master `-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`).
-6. **Stage 9.5 Full-Video Mute-Test Audit:** Run `qa_sheets.py final_<slug>.mp4 --full-video --blueprint animation_blueprint.json --out-prefix qa_sheets` and pass `visual-qa-director`.
+## CLI Workflow
+1. **Stage 7 Asset Prep:**
+   ```bash
+   python tools/watermark_remover.py projects/<slug>/raw_assets/ --out projects/<slug>/assets/
+   python .agents/skills/animator/scripts/asset_qc.py slice-grid raw_assets/sprites/<char>_heads.png assets/keyed --prefix <char> --cols 4 --rows 4
+   python .agents/skills/animator/scripts/asset_qc.py slice-action-sheet raw_assets/sprites/<char>_walk.png assets/sheets/<char>_walk --cols 4 --rows 3
+   python .agents/skills/animator/scripts/asset_qc.py detect-neck assets/keyed --out projects/<slug>/neck_anchors.json
+   ```
+2. **Stage 7.5 Asset QC:**
+   ```bash
+   python .agents/skills/animator/scripts/asset_qc.py build-sheets projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --neck-anchors projects/<slug>/neck_anchors.json --out-dir projects/<slug>/qc_sheets
+   ```
+3. **Spatial & Subtitle Solvers:**
+   ```bash
+   python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
+   python .agents/skills/animator/scripts/build_subtitles.py projects/<slug>/words.json --blueprint projects/<slug>/animation_blueprint.json --format A --out projects/<slug>/subtitles_seed.json
+   ```
+4. **Validate & Render:**
+   ```bash
+   python .agents/skills/animator/scripts/validate_blueprint.py projects/<slug>/animation_blueprint.json --assets-dir projects/<slug>/assets
+   python .agents/skills/animator/scripts/render.py projects/<slug>/animation_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/silent.mp4 --events projects/<slug>/events.json
+   ```
+5. **Stage 9.5 QA:**
+   ```bash
+   python .agents/skills/animator/scripts/qa_sheets.py projects/<slug>/final.mp4 --full-video --blueprint projects/<slug>/animation_blueprint.json --out-prefix projects/<slug>/qa_sheets
+   ```
+
+## Blueprint Schema Additions (v2 Engine)
+
+### 1. Auto Character Shallow-DoF Blur & Motion Axis (Scene-Level)
+```json
+{
+  "id": "s02",
+  "plate": "courtyard_wide",
+  "plate_blur": "auto",
+  "plate_motion_axis": "X_LATERAL"
+}
+```
+- `plate_blur`: `"auto"` (default: `sigma=4.8px` blur when any human/character actor is present; `0` sharp DSLR when absent), or explicit float sigma (`0`, `4.5`, `6.0`).
+- `plate_motion_axis`: `"X_LATERAL"` | `"Z_PERSPECTIVE"` | `null` (must match every `PATH_MOVE` vehicle/prop `motion_axis` in the scene).
+
+### 2. Unified Full-Body `SPRITE_SHEET` Actor (Human Walk / Talk / Gesture)
+Register the sliced sheet in `assets.sprites`:
+```json
+"man_walk": { "type": "sprite_sheet", "dir": "sheets/man_walk", "world_h": 0.42 }
+```
+Use in `scenes[].actors[]`:
+```json
+{
+  "id": "man_1",
+  "role": "character",
+  "class": "SPRITE_SHEET",
+  "sprite": "man_walk",
+  "wx": 0.42,
+  "wy": 0.84,
+  "sprite_fps": 9.5,
+  "loop": "cycle",
+  "vx": -0.15,
+  "vy": 0.0,
+  "ramp_s": 0.30,
+  "flip_x": false,
+  "cast_shadow": true,
+  "shadow_dir": [0.85, 0.18],
+  "layer": 1
+}
+```
+
+### 3. Procedural 2D Vehicle / Object Motion (`X_LATERAL` vs. `Z_PERSPECTIVE`)
+- **`X_LATERAL`:** Standard `PATH_MOVE` (`p0` -> `p1`, constant `s0 == s1`, `motion_axis: "X_LATERAL"`).
+- **`Z_PERSPECTIVE`:** `PATH_MOVE` with `motion_axis: "Z_PERSPECTIVE"`, `p0`, `p1`, `s0` (far scale, e.g. `0.35`), `s1` (near scale, e.g. `1.15`) — uses `eval_z_perspective_path` exponential foreshortening toward/away from the vanishing point.
+
+### 4. Permanent Collar-Welded Layer 2 Heads + 16-State Acting
+- Body actor (`layer: 1`, `role: "character"`, `body_sway_deg: 0`) renders first with grounded vertical ribcage breathing only (zero flag sway) and writes its live screen-space collar pixel `(collar_px, collar_py)` to the frame cache.
+- Head actor (`layer: 2`, `role: "character_head"`, `attach_to: {"id": "<body_id>", "use_neck_uv": true, "lock_camera": true}`, `speaking: true`, `poses: [...]`) welds directly onto `(collar_px, collar_py)` in the same pass — zero flying or drifting heads.
+- **Hard Guardrails (`validate_blueprint.py`):** Max `2` focal props/scene; zero `body_sway_deg > 0.5`; zero detached heads on `SPRITE_SHEET` actors; mandatory `neck_uv` on every 2D body; `0` stickmen across all formats.

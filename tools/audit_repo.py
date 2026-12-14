@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Automated repository self-audit for bananasingh301-hub/change-."""
+from pathlib import Path
+import py_compile
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+FAILS: list[str] = []
+
+FORBIDDEN_PATTERNS = [
+    r"NEVER photorealistic",
+    r"paper-textured editorial collage",
+    r"install_fx_patches",
+    r"Prop-For-Everything",
+    r"sway_deg\s*=\s*1\.25",
+]
+
+for f in list(ROOT.rglob("*.md")) + list(ROOT.rglob("*.py")):
+    if f.name == "audit_repo.py" or ".git" in f.parts:
+        continue
+    txt = f.read_text(encoding="utf-8", errors="ignore")
+    for pat in FORBIDDEN_PATTERNS:
+        if re.search(pat, txt, re.IGNORECASE):
+            FAILS.append(f"[CONTRADICTION/BLOAT] {f.relative_to(ROOT)}: matched '{pat}'")
+
+MUST_NOT_EXIST = [
+    ".agents/skills/animator/scripts/fx_and_lint_patches.py",
+    "honey_badger_brand/style_lock.md",
+    "honey_badger_brand/animation_pipeline.md",
+    "honey_badger_brand/SCENE_DIRECTOR_CHECKLIST.md",
+]
+for rel in MUST_NOT_EXIST:
+    if (ROOT / rel).exists():
+        FAILS.append(f"[DUPLICATE REMAINS] {rel} should be deleted")
+
+REQUIRED_SYMBOLS = {
+    ".agents/skills/animator/scripts/asset_qc.py": [
+        "EXPRESSION_STATES_16",
+        "despill_magenta_rgba",
+        "slice_action_sheet",
+        "detect_neck_anchor",
+    ],
+    ".agents/skills/animator/scripts/procedural_fx.py": [
+        "apply_subject_dof_blur",
+        "composite_directional_shadow",
+        "eval_grounded_breathing",
+        "draw_compact_sweat_drops",
+    ],
+    ".agents/skills/animator/scripts/animlib.py": [
+        "eval_z_perspective_path",
+        "eval_sprite_sheet_actor",
+        '"SPRITE_SHEET"',
+    ],
+    ".agents/skills/animator/scripts/render.py": [
+        "apply_subject_dof_blur",
+        "compute_welded_collar_px",
+        "composite_directional_shadow",
+        "SPRITE_SHEET",
+    ],
+    ".agents/skills/animator/scripts/validate_blueprint.py": [
+        "MAX_FOCAL_PROPS_PER_SCENE",
+        "plate_motion_axis",
+        "check_proportions_and_poses",
+        "SPRITE_SHEET",
+    ],
+    ".agents/skills/animator/scripts/qa_sheets.py": [
+        '"SPRITE_SHEET"',
+    ],
+}
+
+for rel, syms in REQUIRED_SYMBOLS.items():
+    p = ROOT / rel
+    if not p.exists():
+        FAILS.append(f"[MISSING FILE] {rel}")
+        continue
+    try:
+        py_compile.compile(str(p), doraise=True)
+    except py_compile.PyCompileError as exc:
+        FAILS.append(f"[SYNTAX ERROR] {rel}: {exc}")
+    txt = p.read_text(encoding="utf-8", errors="ignore")
+    for s in syms:
+        if s not in txt:
+            FAILS.append(f"[MISSING SYMBOL] {rel} missing '{s}'")
+
+if FAILS:
+    print("AUDIT FAILED:")
+    for item in FAILS:
+        print(" -", item)
+    sys.exit(1)
+
+print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2 engine upgrades verified.")

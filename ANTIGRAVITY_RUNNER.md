@@ -1,34 +1,30 @@
-# Antigravity Runner Playbook (Gemini + Google Flow + Drive)
+# Antigravity Runner — Google Flow + Drive Bridge
 
-Lean browser-orchestration playbook for Antigravity. Gemini handles all research, scripting, voiceover, sub-agent QA, animation, and audio mastering via its `curious-video-producer` skill and a fresh clone of `bananasingh301-hub/change-`.
+Lean browser-orchestration playbook for Antigravity. Canonical rules live in `GEMINI.md`.
 
-## 1. Start Phase 1 in Gemini
-
-1. Open a brand-new Gemini chat (**Task Mode**).
-2. Send:
+## 1. Run Phase 1 in Gemini
+1. Open Gemini (`@curious-video-producer`) and send:
    ```text
-   Run the curious-video-producer skill Phase 1 for a Format A YouTube Short (35-45s) [optional topic]. Stop after outputting prompts.json and the exact Drive folder path Video_Pipeline/projects/<slug>/raw_assets/.
+   Run curious-video-producer Phase 1 for Format A (or B/C) on <topic or auto-pick>. Output the slug, Google Drive raw_assets path, and prompts.json.
    ```
-3. Wait for Gemini to finish, then capture the `<slug>`, Drive folder path, and `prompts.json` list.
+2. Capture `<slug>`, the Drive folder `Video_Pipeline/projects/<slug>/raw_assets/`, and `prompts.json`.
 
-*(Optional fast path for quick prototypes without Google Flow: ask Gemini to run Phase 1 + Phase 2 end-to-end using native image generation.)*
-
-## 2. Generate Unlimited Full-Res Images in Google Flow
-
-1. Open `https://flow.google.com` in a new browser tab using the logged-in Google profile.
-2. Generate every prompt from `prompts.json` one by one at its requested `aspect_ratio`.
-3. Download each generated image as standard PNG or JPG (**under 10 MB per file** so Drive fetches cleanly in Phase 2) and rename it to its exact `filename` from `prompts.json`.
+## 2. Generate Images in Google Flow
+1. Open `https://flow.google.com` in the logged-in Google profile.
+2. Generate every prompt from `prompts.json` in order at its specified `aspect_ratio`:
+   - **Plates:** Photorealistic DSLR environments (no reference image).
+   - **Character Base Sheet (`3x3` talking or `4x4` head sheet):** Generate first (no reference image).
+   - **Character Action Sprite Sheets (`4x3` walk/action):** Attach the character's base sheet listed in `reference_image` so face, outfit, and lighting stay locked.
+3. Download each image as PNG or JPG (`< 10 MB`) and rename it to its exact `filename` from `prompts.json`.
 
 ## 3. Upload Assets to Google Drive
+1. Upload all downloaded images into `Video_Pipeline/projects/<slug>/raw_assets/`.
+2. Confirm file count matches `prompts.json`.
 
-1. Upload all downloaded images into `Video_Pipeline/projects/<slug>/raw_assets/` on Google Drive (via Google Drive for Desktop sync folder, `rclone`, `gdrive`, or Drive web upload).
-2. Verify the uploaded file count in `Video_Pipeline/projects/<slug>/raw_assets/` matches `prompts.json` and every file is `< 10 MB`.
-
-## 4. Run Phase 2 in the SAME Gemini Chat (Including Stage 7.5 Regen Loop)
-
-1. Return to the **same** Gemini chat from Step 1 and send:
+## 4. Run Phase 2 in the SAME Gemini Chat
+1. Send:
    ```text
-   Run curious-video-producer Phase 2 for <slug>. All images are uploaded to Google Drive at Video_Pipeline/projects/<slug>/raw_assets/. Fetch them and Video_Pipeline/audio_library/, pass Stage 7.5 Asset QC, pass validate_blueprint.py and render.py (<= 1 card_3d overlay only if essential for the single most important beat, <= 2.0s visual ceiling, smooth transitions, living character animation, and viral FX), master audio via mix_audio.py (-11.5 dB audible BGM with dynamic mood-matched track switching, -14 LUFS master), pass the Stage 9.5 100% Mute-Test Frame-by-Frame Audit via qa_sheets.py --full-video, upload the final MP4 to Video_Pipeline/outbox/, and share the link.
+   Run curious-video-producer Phase 2 for <slug>. All images are uploaded to Video_Pipeline/projects/<slug>/raw_assets/. Fetch them and Video_Pipeline/audio_library/, slice expression and full-body sprite sheets, pass Stage 7.5 Asset QC, validate and render (photorealistic DSLR + auto character DoF blur, zero flag sway, collar-welded heads, <= 2 props/scene, <= 2.0s ceiling), master audio at -14 LUFS (-11.5 dB audible BGM), pass Stage 9.5 Full-Video QA, upload the final MP4 to Video_Pipeline/outbox/, and share the link.
    ```
-2. **If Gemini pauses at Stage 7.5 with `regen_prompts.json`:** Regenerate *only* those flagged filenames in Google Flow, overwrite them in `Video_Pipeline/projects/<slug>/raw_assets/`, and reply in the same Gemini chat: `Regenerated and uploaded the flagged assets—resume Phase 2.`
-3. Wait for Gemini's final confirmation and Drive MP4 link, then notify the user that the video is ready.
+2. If Gemini pauses at Stage 7.5 with `regen_prompts.json`, regenerate only the flagged files in Flow, overwrite them in Drive, and reply: `Regenerated and uploaded the flagged assets—resume Phase 2.`
+3. Share the final Drive MP4 link and `pinned_comment.txt` with the user.

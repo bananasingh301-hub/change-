@@ -1,28 +1,66 @@
 ---
 name: designer
-description: Design complete Mixed-Media Kinetic Collage visual blueprints with full-body articulated characters, animatable-by-design props (cars, ships with propellers/smoke, splittable objects), real camera-angle shifts, cohesive 0-3s kinetic beats, living cv2.remap plates, strict reuse caps, and <=1 text box.
+description: Prompt templates and scene-blueprint staging for photorealistic DSLR worlds (with X_LATERAL / Z_PERSPECTIVE motion axis), auto character-focused DoF blur, 16-state eye/mouth expression sheets, reference-chained 3x3/4x3 human sprite sheets, and a strict 0-2 focal prop cap. Defers all numeric/pacing rules to GEMINI.md.
 ---
-# Designer
+# Designer (Prompt Templates & Staging)
 
-Turn `script.txt` and `words.json` into a render-ready `scene_blueprint.json` and `prompts.json`, strictly obeying `GEMINI.md`, `honey_badger_brand/SCENE_DIRECTOR_CHECKLIST.md`, and `honey_badger_brand/style_lock.md`.
+Turns `script.txt` and `words.json` into `scene_blueprint.json` and `prompts.json`, obeying `GEMINI.md` (Single Source of Truth).
 
-## Core Visual Style Lock
-- **Layer 0 — Paper-Textured Editorial World Plates (`AI use: No`):** Visibly paper-textured editorial collage plates (halftone/cutout grain — NEVER photorealistic) framed with **explicit camera angles** (`wide`, `low_angle`, `high_angle`, `over_the_shoulder`, `side_profile`, `close_up`, `macro`) and oversized headroom (`1.3x–1.5x`) for virtual handheld camera movement and `living_plate` (`cv2.remap`) wind/water ripples.
-- **Layer 1 — Full-Body Headless Characters & Animatable-By-Design Props (`#FF00FF`):**
-  - **Custom Expressive Poses + Prop-For-Everything (NO recycled stiff hands-on-hips cutouts):** The main character can be *anything* — prompt **distinct full-body headless action poses** matched to each beat (never reuse the same body pose back-to-back or 1 scene apart; use separate `#FF00FF` arm/hand props or `POSE_SEQUENCE` sheets for hand gestures) AND generate a **dedicated `#FF00FF` prop for EVERY concrete object/action mentioned in the narration**. Keep `frontal_run` strictly for symmetric front-facing poses; use `POSE_SEQUENCE` for side/diagonal runs.
-  - **Animatable-By-Design Props:** Prompt every prop/vehicle so its moving parts can be animated cleanly (cars with unobstructed side-profile wheels, ships with visible hull/propeller/funnel for rocking + multi-octave `smoke_plume`, doors/flags/objects cleanly isolated for `split_fracture` or `recoil_blast`).
-- **Layer 2 — Locked `2x2`/`3x2` Chin-Up 2D Head Sheets (`#FF00FF`) + Real Living Motion:** ONE head sheet per character, strictly chin-up (zero collars/scarves), always placed on `layer: 2` (in front of collar), auto-scaled from `neck_anchors.json` (`head_w / shoulder_w = 0.36–0.48`, hard ERROR `> 0.62`), pinned via `use_neck_uv: true`, `lock_camera: true`, with active head tilt/nod, `2.1s` blink cadence, and `POSE_SEQUENCE` expression/mouth swaps on `speaking: true` lines.
-- **Layer 3 — Foreground Occluders (`#FF00FF`):** Desks, counters, railings, bars, and walls composited in front of Layer 1/2.
-- **Universal Zero-Stickman Ban:** ALL formats (A, B, C) use `0` stickman narrator scenes.
+## Staging Rules (Quick Summary)
+- **World (Layer 0):** Photorealistic DSLR real-world photographs (`1.3x–1.5x` oversized headroom for virtual camera push-in/pull-back). Tag `plate_blur: "auto"` (soft blur when characters appear; 100% sharp when no character is on screen).
+- **0–2 Focal Props Max:** Include only 0–2 story-critical props per scene. Never generate filler inanimate props for every noun; let facial acting carry the beat.
+- **Hybrid Human Motion:**
+  - Use **2D headless body + 16-state Layer 2 head sheet** for standing/seated reaction beats (zero flag sway; collar-welded in `render.py`).
+  - Use **reference-chained full-body `SPRITE_SHEET` (`3x3` talking/gesturing, `4x3` walking/running/acting)** ONLY for human actions that cannot be procedurally rigged.
+- **Procedural 2D Axis Lock (`plate_motion_axis`):**
+  - `X_LATERAL`: Broadside 90° camera to a horizontal road/runway + side-profile vehicle cutout moving left-to-right.
+  - `Z_PERSPECTIVE`: One-point vanishing-point road receding into depth + front/rear/3-4 vehicle cutout scaling along Z.
 
-## Pacing, Real Camera Angles, Reuse Caps & Readability
-- **Clean `0:00–0:03` Hook Pacing:** Hold **1 cohesive camera setup** (up to `1.5–2.0s`, clean Frame 0) while firing **real physical action / camera punch / split-fracture / impact beats every `0.25–0.50s` inside the shot** — do NOT flash 6 different background plates in 3 seconds.
-- **Real Camera Angle Changes (`<= 3.0s`):** Switch actual perspective (`wide` -> `low_angle` -> `close_up` -> `over_the_shoulder` -> `high_angle`) or `>= 0.35x` shot-scale cuts rather than fake `0.12x` zooms on the same flat eye-level plate.
-- **Strict Reuse Caps:** Max **1** `hero_plate: true` (max 2 uses total in Format A); max **2–3** uses for `hero_prop: true`; never repeat identical body cutouts `> 2` consecutive scenes; never repeat filler props.
-- **Collision-Free Framing & Readable FX:** Keep moving prop paths clear of character heads (`<= 35%` overlap) and cap heavy full-screen FX (`speed_lines`, `earthquake`, `paparazzi_flash`) to `<= 45%` of scenes (`<= 2` per scene). Keep `cards[]` to `<= 1` per Short.
+## 16-State Eye & Mouth Expression Library (`4x4` or `4x3` Sheet)
+Generate ONE master sheet per recurring 2D-head character on `#FF00FF`:
+1. `neutral_listen` (relaxed eyes, closed mouth)
+2. `talk_open_mid` (engaged gaze, mid-open speaking mouth)
+3. `talk_open_wide` (raised brow, wide emphatic mouth)
+4. `cute_sparkly` (oversized watery sparkly eyes, pleading pout / slight drool)
+5. `bloodshot_unhinged` (red-veined sclera, pinpoint pupils, tense grin)
+6. `tired_exhausted` (heavy half-lids, dark under-eye bags, weary frown)
+7. `angry_yell` (sharp V-brows, glaring eyes, wide yelling mouth)
+8. `side_eye_left` (pupils hard left, skeptical pressed mouth)
+9. `side_eye_right` (pupils hard right, suspicious crooked mouth)
+10. `shock_bug_eyed` (maximum wide white sclera, dropped-jaw O mouth)
+11. `smug_scheme` (half-lidded confident eyes, sly asymmetric smirk)
+12. `nervous_sweat` (shifty darting eyes, tight grimace, worried brows)
+13. `crying_devastated` (glassy welling eyes, quivering downturn mouth)
+14. `confused_squint` (one squinted eye, mismatched brows, puzzled mouth)
+15. `greedy_starry` (golden sparkle reflections in pupils, wide grin)
+16. `deadpan_blank` (flat half-lids, perfectly horizontal mouth)
 
-## Positive Prompt Templates (Full-Body, Animatable & Chroma-Safe)
-- **W1 (Plate):** `Visibly paper-textured editorial magazine collage backdrop of [setting, era, lighting] shot from a [wide / low-angle / high-angle / over-the-shoulder / macro] camera perspective, subtle halftone print grain (stylized editorial collage, never raw photorealism), clean unobstructed foreground action zone, [9:16 OR 16:9].`
-- **W2A (Full-Body Character):** `Solid flat uniform chroma-key magenta (#FF00FF) edge to edge. Crisp editorial paper-textured cutout of a FULL-BODY head-to-toe headless human figure wearing [outfit], clean flat horizontal collar cutoff with ZERO head and ZERO bare neck stump, full legs and shoes clearly visible and separated for limb animation, [exact action pose], sharp clean silhouette meeting #FF00FF cleanly, zero pink/violet colors inside art.`
-- **W2A-Prop (Animatable Prop/Vehicle):** `Solid flat uniform chroma-key magenta (#FF00FF) edge to edge. Crisp editorial paper-textured cutout of [isolated vehicle/ship/prop with clear moving parts like wheels, propeller, funnel, or splittable body], sharp clean silhouette meeting #FF00FF cleanly, zero pink/violet colors inside art, no text.`
-- **W2B (Head Sheet):** `Solid flat uniform chroma-key magenta (#FF00FF) edge to edge. Clean evenly spaced [2x2 OR 3x2] grid of isolated 2D flat-vector cartoon caricature heads of the EXACT SAME [character], strictly chin-up with zero neck/collar/clothing, bold #000000 ink outline, consistent head size. Expressions: [1..4/6].`
+## Positive Prompt Templates (Chroma-Safe `#FF00FF`)
+
+### W1 — Photorealistic DSLR Plate (`X_LATERAL` / `Z_PERSPECTIVE` / Standard)
+- **Standard / Character Scene:**
+  `Photorealistic DSLR wide-angle photograph of [exact real-world setting, era, lighting], 24mm lens, crisp natural light from [direction], unobstructed foreground/midground floor plane, eye-level straight horizon, deep focus, zero people, zero vehicles, zero text, 8k detail, [9:16 OR 16:9].`
+- **`X_LATERAL` Road/Track Plate:**
+  `Photorealistic DSLR photograph viewed strictly perpendicular (90-degree broadside side-on camera) to a flat straight [road/runway/track] running horizontally left-to-right across the lower third, completely level horizon, natural sunlight from upper left, zero vehicles, zero people, zero text, [9:16 OR 16:9].`
+- **`Z_PERSPECTIVE` Vanishing-Point Plate:**
+  `Photorealistic DSLR one-point perspective photograph looking straight down a [road/corridor/runway] receding cleanly to a central vanishing point at the horizon, clear lane lines converging into depth, natural sunlight, zero vehicles, zero people, zero text, [9:16 OR 16:9].`
+
+### W2A — Grounded Headless Body (Layer 1, for 2D Head Rig)
+`Solid flat uniform neon magenta (#FF00FF) background edge to edge, zero gradients, zero floor shadows. Crisp photorealistic cutout of a full-body headless human wearing [exact outfit], clean flat horizontal collar cutoff with ZERO head and ZERO bare neck stump, standing grounded on both feet in [exact pose], lighting matching Layer 0 plate, zero pink or violet colors inside art.`
+
+### W2B — 16-State 2D Expressive Head Sheet (`4x4` or `4x3`, Layer 2)
+`Solid flat uniform neon magenta (#FF00FF) background edge to edge, zero grid lines, zero borders, zero text labels. Clean evenly spaced [4x4 OR 4x3] grid of isolated 2D cartoon caricature heads of the EXACT SAME [character: hair, skin tone, glasses/features], strictly chin-up with ZERO neck, collar, scarf, or clothing. Uniform bold crisp #000000 ink outline, consistent head scale across every cell. Expressions left-to-right, top-to-bottom: [list exact codes + eye/mouth visuals from the 16-State Library]. Zero pink/purple tones inside art.`
+
+### W2C — Full-Body Human `SPRITE_SHEET` (`3x3` Talking or `4x3` Walking/Acting)
+- **Talking/Gesturing (`3x3`, `1:1`):**
+  `A 3x3 sprite sheet grid of 9 sequential full-body animation frames (3 rows of 3) on solid flat uniform neon magenta (#FF00FF), zero gradients, zero floor shadows, zero grid lines. Photorealistic 3D/DSLR render of [character description + outfit], sunlight from upper left. Standing in the exact same spot facing [3/4 RIGHT or 3/4 LEFT], full body head-to-toe at identical scale and horizontal foot baseline in all 9 frames: subtle lip movement, slight head nods, and natural chest-height hand gestures.`
+- **Walking/Action (`4x3`, `4:3`, attach Talking Sheet as `reference_image`):**
+  `Using the EXACT SAME character (identical face, hair, outfit, lighting) from the reference image: a 4x3 sprite sheet grid of 12 sequential full-body animation frames (3 rows of 4) on solid flat uniform neon magenta (#FF00FF), zero gradients, zero floor shadows, zero grid lines. Full body head-to-toe at identical scale and horizontal foot baseline in all 12 cells. Strict [LEFT or RIGHT]-facing side profile showing a smooth 12-frame walking cycle (contact, down, passing, up, opposite contact, down, passing, up) with natural arm swing and stride.`
+
+### W2P — Focal Prop / Vehicle (Max 0–2 Per Scene)
+`Solid flat uniform neon magenta (#FF00FF) background edge to edge. Crisp photorealistic cutout of [isolated vehicle in strict side profile for X_LATERAL OR front/3-4 view for Z_PERSPECTIVE, OR essential story prop], unobstructed silhouette, zero pink/violet colors, zero readable text.`
+
+### W3 — Layer 3 Foreground Occluder
+`Solid flat uniform neon magenta (#FF00FF) background edge to edge. Crisp photorealistic cutout of [desk/counter/monitor/bars] viewed straight-on for the lower foreground edge.`
+
+Output the 1-line-per-scene shot list and pass to `@shot-list-gatekeeper` for `VERDICT: APPROVED`.

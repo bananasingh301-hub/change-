@@ -1,21 +1,25 @@
-# Mixed-Media Kinetic Collage Pipeline — Quick Reference (Stages 1–9.5)
+# Pipeline Quick Runbook (Stages 1–9.5)
 
-Full canonical rules live in `GEMINI.md` (Single Source of Truth).
+Canonical visual, pacing, rig, and audio rules live exclusively in `GEMINI.md`.
 
-## Supported Formats & Cadence
-- **Format A (Shorts, 9:16, `1080x1920`):** Strictly **35–45 seconds** (**95–130 spoken words**, `0.25–0.50s` opening 3s -> `1.0–2.0s` next 10s -> `<= 2.0s` hard ceiling + `1.5s` bursts at 25%/50%/75%), 0 stickman narrator scenes across ALL formats A/B/C (pure cohesive editorial collage).
-- **Format B (Mid-Form, 16:9, `1920x1080`):** **1–5 minutes** (`260–850 words`, planned every 2 days).
-- **Format C (Long-Form, 16:9, `1920x1080`):** **10 minutes** (`1,550–1,750 words`, planned every 4 days; unlocks 8+ min mid-roll ads and Related Video bridge from Shorts).
-
-## Stages 1–9.5
-1. **Stage 1 (`topic-selector`):** Check `covered_topics.md` first -> apply Ultra-Popular Secret / Absurd "What If" / High-Stakes Legends pillars -> run 3 keyword searches via `youtube_research.py` (drop ONLY if `> 2` animated/explainer Shorts were posted in the last 6 months) -> `topic_brief.md`.
-2. **Stage 2 (`script-writer`):** Thriller urgency + mandatory emotion + intertwined causal-chain flow + rehooks every 5s (0–20s) and 10s (20s+) + seamless replay loop + **mandatory 1–2 secondary character TTS voices** in Format A (`[NARRATOR: Puck]` / `[CHARACTER: Charon|Fenrir|Kore|Aoede]`) -> `script.txt` + `pinned_comment.txt`.
-3. **Stage 3 (Multi-Voice Voiceover):** Synthesize each speaker chunk via human-tuned Google TTS (`atempo=1.02–1.05` max) -> splice & loudness-match with `tools/merge_vo.py` (`-15 LUFS`/chunk, `48 kHz` mono PCM, `<= 0.03s` Frame-0 lead, `<= 0.10s` final tail) -> `voiceover.wav`.
-4. **Stage 4 (Alignment):** Whisper + `animlib.py align-words` (auto-strips `[NARRATOR:...]` / `[CHARACTER:...]` / `<short pause>` tags) -> `words.json`.
-5. **Stage 5 (`designer` + `@shot-list-gatekeeper`):** Ground-up direction (`GEMINI.md` pacing curve, clutter-free Frame 0, `<= 3.0s` camera angle rule, smooth transitions, tight speaking cuts with `speaking: true`, rich props, shock gags, viral FX, `<= 1` text box, visibly paper-textured editorial plates) -> `scene_blueprint.json` + `prompts.json` -> Gatekeeper `APPROVED`.
-6. **Stage 6 (Image Gen):** Generate all `prompts.json` paper-textured editorial plates and animatable `#FF00FF` sprites -> `raw_assets/`.
-7. **Stage 7 (Asset Prep):** `tools/watermark_remover.py` -> `chroma.py key` -> `asset_qc.py slice-grid` -> `asset_qc.py detect-neck` (torso-centered).
-8. **Stage 7.5 (Asset QC Gate):** `asset_qc.py build-sheets` -> `asset-qc-director` approves `qc_01`, `qc_02`, `qc_03`.
-9. **Stage 8 (`animator`):** `spatial_engine.py` + `build_subtitles.py --blueprint` (`y = 0.74`) -> `animation_blueprint.json` -> `validate_blueprint.py` (`0 error(s)`) -> `render.py` (`tail_s: 0.20`, living character animation, viral FX, smooth transitions) -> `silent.mp4` + `events.json`.
-10. **Stage 9 (`audio-designer`):** `mix_audio.py` (`-11.5 dB` audible ducked BGM, `-8.0 dB` open, `-2.8 dB @ 2.2 kHz`, stereo-preserving reverb, `-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`, `<= 0.25s` tail) -> `final_audio.wav`, `final_audio_report.json`, `final.mp4`.
-11. **Stage 9.5 (Pre-Drive Mute-Test Gate & Pre-Publish Hygiene):** `qa_sheets.py --full-video` -> `visual-qa-director` audits 100% of scenes -> upload **Unlisted** first -> pin 1 sharp dilemma question -> log topic in `covered_topics.md`.
+1. **Stage 1 (`topic-selector`):** Check `covered_topics.md` -> run `python .agents/skills/topic-selector/scripts/youtube_research.py "<q1>" "<q2>" "<q3>" --out projects/<slug>/topic_research.json` -> save `topic_brief.md`.
+2. **Stage 2 (`script-writer`):** Write speaker-tagged `script.txt` (`[NARRATOR: Puck]` + `[CHARACTER: Charon|Fenrir|Kore|Aoede]`) + `pinned_comment.txt`.
+3. **Stage 3 (Multi-Voice VO):** Synthesize speaker chunks (`atempo=1.02–1.05` max) -> `python tools/merge_vo.py projects/<slug>/vo_chunks/ --out projects/<slug>/voiceover.wav`.
+4. **Stage 4 (Alignment):** Whisper -> `python .agents/skills/animator/scripts/animlib.py align-words words_raw.json script.txt --brief topic_brief.md --out words.json`.
+5. **Stage 5 (`designer` + `@shot-list-gatekeeper`):** Produce `scene_blueprint.json` + `prompts.json` (DSLR plates with `plate_motion_axis`, 16-state expression sheets, reference-chained `3x3`/`4x3` human `SPRITE_SHEET`s, 0–2 focal props) -> pass `@shot-list-gatekeeper` (`VERDICT: APPROVED`).
+6. **Stage 6 (Image Gen):** Generate all `prompts.json` assets in Google Flow -> `projects/<slug>/raw_assets/`.
+7. **Stage 7 (Asset Prep):**
+   - `python tools/watermark_remover.py projects/<slug>/raw_assets/ --out projects/<slug>/assets/`
+   - `python .agents/skills/animator/scripts/chroma.py key <in> <out>` (single cutouts)
+   - `python .agents/skills/animator/scripts/asset_qc.py slice-grid <sheet> assets/keyed --prefix <char> --cols 4 --rows 4` (16-state expression sheets)
+   - `python .agents/skills/animator/scripts/asset_qc.py slice-action-sheet <sheet> assets/sheets/<id> --cols 4 --rows 3` (`3x3`/`4x3` human sprite sheets)
+   - `python .agents/skills/animator/scripts/asset_qc.py detect-neck assets/keyed --out projects/<slug>/neck_anchors.json`
+8. **Stage 7.5 (Asset QC Gate):** `python .agents/skills/animator/scripts/asset_qc.py build-sheets scene_blueprint.json --assets-dir assets --neck-anchors neck_anchors.json --out-dir qc_sheets` -> `asset-qc-director` approves.
+9. **Stage 8 (`animator`):**
+   - `python .agents/skills/animator/scripts/spatial_engine.py scene_blueprint.json --assets-dir assets --out spatial_seed.json`
+   - `python .agents/skills/animator/scripts/build_subtitles.py words.json --blueprint animation_blueprint.json --format A --out subtitles_seed.json`
+   - `python .agents/skills/animator/scripts/validate_blueprint.py animation_blueprint.json --assets-dir assets` (`0 error(s)`)
+   - `python .agents/skills/animator/scripts/render.py animation_blueprint.json --assets-dir assets --out silent.mp4 --events events.json`
+10. **Stage 9 (`audio-designer`):** `python .agents/skills/audio-designer/scripts/mix_audio.py audio_plan.json --vo voiceover.wav --out final_audio.wav --video silent.mp4 --out-video final.mp4` -> verify `final_audio_report.json`.
+11. **Stage 9.5 (Full-Video Visual QA):** `python .agents/skills/animator/scripts/qa_sheets.py final.mp4 --full-video --blueprint animation_blueprint.json --out-prefix qa_sheets` -> `visual-qa-director` approves -> upload to Drive `Video_Pipeline/outbox/`, upload Unlisted, pin `pinned_comment.txt`, log in `covered_topics.md`.
+12. **Repo Health Audit:** `python tools/audit_repo.py`
