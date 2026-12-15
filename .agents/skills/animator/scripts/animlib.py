@@ -493,6 +493,8 @@ def get_font(path, px):
             path,
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
             "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+            "/System/Library/Fonts/Helvetica.ttc",
             r"C:\Windows\Fonts\arialbd.ttf",
             r"C:\Windows\Fonts\seguisb.ttf",
         ]
@@ -1537,6 +1539,17 @@ def derive_events(bp):
                 st_f = str(f.get("style", "fire")).lower()
                 add(t_fx, "radiation_hum" if st_f == "radiation" else "fire_loop", sid, intensity=2, duration=d_fx, note=st_f)
 
+    def _split_panels(ss: dict, base_sid: str) -> list[tuple[str, dict]]:
+        out = []
+        for p_k in ("top", "bottom", "left", "right"):
+            if isinstance(ss.get(p_k), dict):
+                out.append((f"{base_sid}_{p_k}", ss[p_k]))
+        if not out:
+            for pi, p_item in enumerate(ss.get("panels") or []):
+                if isinstance(p_item, dict):
+                    out.append((f"{base_sid}_panel_{pi}", p_item))
+        return out
+
     for s, w in zip(bp["scenes"], W):
         v0 = w["vstart"]
         dur_s = w["vend"] - v0
@@ -1549,12 +1562,16 @@ def derive_events(bp):
         _emit_fx_events(s.get("fx"), v0, s["id"], dur_s)
 
         all_actors = list(s.get("actors") or [])
+        all_charts = [(s["id"], ch) for ch in (s.get("charts") or [])]
         if isinstance(s.get("split_screen"), dict):
-            ss = s["split_screen"]
-            for p_k in ("top", "bottom", "left", "right"):
-                if isinstance(ss.get(p_k), dict):
-                    all_actors.extend(ss[p_k].get("actors") or [])
-                    _emit_fx_events(ss[p_k].get("fx"), v0, f"{s['id']}_{p_k}", dur_s)
+            for p_sid, p_cfg in _split_panels(s["split_screen"], s["id"]):
+                all_actors.extend(p_cfg.get("actors") or [])
+                _emit_fx_events(p_cfg.get("fx"), v0, p_sid, dur_s)
+                for a0, b0, dz in camera_resets(normalize_camera(p_cfg.get("camera"), dur_s)):
+                    if dz > 0:
+                        add(v0 + a0, "punch_in", p_sid, intensity=2, duration=round(b0 - a0, 3))
+                for ch in (p_cfg.get("charts") or []):
+                    all_charts.append((p_sid, ch))
 
         drops, dis = [], []
         for a in all_actors:
@@ -1599,9 +1616,9 @@ def derive_events(bp):
             add(min(d[0] for d in dis), "disintegration_start", s["id"], intensity=3 if len(dis) >= 3 else 2,
                 duration=round(max(d[1] for d in dis) - min(d[0] for d in dis), 3))
             add(max(d[1] for d in dis), "disintegration_end", s["id"], intensity=2)
-        for ch in s.get("charts", []):
-            add(v0 + ch["at"], "chart_tick", s["id"], intensity=1, note="start")
-            add(v0 + ch["at"] + ch.get("dur", 1.0), "chart_tick", s["id"], intensity=1, note="end")
+        for ch_ref, ch in all_charts:
+            add(v0 + ch["at"], "chart_tick", ch_ref, intensity=1, note="start")
+            add(v0 + ch["at"] + ch.get("dur", 1.0), "chart_tick", ch_ref, intensity=1, note="end")
         if w["type"] != "end":
             tc = w["trans_start"] + w["trans_dur"] / 2
             kind = {
