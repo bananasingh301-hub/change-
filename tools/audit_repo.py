@@ -11,6 +11,7 @@ FAILS: list[str] = []
 FORBIDDEN_PATTERNS = [
     r"NEVER photorealistic",
     r"paper-textured editorial collage",
+    r"Mixed-Media Kinetic Collage",
     r"install_fx_patches",
     r"Prop-For-Everything",
     r"sway_deg\s*=\s*1\.25",
@@ -19,6 +20,7 @@ FORBIDDEN_PATTERNS = [
     r"def\s+blink_times\s*\(",
     r'stype\s*==\s*["\']sheet4["\']',
     r"tourist_head:mouth",
+    r"sound_design/",
 ]
 
 for f in list(ROOT.rglob("*.md")) + list(ROOT.rglob("*.py")):
@@ -30,6 +32,7 @@ for f in list(ROOT.rglob("*.md")) + list(ROOT.rglob("*.py")):
             FAILS.append(f"[CONTRADICTION/BLOAT] {f.relative_to(ROOT)}: matched '{pat}'")
 
 MUST_NOT_EXIST = [
+    "ANTIGRAVITY_RUNNER.md",
     ".agents/skills/animator/scripts/fx_and_lint_patches.py",
     "honey_badger_brand/style_lock.md",
     "honey_badger_brand/animation_pipeline.md",
@@ -37,11 +40,14 @@ MUST_NOT_EXIST = [
 ]
 for rel in MUST_NOT_EXIST:
     if (ROOT / rel).exists():
-        FAILS.append(f"[DUPLICATE REMAINS] {rel} should be deleted")
+        FAILS.append(f"[DUPLICATE/OBSOLETE REMAINS] {rel} should be deleted")
 
 REQUIRED_DOCS_SYMBOLS = {
     "GEMINI.md": ["head_w / shoulder_w", "compute_welded_collar_px", "speaking_windows", "split_screen", "smoke_wipe", "Science Rule"],
     "PIPELINE_WORKFLOW.md": ["focus_target", "split_screen", "speaking_windows", "eyes_closed_blink", "qc_00_collar_grid.png"],
+    ".agents/skills/script-writer/SKILL.md": ["Mixed-Media Photorealistic DSLR", "Complete, Informative First Sentence", "32/40", "5-Micro-Detail"],
+    ".agents/skills/audio-designer/SKILL.md": ["Mixed-Media Photorealistic DSLR", "audio_library/", "smoke_wipe", "0.25–0.50s internal kinetic sub-beats"],
+    ".agents/skills/topic-selector/SKILL.md": ["Mixed-Media Photorealistic DSLR", "Science Rule", ">= 5"],
     ".agents/plugins/honey-badger-qa/agents/asset-qc-director.md": ["eyes_closed_blink", "CROPPED: PIN wy>=1.0", "detect_phone_screen_box"],
     ".agents/plugins/honey-badger-qa/agents/visual-qa-director.md": ["speaking_windows", "split_screen", "wy >= 1.00"],
 }
@@ -56,6 +62,11 @@ for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
             FAILS.append(f"[DOC DRIFT] {rel} missing '{s}'")
 
 REQUIRED_SYMBOLS = {
+    ".agents/skills/topic-selector/scripts/youtube_research.py": [
+        "all_time_animated_explainers_count",
+        ">= 5 all-time animated explainers",
+        "evaluate_videos",
+    ],
     ".agents/skills/animator/scripts/asset_qc.py": [
         "EXPRESSION_STATES_16",
         "eyes_closed_blink",
@@ -141,4 +152,4 @@ if FAILS:
         print(" -", item)
     sys.exit(1)
 
-print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.4.1 engine & doc invariants verified.")
+print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.4.2 engine, script & doc invariants verified.")

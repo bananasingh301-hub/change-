@@ -5,9 +5,9 @@ youtube_research.py - Live YouTube Data API v3 saturation & covered-topic checke
 Rules:
   1. Checks covered_topics.md first: if the topic was already covered, immediately returns decision="DROP" (already_covered).
   2. Runs 3 distinct keyword searches for the same topic and deduplicates by video_id.
-  3. Drops the topic (decision="DROP") ONLY if more than 2 (> 2) animated/explainer Shorts on that exact topic
-     were published within the last 6 months (183 days). Older Shorts (> 6 months / > 1 year) or non-animated
-     news clips do NOT disqualify a topic.
+  3. Drops the topic (decision="DROP") if EITHER:
+     - More than 2 (> 2) animated/explainer Shorts on that exact topic were published within the last 6 months (183 days), OR
+     - 5 or more (>= 5) all-time animated/explainer videos already exist on that exact topic (all-time cliché cap).
 
 Loads the API key from:
   1. --api-key CLI argument
@@ -33,8 +33,7 @@ KEY_FILENAMES = (
 ISO_DUR_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 ANIMATED_EXPLAINER_HINTS = (
     "animat", "stickman", "stick figure", "cartoon", "explainer", "explained",
-    "collage", "2d", "3d", "curiousmotion", "curious motion", "weird history",
-    "true story", "truestory", "facts", "history", "motion", "sketch", "doodle",
+    "collage", "2d", "3d", "true story", "facts", "history", "motion", "sketch", "doodle",
 )
 STOPWORDS = {
     "the", "and", "for", "with", "that", "this", "from", "about", "into", "over",
@@ -181,7 +180,7 @@ def build_three_queries(queries: list[str]) -> list[str]:
 
 
 def evaluate_videos(videos: list[dict], max_age_days: int = 183, today: datetime.date | None = None) -> dict:
-    """Apply the > 2 recent (<= 6 months) animated/explainer Shorts saturation rule."""
+    """Apply dual saturation gate: drop if > 2 recent (<= 6 months) animated Shorts OR >= 5 all-time animated explainers."""
     recent_animated_shorts = []
     for v in videos:
         recent = is_recent_date(v.get("published_at", ""), max_age_days=max_age_days, today=today)
@@ -205,13 +204,13 @@ def evaluate_videos(videos: list[dict], max_age_days: int = 183, today: datetime
         "reason": (
             f"{len(recent_animated_shorts)} recent animated Shorts (> 2 limit) or {len(all_time_animated)} all-time animated explainers (>= 5 cliché cap)"
             if saturated
-            else "Within saturation threshold (<= 2 recent animated/explainer Shorts in last 6 months)"
+            else f"Within saturation threshold ({len(recent_animated_shorts)} <= 2 recent animated Shorts in last 6 months AND {len(all_time_animated)} < 5 all-time animated explainers)"
         ),
     }
 
 
 def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8, max_age_days: int = 183) -> dict:
-    """Run 3 keyword searches for the same topic, deduplicate video IDs, and drop if > 2 recent animated Shorts exist."""
+    """Run 3 keyword searches for the same topic, deduplicate video IDs, and apply dual saturation gate."""
     query_list = build_three_queries(queries)
     seen_ids: list[str] = []
     seen_set: set[str] = set()
@@ -249,6 +248,7 @@ def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8, m
             "shorts_count": 0,
             "long_count": 0,
             "recent_animated_shorts_count": 0,
+            "all_time_animated_explainers_count": 0,
             "max_age_days": max_age_days,
             "saturated": False,
             "decision": "PASS",
@@ -303,7 +303,7 @@ def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8, m
 
 def main():
     ap = argparse.ArgumentParser(
-        description="Check covered_topics.md and run 3 keyword searches on YouTube Data API v3; drop if > 2 recent (<= 6 mo) animated/explainer Shorts exist."
+        description="Check covered_topics.md and run 3 keyword searches on YouTube Data API v3; drop if > 2 recent (<= 6 mo) animated Shorts OR >= 5 all-time animated explainers exist."
     )
     ap.add_argument("queries", nargs="+", help="1 to 3 keyword queries for the same topic (auto-expands to 3 if fewer given)")
     ap.add_argument("--max", type=int, default=8, help="Max results per query (default 8)")
@@ -342,13 +342,17 @@ def main():
             "status": "no_api_key",
             "queries": build_three_queries(args.queries),
             "max_age_days": max_age_days,
-            "fallback": "Run 3 different keyword searches via youtube_mcp:search + google:search; drop ONLY if > 2 animated/explainer Shorts were posted in the last 6 months.",
+            "fallback": "Run 3 different keyword searches via youtube_mcp:search + google:search; drop if > 2 animated/explainer Shorts were posted in the last 6 months OR >= 5 all-time animated explainers exist.",
         }, f"Saved YouTube fallback check (no_api_key) -> {args.out}")
         return
 
     result = search_topic_multi(args.queries, api_key, max_results=args.max, max_age_days=max_age_days)
     result["key_source"] = source
-    _emit(result, f"Saved YouTube saturation check ({result['recent_animated_shorts_count']} recent animated Shorts -> {result['decision']}) -> {args.out}")
+    _emit(
+        result,
+        f"Saved YouTube saturation check ({result['recent_animated_shorts_count']} recent animated Shorts, "
+        f"{result['all_time_animated_explainers_count']} all-time animated explainers -> {result['decision']}) -> {args.out}",
+    )
 
 
 if __name__ == "__main__":
