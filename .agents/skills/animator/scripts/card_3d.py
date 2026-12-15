@@ -2,9 +2,9 @@
 
 By default, story-native diegetic UI (phone_ui, comic_bubble, calendar_flip,
 calendar_grid, doc_card, price_tag, vs_split, flip_counter) renders crisp and
-flat (@curiousmotions aesthetic). Set `"effect_3d": true` on any card entry to
-enable extruded physical depth, top-left specular bevel lighting, 3D perspective
-yaw/pitch tilt with pop-in spring settle, and soft elevated Gaussian drop shadow.
+flat. Set `"effect_3d": true` on any card entry to enable extruded physical
+depth, top-left specular bevel lighting, 3D perspective yaw/pitch tilt with
+pop-in spring settle, and soft elevated Gaussian drop shadow.
 """
 import math
 import cv2

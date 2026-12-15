@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qa_sheets.py - Generate 6-frame contact sheet + onion-skin trail, 4x3 --batch sheets, or --full-video sheets."""
+"""qa_sheets.py - Generate 6-frame contact sheet + onion-skin trail, 4x3 --batch sheets, or --full-video sheets (including split_screen motion)."""
 import argparse
 import json
 import os
@@ -8,6 +8,23 @@ import cv2
 import numpy as np
 
 ONION_CLASSES = {"PATH_MOVE", "STEP_WALK", "SPRITE_SHEET", "DISINTEGRATE", "KEYFRAME_TRACK"}
+
+
+def _iter_scene_actors(scene: dict) -> list[dict]:
+    """Collect all actors from a standard scene OR both panels of a split_screen scene."""
+    out = list(scene.get("actors") or [])
+    ss = scene.get("split_screen")
+    if isinstance(ss, dict):
+        found = False
+        for k in ("top", "bottom", "left", "right"):
+            if isinstance(ss.get(k), dict):
+                out.extend(ss[k].get("actors") or [])
+                found = True
+        if not found:
+            for p in (ss.get("panels") or []):
+                if isinstance(p, dict):
+                    out.extend(p.get("actors") or [])
+    return out
 
 
 def _read_frames(video_path, n_grid=6, n_onion=12, make_onion=True, fracs=None):
@@ -76,7 +93,7 @@ def build_batch_qa(videos, out_prefix, blueprint_path=None):
         with open(blueprint_path, "r", encoding="utf-8") as bf:
             bp = json.load(bf)
         for s in bp.get("scenes", []):
-            if any(a.get("class") in ONION_CLASSES for a in s.get("actors", [])):
+            if any(a.get("class") in ONION_CLASSES for a in _iter_scene_actors(s)):
                 onion_scenes.add(s["id"].lower())
 
     out_dir = os.path.dirname(out_prefix)
@@ -115,7 +132,7 @@ def build_batch_qa(videos, out_prefix, blueprint_path=None):
 
 
 def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
-    """Extract 2 frames per scene (25% and 75%) across 100% of scenes into batched 4-column PNG sheets."""
+    """Extract 2 frames per scene (25% and 75%) across 100% of scenes + onion-skin sheets for motion scenes (incl. split_screen)."""
     from PIL import Image, ImageDraw
     os.makedirs(out_dir, exist_ok=True)
     with open(blueprint_path, "r", encoding="utf-8") as f:
@@ -159,6 +176,27 @@ def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
             grid.save(out_p)
             created.append(out_p)
             print("Saved", out_p, f"({len(samples)} frames)")
+
+        # Emit onion-skin trails for scenes with ONION_CLASSES (including inside split_screen panels)
+        for s in scenes:
+            if not any(a.get("class") in ONION_CLASSES for a in _iter_scene_actors(s)):
+                continue
+            f0 = min(total - 1, max(0, int(round(float(s["start"]) * fps))))
+            f1 = min(total - 1, max(f0 + 1, int(round(float(s["end"]) * fps))))
+            o_idxs = np.linspace(f0, f1, 10, dtype=int)
+            acc = None
+            n_ok = 0
+            for fno in o_idxs:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, int(fno))
+                ok, bgr = cap.read()
+                if not ok:
+                    continue
+                acc = bgr.astype(np.float32) if acc is None else (acc + bgr.astype(np.float32))
+                n_ok += 1
+            if acc is not None and n_ok > 0:
+                onion_p = os.path.join(out_dir, f"qa_{s['id']}_onion.png")
+                cv2.imwrite(onion_p, np.clip(acc / n_ok, 0, 255).astype(np.uint8))
+                created.append(onion_p)
         return created
     finally:
         cap.release()

@@ -12,7 +12,7 @@ CLI:
   python chroma.py key       in.png out.png
   python chroma.py key-paper in.png out.png
   python chroma.py slice     in.png outdir --frames 4
-  python chroma.py check     in.png            # leak report (use on the narrator hoodie before batch work)
+  python chroma.py check     in.png            # leak report before batch rendering
 """
 import argparse, json, os, sys
 import cv2
@@ -102,23 +102,17 @@ def sample_paper_rgb(rgb):
     border = np.vstack([rgb[0, :], rgb[-1, :], rgb[:, 0], rgb[:, -1]])
     samples = np.vstack([corners, border]).astype(np.float32)
     lum = samples.mean(axis=1)
-    # Use upper 75% luminance samples so ink touching an edge doesn't bias the paper color
     bright = samples[lum >= np.percentile(lum, 25)]
     return np.median(bright, axis=0).astype(np.float32)
 
 
 def key_paper(rgb, lo=30.0, hi=72.0, min_area=None, crop=True, pad=1, clean_floor_shadow=True):
-    """Key warm-cream / off-white paper via border-connected flood-fill so interior white eyes/teeth stay opaque.
-
-    When clean_floor_shadow=True, low-chroma grey floor-shadow pixels connected to the outside
-    background in the bottom 12% of the subject are also cleaned without touching enclosed shoe highlights.
-    """
+    """Key warm-cream / off-white paper via border-connected flood-fill so interior white eyes/teeth stay opaque."""
     h, w = rgb.shape[:2]
     paper_rgb = sample_paper_rgb(rgb)
     c = rgb.astype(np.float32)
     dist = np.linalg.norm(c - paper_rgb, axis=-1)
 
-    # Strict border-connected mask of background paper
     bg_cand = (dist <= lo).astype(np.uint8)
     _, labels = cv2.connectedComponents(bg_cand, connectivity=4)
     edge_labels = np.unique(np.concatenate([
@@ -127,7 +121,6 @@ def key_paper(rgb, lo=30.0, hi=72.0, min_area=None, crop=True, pad=1, clean_floo
     edge_labels = edge_labels[edge_labels > 0]
     bg_mask = np.isin(labels, edge_labels)
 
-    # Clean soft grey floor-shadow smudges directly beneath/outside shoe outlines in bottom 12%
     if clean_floor_shadow and (~bg_mask).any():
         fg_ys = np.where(~bg_mask)[0]
         y_bot = fg_ys.min() + int(0.88 * max(1, fg_ys.max() - fg_ys.min()))
@@ -143,7 +136,6 @@ def key_paper(rgb, lo=30.0, hi=72.0, min_area=None, crop=True, pad=1, clean_floo
         sh_edge = sh_edge[sh_edge > 0]
         bg_mask = np.isin(sh_labels, sh_edge)
 
-    # Initial alpha: interior (non-border-connected) starts at 1.0, edge band smoothsteps
     alpha = np.ones((h, w), dtype=np.float32)
     alpha[bg_mask] = 0.0
     near_bg = cv2.dilate(bg_mask.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
@@ -153,12 +145,10 @@ def key_paper(rgb, lo=30.0, hi=72.0, min_area=None, crop=True, pad=1, clean_floo
         alpha[edge_band] = t * t * (3.0 - 2.0 * t)
 
     alpha = _strip_specks(alpha, h, w, min_area=min_area)
-    # Remove isolated faint paper-grain specks not adjacent to solid foreground
     solid = (alpha > 0.5).astype(np.uint8)
     near_solid = cv2.dilate(solid, np.ones((5, 5), np.uint8)) > 0
     alpha[~near_solid] = 0.0
 
-    # Despill paper color along the 1-2px silhouette edge
     edge = (alpha > 0.0) & (alpha < 0.98)
     a3 = np.maximum(alpha, 0.1)[..., None]
     unmixed = (c - (1.0 - a3) * paper_rgb) / a3
@@ -186,7 +176,6 @@ def slice_sheet(rgb, frames=4, **kw):
             runs.append([start, x]); start = None
     if start is not None:
         runs.append([start, len(cols)])
-    # merge the smallest gaps until `frames` runs remain
     while len(runs) > frames:
         gaps = [runs[i + 1][0] - runs[i][1] for i in range(len(runs) - 1)]
         i = int(np.argmin(gaps))
@@ -195,7 +184,7 @@ def slice_sheet(rgb, frames=4, **kw):
     if len(runs) != frames:
         raise ValueError(f"found {len(runs)} sprite groups, expected {frames}: widen the #FF00FF gaps")
     rows = np.where(a.any(axis=1))[0]
-    y0, y1 = rows.min(), rows.max() + 1  # shared vertical extent keeps the ground line steady
+    y0, y1 = rows.min(), rows.max() + 1
     cw = max(r[1] - r[0] for r in runs) + 2
     out = []
     for x0, x1 in runs:
@@ -208,7 +197,7 @@ def slice_sheet(rgb, frames=4, **kw):
 
 
 def leak_report(rgb, **kw):
-    """How much magenta survives in the keyed result? Run on the narrator before batch rendering."""
+    """Check how much magenta survives in the keyed result before batch rendering."""
     rgba = key_magenta(rgb, crop=False, **kw)
     a = rgba[..., 3].astype(np.float32) / 255
     sc = magenta_score(rgba[..., :3]).astype(np.float32)
