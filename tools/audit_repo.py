@@ -39,6 +39,29 @@ for f in list(ROOT.rglob("*.md")) + list(ROOT.rglob("*.py")):
             if re.search(pat, txt, re.IGNORECASE):
                 FAILS.append(f"[LEGACY PATH IN DOC] {f.relative_to(ROOT)}: matched '{pat}'")
 
+# Hardcoded topic examples belong strictly in GEMINI.md (illustrative patterns only), never in stage skills or QA agents.
+FORBIDDEN_TOPIC_EXAMPLE_FILES = [
+    ".agents/skills/topic-selector/SKILL.md",
+    ".agents/skills/script-writer/SKILL.md",
+    ".agents/plugins/honey-badger-qa/agents/topic-script-director.md",
+]
+FORBIDDEN_TOPIC_EXAMPLE_PATTERNS = [
+    r"\blaptops\b",
+    r"studying/homework",
+    r"\bhuman evolution\b",
+    r"girls/boys",
+    r"\bsnakes\b",
+    r"Kim Jong Un",
+    r"trees grow tall",
+]
+for rel in FORBIDDEN_TOPIC_EXAMPLE_FILES:
+    p = ROOT / rel
+    if p.exists():
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        for pat in FORBIDDEN_TOPIC_EXAMPLE_PATTERNS:
+            if re.search(pat, txt, re.IGNORECASE):
+                FAILS.append(f"[HARDCODED TOPIC EXAMPLE OUTSIDE GEMINI.MD] {rel}: matched '{pat}'")
+
 # Syntax-check EVERY Python file in the repository (eliminates blind spots)
 for pyf in sorted(ROOT.rglob("*.py")):
     if ".git" in pyf.parts:
@@ -142,7 +165,7 @@ REQUIRED_SYMBOLS = {
         "detect_cropped_bottom",
         "_has_lipsync_variants",
         "_validate_speaking_windows",
-        "_iter_scene_panels",
+        "iter_scene_panels",
         "split_screen",
         "smoke_wipe",
         "SPRITE_SHEET",

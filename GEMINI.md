@@ -10,9 +10,17 @@ All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to t
 - **Format C (Long-Form, 16:9, `1920x1080`):** **10 min** (`1,550–1,750 words`, every 4 days).
 
 ## 2. Topic, Saturation & Storytelling Rules
-- **Universal Subject + Pre-Existing Emotion + Hidden/Absurd Secret (Primary):** Focus on things *everyone already knows* and already has an emotion attached to (hate, love, fear, amusement, curiosity, or overthinking) — everyday objects (laptops, phones), universal experiences (studying/homework, human evolution, girls/boys, daily habits), animals (snakes, weird habits), famous people, and famous places — revealing the weird, absurd, or unknown truth people never realized.
-- **Overthinking / Absurd "What If" Collisions:** Mix relatable overthinking with famous people, historical facts, or iconic places in one absurd high-stakes scenario (e.g., *"What if Kim Jong Un kidnaps you?"*). Do NOT default to dry, niche trivia with no emotional attachment.
-- **Science Rule:** Ban dry academic science/lab biographies; allow everyday, evolutionary, or animal/physical phenomena when instantly relatable, emotional, and visual.
+- **Core Principle (Universal Recognition + Emotion/Wonder + Surprising Truth):**
+  Focus every video on something **everyone already recognizes in `< 0.5s`** and already feels an emotion or natural curiosity about (frustration, amusement, wonder, fear, curiosity, or playful late-night overthinking) — revealing the weird, absurd, or eye-opening truth people encounter in everyday life without realizing it.
+- **Illustrative Pattern Examples ONLY — NEVER Use As-Is (Always Invent Fresh Topics):**
+  The topics and scenarios below are **strictly illustrative examples of the pattern** — **NEVER pitch, copy, or reuse these example topics as-is** (unless the user explicitly asks for one). Every time you run topic selection, **invent brand-new, ultra-common everyday topics in this same spirit**, then produce the video from the approved fresh topic:
+  - **Super-Common Everyday Questions & Shared Experiences:** Everyday things everyone notices, uses, or lives through and immediately wonders or feels strongly about — *examples only: why some trees grow tall while others stay short, everyday tech like laptops or phones, common daily habits, or universal school/life experiences like studying/homework, human evolution, or social dynamics*.
+  - **Relatable Nature & Animals:** Familiar animals or natural behaviors everyone instantly recognizes that hide an absurd quirk or survival trick — *example only: snakes or everyday animal habits*.
+  - **Famous People, Iconic Places & Absurd "What If" Collisions:** Combining relatable overthinking with well-known people, iconic places, or real historical facts in one ridiculous high-stakes scenario — *example only: "What if Kim Jong Un kidnaps you?"*.
+- **User Topic Override (Zero Sticky Topic Lock-In):**
+  - If the user explicitly asks for a specific subject (e.g., *"make a video about study"*), build fresh angles around **that exact requested subject** — never ignore their prompt.
+  - When the user does **not** specify a subject, **never get stuck on `study` or any old/example topic** — always invent completely fresh, super-common everyday topics across new domains.
+- **Science Rule:** Ban dry academic science/lab biographies; allow everyday, evolutionary, natural, or physical phenomena when super common, instantly relatable, emotional, and visual.
 - **Saturation Filter (`youtube_research.py`):** Check `covered_topics.md` AND run 3 keyword searches. Drop if `> 2` recent (6-month) animated Shorts OR `>= 5` all-time animated explainers exist on that exact angle (strict animation-specific matching so documentaries/news do not cause false positives). Set `meta.topic_research_verified: true`.
 - **Emotion-First Engagement & Independent `topic-script-director` QA Gate:**
   - **1.5–2.0s Contradiction / Emotion Hook (`8–12` words):** Open with a punchy, complete statement that triggers the viewer's pre-existing emotion or drops an immediate contradiction (zero leading dates/years; NEVER put a question after every narration line).
