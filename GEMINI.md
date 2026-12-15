@@ -1,4 +1,4 @@
-# Mixed-Media Photorealistic DSLR Video Pipeline — Canonical Rules (`GEMINI.md` Single Source of Truth)
+# Mixed-Media Kinetic Video Pipeline — Canonical Rules (`GEMINI.md` Single Source of Truth)
 
 All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to this file. Never duplicate conflicting thresholds elsewhere.
 
@@ -10,23 +10,20 @@ All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to t
 - **Format C (Long-Form, 16:9, `1920x1080`):** **10 min** (`1,550–1,750 words`, every 4 days).
 
 ## 2. Topic, Saturation & Storytelling Rules
-- **Widely Accepted Famous Thing + Hidden/Weird/Absurd Secret (Primary):** Famous monuments, places, wars, iconic rulers/brands, weird rules/laws, or bizarre animal habits revealing a hidden truth. Do NOT default to solo generic "What If" clichés.
-- **2-Famous-Things Blended "What If" (ONLY if doing a What-If):** Collide two famous people, places, or icons in one absurd high-stakes situation.
-- **Science Rule:** Ban dry academic science/lab biographies; every story must revolve around concrete human stakes, absurd rules, or physical consequences.
-- **Saturation Filter (`youtube_research.py`):** Check `covered_topics.md` AND run 3 keyword searches. Drop if `> 2` animated/explainer Shorts in last 6 months OR `>= 5` all-time animated explainers exist. Set `meta.topic_research_verified: true`.
-- **Script Craft, 40-Point Rubric & Mandatory Multi-Voice TTS:**
-  - Must pass the **5-Micro-Detail Gate** and score **`>= 32/40`** on the script rubric before audio generation.
-  - Complete, informative direct-action first sentence (zero leading dates/years; NEVER put a question after every narration line).
-  - Thriller urgency + genuine emotional beats (fear, pride, humiliation, awe, betrayal) + intertwined causal flow (`because`, `which meant`, `so`, `until`, `while`, `yet somehow`).
-  - Rehooks every **5s** (0–20s) and every **10s** (20s+). Format A final line bridges seamlessly back into the opening hook (replay loop).
-  - **Mandatory Multi-Voice TTS:** `Puck` + **1–2 secondary character voices** (`Charon`, `Fenrir`, `Kore`, `Aoede`) in Format A (3+ in B/C). Zero digits, symbols, or em/en-dashes in spoken lines; disambiguate currency homophones explicitly (e.g., spell out the currency name rather than ambiguous bare units).
+- **Universal Subject + Pre-Existing Emotion + Hidden/Absurd Secret (Primary):** Focus on things *everyone already knows* and already has an emotion attached to (hate, love, fear, amusement, curiosity, or overthinking) — everyday objects (laptops, phones), universal experiences (studying/homework, human evolution, girls/boys, daily habits), animals (snakes, weird habits), famous people, and famous places — revealing the weird, absurd, or unknown truth people never realized.
+- **Overthinking / Absurd "What If" Collisions:** Mix relatable overthinking with famous people, historical facts, or iconic places in one absurd high-stakes scenario (e.g., *"What if Kim Jong Un kidnaps you?"*). Do NOT default to dry, niche trivia with no emotional attachment.
+- **Science Rule:** Ban dry academic science/lab biographies; allow everyday, evolutionary, or animal/physical phenomena when instantly relatable, emotional, and visual.
+- **Saturation Filter (`youtube_research.py`):** Check `covered_topics.md` AND run 3 keyword searches. Drop if `> 2` recent (6-month) animated Shorts OR `>= 5` all-time animated explainers exist on that exact angle (strict animation-specific matching so documentaries/news do not cause false positives). Set `meta.topic_research_verified: true`.
+- **Emotion-First Engagement & Independent `topic-script-director` QA Gate:**
+  - **1.5–2.0s Contradiction / Emotion Hook (`8–12` words):** Open with a punchy, complete statement that triggers the viewer's pre-existing emotion or drops an immediate contradiction (zero leading dates/years; NEVER put a question after every narration line).
+  - **Natural Emotion-Driven Engagement (No Forced Thriller Urgency, No 5s Rehook Clutter):** Match tone to the topic (relatable frustration, deadpan absurdity, playful overthinking, awe) instead of forcing fake thriller melodrama or cramming 5s rehooks. Connect 2–3 clean escalations with causal flow (`because`, `which meant`, `so`, `until`, `while`, `yet somehow`) and bridge Format A's final line seamlessly back into the opening hook (replay loop).
+  - **5-Micro-Detail Gate + Independent `topic-script-director` Subagent:** Include at least 5 concrete, drawable micro-details from verified sources and pass the independent `.agents/plugins/honey-badger-qa/agents/topic-script-director.md` QA subagent (`VERDICT: APPROVED`) on both Topic and Script instead of self-grading.
+  - **Mandatory Multi-Voice TTS:** `Puck` + **1–2 secondary character voices** (`Charon`, `Fenrir`, `Kore`, `Aoede`) in Format A (3+ in B/C). Zero digits, symbols, or em/en-dashes in spoken lines; disambiguate currency homophones explicitly.
 
 ## 3. Visual Pacing, Story-Driven Camera Choreography, Split-Screen & Transitions
-- **Standard Visual Ceilings & Rich Animated Beat Allowances (Per Format):**
-  - **Format A (Shorts):** Standard scenes **`<= 2.0s`**; rich animated beats **`2.0–3.5s`** (`hold_ceiling_s <= 3.5`).
-  - **Format B (Mid-Form):** Standard scenes **`<= 3.5s`**; rich animated beats **`3.5–5.0s`** (`hold_ceiling_s <= 5.0`).
-  - **Format C (Long-Form):** Standard scenes **`<= 4.5s`**; rich animated beats **`4.5–6.5s`** (`hold_ceiling_s <= 6.5`).
-  - No static/idle hold may ever exceed the standard ceiling; rich holds (rolling bank balance/phone UI, icon thought-cloud build, Z-axis car drive, `SPRITE_SHEET` walk/action, `split_screen` call/parallel action, prop stack/pile) require continuous motion or internal micro-beats throughout.
+- **Standard Visual Ceiling (`<= 2.0s`) + Rich Animated Beat Allowance (`2.0–3.5s`):**
+  - Standard scenes stay **`<= 2.0s`** (no static/idle hold may ever exceed 2.0s).
+  - **Rich animated beats** (rolling bank balance/phone UI, icon thought-cloud build, Z-axis car drive, `SPRITE_SHEET` walk/action, `split_screen` call/parallel action, prop stack/pile) may hold **`2.0–3.5s`** (respecting `meta.hold_ceiling_s <= 3.5`) as long as continuous motion or internal micro-beats fire throughout.
 - **0:00–0:03 Hook Velocity:** Clean, uncluttered Frame 0 (`<= 3` independent actors). Hold 1 cohesive camera setup while firing physical action, expression swap, virtual camera punch/pull-back (`camera.keys[]`), or FX sub-beats every **0.25–0.50s**.
 - **Aggressive Camera-Angle Variety + Story-Driven `focus_target` (Zoom `1.0–3.2x`):**
   - Mix **`TOP_DOWN`**, **`OTS_BACK_OF_HEAD`**, **`CUTAWAY_CROSS_SECTION`**, **`low_angle`**, **`high_angle`**, **`side_profile`**, and native 2-way **`split_screen`** (horizontal/vertical panels for phone calls & parallel events).
@@ -57,7 +54,7 @@ All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to t
 - **Grounded Bodies, Cropped-Body Bottom Pinning & Vision-Pinned Collar-Welded Heads:**
   - Bodies NEVER tilt or sway like a flag (`body_sway_deg = 0`). Standing characters use subtle vertical ribcage breathing only (`eval_grounded_breathing`), feet locked to `plate.ground_y` with directional shadows.
   - **Zero Floating Bodies or Top-Edge Clipping:** `asset_qc.py` (`detect_cropped_bottom`) + `validate_blueprint.py` hard-ERROR any cropped (`thigh_up`/`waist_up`) body placed at `wy < 1.00`, any full-body character floating above `ground_y`, and any non-occluder actor clipping off the top frame edge (`y0 < -0.03`).
-  - **Exact Vision Collar Pinning (`qc_00_collar_grid.png`) + 5-Sheet Stage 7.5 QC Gate (`asset_qc.py build-sheets`) + True Chin-Locked Anchor (`detect_head_chin_anchor`):** In Stage 7.5, generate and verify all 5 QC sheets: `qc_00_collar_grid.png` (read exact `(neck_x, neck_y)` off the `0.02`-precision zoomed collar inset into `neck_anchors.json` / `neck_uv`), `qc_01_heads_grid.png` (16-state expression grid + chin dots), `qc_02_rig_mounts.png` (1:1 collar-weld check with **`neck_pad_frac = 0.0`**), `qc_03_plates_watermarks.png` (DSLR plates + 4x bottom-right corner watermark check), and `qc_04_sprite_sheets.png` (sliced full-body `SPRITE_SHEET` foot-baseline check). Layer 2 heads (**`head_w / shoulder_w = 0.36–0.54`**, hard ERROR `> 0.64`) weld directly to the parent body's live screen collar pixel via **`compute_welded_collar_px`**. Never attach a Layer 2 head onto a full-body `SPRITE_SHEET` character.
+  - **Exact Vision Collar Pinning (`qc_00_collar_grid.png`) + True Chin-Locked Anchor (`detect_head_chin_anchor`):** In Stage 7.5, read each headless body's exact `(neck_x, neck_y)` off the `0.02`-precision `qc_00_collar_grid.png` zoomed collar inset into `neck_anchors.json` / `neck_uv`, verify the 1:1 mount on `qc_02_rig_mounts.png`, and render with **`neck_pad_frac = 0.0`**. Layer 2 heads (**`head_w / shoulder_w = 0.36–0.54`**, hard ERROR `> 0.64`) weld directly to the parent body's live screen collar pixel via **`compute_welded_collar_px`**. Never attach a Layer 2 head onto a full-body `SPRITE_SHEET` character.
 - **Subtitles, FX Cap & Zero Stickmen:**
   - Word-synced bold white subtitles + thick dark outline + **`#FFD166` active yellow spoken word** + red highlight accent (`y = 0.74` Format A).
   - Cap heavy full-screen FX (`speed_lines`, `earthquake`, `paparazzi_flash`) to `<= 45%` of scenes (`<= 2`/scene). Compact outer-temple `sweat_drops` (`0.40x` head height, never covering eyes).

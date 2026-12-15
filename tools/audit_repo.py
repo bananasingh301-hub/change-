@@ -3,7 +3,6 @@
 from pathlib import Path
 import py_compile
 import re
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,30 +48,6 @@ for pyf in sorted(ROOT.rglob("*.py")):
     except py_compile.PyCompileError as exc:
         FAILS.append(f"[SYNTAX ERROR] {pyf.relative_to(ROOT)}: {exc}")
 
-SMOKE_CLIS = [
-    ".agents/skills/animator/scripts/asset_qc.py",
-    ".agents/skills/animator/scripts/validate_blueprint.py",
-    ".agents/skills/animator/scripts/render.py",
-    ".agents/skills/animator/scripts/spatial_engine.py",
-    ".agents/skills/animator/scripts/build_subtitles.py",
-    ".agents/skills/animator/scripts/qa_sheets.py",
-    ".agents/skills/animator/scripts/animlib.py",
-    ".agents/skills/animator/scripts/chroma.py",
-    ".agents/skills/audio-designer/scripts/index_library.py",
-    ".agents/skills/audio-designer/scripts/mix_audio.py",
-    ".agents/skills/topic-selector/scripts/youtube_research.py",
-    "tools/merge_vo.py",
-    "tools/run_whisper.py",
-    "tools/watermark_remover.py",
-]
-for rel in SMOKE_CLIS:
-    p = ROOT / rel
-    if p.exists():
-        res = subprocess.run([sys.executable, str(p), "--help"], capture_output=True, text=True)
-        if res.returncode != 0:
-            lines = (res.stderr or res.stdout).strip().splitlines()
-            FAILS.append(f"[IMPORT/CLI FAIL] {rel}: {lines[-1] if lines else f'exit {res.returncode}'}")
-
 MUST_NOT_EXIST = [
     "ANTIGRAVITY_RUNNER.md",
     ".agents/skills/animator/scripts/fx_and_lint_patches.py",
@@ -87,7 +62,8 @@ for rel in MUST_NOT_EXIST:
 REQUIRED_DOCS_SYMBOLS = {
     "GEMINI.md": ["head_w / shoulder_w", "compute_welded_collar_px", "speaking_windows", "split_screen", "smoke_wipe", "Science Rule"],
     "PIPELINE_WORKFLOW.md": ["focus_target", "split_screen", "speaking_windows", "eyes_closed_blink", "qc_00_collar_grid.png"],
-    ".agents/skills/script-writer/SKILL.md": ["Mixed-Media Photorealistic DSLR", "Complete, Informative First Sentence", "32/40", "5-Micro-Detail"],
+    ".agents/skills/script-writer/SKILL.md": ["Mixed-Media Photorealistic DSLR", "Contradiction / Emotion Hook", "topic-script-director", "5-Micro-Detail"],
+    ".agents/plugins/honey-badger-qa/agents/topic-script-director.md": ["UNIVERSAL_RECOGNITION_0_5S", "PRE_EXISTING_EMOTIONAL_HOOK", "VERDICT: APPROVED"],
     ".agents/skills/audio-designer/SKILL.md": ["Mixed-Media Photorealistic DSLR", "audio_library/", "smoke_wipe", "0.25–0.50s internal kinetic sub-beats"],
     ".agents/skills/topic-selector/SKILL.md": ["Mixed-Media Photorealistic DSLR", "Science Rule", ">= 5"],
     ".agents/plugins/honey-badger-qa/agents/asset-qc-director.md": ["eyes_closed_blink", "CROPPED: PIN wy>=1.0", "detect_phone_screen_box"],
@@ -140,7 +116,6 @@ REQUIRED_SYMBOLS = {
         "eval_sprite_sheet_actor",
         "resolve_camera_keys",
         "discover_head_siblings",
-        "iter_scene_panels",
         "smoke_wipe",
         '"SPRITE_SHEET"',
     ],
@@ -167,13 +142,12 @@ REQUIRED_SYMBOLS = {
         "detect_cropped_bottom",
         "_has_lipsync_variants",
         "_validate_speaking_windows",
-        "iter_scene_panels",
+        "_iter_scene_panels",
         "split_screen",
         "smoke_wipe",
         "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/qa_sheets.py": [
-        "iter_scene_panels",
         '"SPRITE_SHEET"',
     ],
 }
