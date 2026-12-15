@@ -20,7 +20,15 @@ def _ease_out_cubic(u: float) -> float:
     return 1.0 - (1.0 - u) ** 3
 
 
-def _alpha_blend_rgba(canvas_rgb: np.ndarray, overlay_rgba: np.ndarray, x0: int, y0: int, alpha_mul: float = 1.0):
+def _alpha_blend_rgba(
+    canvas_rgb: np.ndarray,
+    overlay_rgba: np.ndarray,
+    x0: int,
+    y0: int,
+    alpha_mul: float = 1.0,
+    premultiplied: bool = False,
+):
+    """Composite overlay_rgba (straight or premultiplied) onto canvas_rgb in-place without dark halos."""
     if overlay_rgba is None or overlay_rgba.size == 0 or alpha_mul <= 1e-4:
         return
     ch, cw = canvas_rgb.shape[:2]
@@ -34,7 +42,11 @@ def _alpha_blend_rgba(canvas_rgb: np.ndarray, overlay_rgba: np.ndarray, x0: int,
     a = (patch[:, :, 3:4].astype(np.float32) / 255.0) * float(alpha_mul)
     dst = canvas_rgb[dy0:dy0 + (sy1 - sy0), dx0:dx0 + (sx1 - sx0)].astype(np.float32)
     src = patch[:, :, :3].astype(np.float32)
-    canvas_rgb[dy0:dy0 + (sy1 - sy0), dx0:dx0 + (sx1 - sx0)] = np.clip(src * a + dst * (1.0 - a), 0, 255).astype(np.uint8)
+    if premultiplied:
+        out = src * float(alpha_mul) + dst * (1.0 - a)
+    else:
+        out = src * a + dst * (1.0 - a)
+    canvas_rgb[dy0:dy0 + (sy1 - sy0), dx0:dx0 + (sx1 - sx0)] = np.clip(out, 0, 255).astype(np.uint8)
 
 
 def _additive_blend_rgb(canvas_rgb: np.ndarray, glow_rgb: np.ndarray, strength: float = 1.0):
@@ -50,7 +62,7 @@ def _additive_blend_rgb(canvas_rgb: np.ndarray, glow_rgb: np.ndarray, strength: 
 # =====================================================================
 def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: list[dict]) -> np.ndarray:
     """
-    Auto Shallow Depth-of-Field Blur (@curiousmotions standard):
+    Auto Shallow Depth-of-Field Blur:
       - Character visible in frame -> subtle Gaussian blur (sigma=4.8px) so focus locks onto subject.
       - No character in frame (establishing, vehicle, machine, map) -> 100% sharp photorealistic DSLR.
     Override per scene via scene["plate_blur"]: "auto" | 0 | float sigma.
@@ -311,7 +323,7 @@ def draw_procedural_smoke_plume(canvas_rgb: np.ndarray, fx: dict, local_t: float
         rgba = np.zeros((r * 2, r * 2, 4), dtype=np.uint8)
         rgba[:, :, 0], rgba[:, :, 1], rgba[:, :, 2] = int(col[0]), int(col[1]), int(col[2])
         rgba[:, :, 3] = np.clip(patch_a * 255.0 * a_u, 0, 255).astype(np.uint8)
-        _alpha_blend_rgba(canvas_rgb, rgba, int(cx - r), int(cy - r), 1.0)
+        _alpha_blend_rgba(canvas_rgb, rgba, int(cx - r), int(cy - r), 1.0, premultiplied=False)
 
 
 # =====================================================================
@@ -377,6 +389,7 @@ def draw_recoil_blast(canvas_rgb: np.ndarray, fx: dict, local_t: float, W: int, 
 # 5. TRUE SPLIT / FRACTURE SPRITE ANIMATION
 # =====================================================================
 def draw_split_fracture(canvas_rgb: np.ndarray, sprite_rgba: np.ndarray, fx: dict, local_t: float, W: int, H: int, seed: int = 1):
+    """Splits a premultiplied sprite cleanly along a jagged seam into left & right halves."""
     t0 = float(fx.get("start", 0.0))
     t1 = float(fx.get("end", t0 + 1.5))
     if not (t0 <= local_t <= t1):
@@ -392,8 +405,8 @@ def draw_split_fracture(canvas_rgb: np.ndarray, sprite_rgba: np.ndarray, fx: dic
     seam_x = (tw // 2) + (np.sin(ys * 0.055) * tw * 0.045 + np.sin(ys * 0.19) * tw * 0.018).astype(np.int32)
     mask_l = np.broadcast_to(np.arange(tw)[None, :], (th, tw)) <= seam_x[:, None]
     left_half, right_half = spr.copy(), spr.copy()
-    left_half[~mask_l, 3] = 0
-    right_half[mask_l, 3] = 0
+    left_half[~mask_l] = 0
+    right_half[mask_l] = 0
 
     sep_px = int(float(fx.get("sep_px", tw * 0.24)) * u)
     tilt_deg = float(fx.get("tilt_deg", 8.0)) * u
@@ -407,8 +420,8 @@ def draw_split_fracture(canvas_rgb: np.ndarray, sprite_rgba: np.ndarray, fx: dic
         cv2.ellipse(glow, (cx, cy), (max(6, sep_px), int(th * 0.42)), 0, 0, 360, g_col, -1, lineType=cv2.LINE_AA)
         _additive_blend_rgb(canvas_rgb, cv2.GaussianBlur(glow, (41, 41), 0), strength=0.65 * math.sin(math.pi * min(1.0, u * 1.1)))
 
-    _alpha_blend_rgba(canvas_rgb, _rot(left_half, tilt_deg), cx - tw // 2 - sep_px, cy - th // 2, 1.0)
-    _alpha_blend_rgba(canvas_rgb, _rot(right_half, -tilt_deg), cx - tw // 2 + sep_px, cy - th // 2, 1.0)
+    _alpha_blend_rgba(canvas_rgb, _rot(left_half, tilt_deg), cx - tw // 2 - sep_px, cy - th // 2, 1.0, premultiplied=True)
+    _alpha_blend_rgba(canvas_rgb, _rot(right_half, -tilt_deg), cx - tw // 2 + sep_px, cy - th // 2, 1.0, premultiplied=True)
 
 
 # =====================================================================
@@ -427,7 +440,7 @@ def render_articulated_fullbody(
     flip: bool = False,
 ) -> tuple[int, int, int, int]:
     """
-    Renders a grounded full-body character and returns its rendered screen rect (x0, y0, w, h)
+    Renders a grounded premultiplied full-body character and returns its rendered screen rect (x0, y0, w, h)
     so Layer 2 heads weld directly onto the exact live collar pixel.
     - standing_alive: ZERO flag sway (grounded ribcage breathing only + directional shadow).
     - frontal_run: hip-pivot sealed legs (strictly for symmetric front-facing poses; use SPRITE_SHEET for side walks).
@@ -446,10 +459,9 @@ def render_articulated_fullbody(
         nw, nh = max(8, int(round(w * sx))), max(8, int(round(h * sy)))
         breathed = cv2.resize(spr, (nw, nh), interpolation=cv2.INTER_LINEAR)
         x0, y0 = cx - nw // 2, cy_feet - nh
-        _alpha_blend_rgba(canvas_rgb, breathed, x0, y0, 1.0)
+        _alpha_blend_rgba(canvas_rgb, breathed, x0, y0, 1.0, premultiplied=True)
         return (x0, y0, nw, nh)
 
-    # Hip-pivot sealed frontal run
     hip_y = int(h * _c01(hip_frac))
     overlap = max(10, int(h * 0.09))
     feather = max(6, int(h * 0.035))
@@ -458,14 +470,12 @@ def render_articulated_fullbody(
     upper_w = np.clip((hip_y + overlap + feather - yy) / max(1.0, float(feather)), 0.0, 1.0)
     lower_w = np.clip((yy - (hip_y - overlap)) / max(1.0, float(feather)), 0.0, 1.0)
 
-    upper = spr.copy()
-    upper[:, :, 3] = np.clip(upper[:, :, 3].astype(np.float32) * upper_w, 0, 255).astype(np.uint8)
-    left_leg = spr.copy()
-    left_leg[:, :, 3] = np.clip(left_leg[:, :, 3].astype(np.float32) * lower_w, 0, 255).astype(np.uint8)
-    left_leg[:, mid_x + 4:, 3] = 0
-    right_leg = spr.copy()
-    right_leg[:, :, 3] = np.clip(right_leg[:, :, 3].astype(np.float32) * lower_w, 0, 255).astype(np.uint8)
-    right_leg[:, :max(0, mid_x - 4), 3] = 0
+    # Scale all 4 premultiplied channels by the feather weight so RGB stays premultiplied
+    upper = np.clip(spr.astype(np.float32) * upper_w[:, :, None], 0, 255).astype(np.uint8)
+    left_leg = np.clip(spr.astype(np.float32) * lower_w[:, :, None], 0, 255).astype(np.uint8)
+    left_leg[:, mid_x + 4:] = 0
+    right_leg = np.clip(spr.astype(np.float32) * lower_w[:, :, None], 0, 255).astype(np.uint8)
+    right_leg[:, :max(0, mid_x - 4)] = 0
 
     phase = 2.0 * math.pi * stride_hz * t
     l_drive = math.sin(phase)
@@ -479,7 +489,7 @@ def render_articulated_fullbody(
         lh_new, lw_new = max(8, int(round(h * sy_l))), max(8, int(round(w * sx_l)))
         resized = cv2.resize(leg_im, (lw_new, lh_new), interpolation=cv2.INTER_LINEAR)
         resized[:, :, :3] = np.clip(resized[:, :, :3].astype(np.float32) * (1.0 + 0.07 * drive), 0, 255).astype(np.uint8)
-        _alpha_blend_rgba(canvas_rgb, resized, cx - lw_new // 2, hip_screen_y - int(round(hip_y * sy_l)), 1.0)
+        _alpha_blend_rgba(canvas_rgb, resized, cx - lw_new // 2, hip_screen_y - int(round(hip_y * sy_l)), 1.0, premultiplied=True)
 
     if l_drive < r_drive:
         _draw_leg(left_leg, l_drive)
@@ -489,5 +499,5 @@ def render_articulated_fullbody(
         _draw_leg(left_leg, l_drive)
 
     x0, y0 = cx - w // 2, cy_feet - h + bounce_y
-    _alpha_blend_rgba(canvas_rgb, upper, x0, y0, 1.0)
+    _alpha_blend_rgba(canvas_rgb, upper, x0, y0, 1.0, premultiplied=True)
     return (x0, y0, w, h)

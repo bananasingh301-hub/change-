@@ -19,7 +19,8 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-from chroma import key_magenta, read_rgb
+from animlib import iter_scene_panels
+from chroma import read_rgb
 
 EXPRESSION_STATES_16 = (
     "neutral_listen",
@@ -43,9 +44,12 @@ EXPRESSION_STATES_16 = (
 
 def _load_font(px: int = 18):
     for cand in (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "/Library/Fonts/Arial Bold.ttf",
         "C:/Windows/Fonts/arialbd.ttf",
         "C:/Windows/Fonts/segoeui.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     ):
         if os.path.isfile(cand):
             try:
@@ -56,7 +60,7 @@ def _load_font(px: int = 18):
 
 
 def despill_magenta_rgba(bgr: np.ndarray, key_thresh: float = 42.0) -> np.ndarray:
-    """Chroma-key #FF00FF magenta with clean edge despill (returns BGRA uint8, zero pink halo)."""
+    """Unified #FF00FF magenta chroma-keyer with clean edge despill (returns BGRA uint8, zero pink halo)."""
     b = bgr[:, :, 0].astype(np.float32)
     g = bgr[:, :, 1].astype(np.float32)
     r = bgr[:, :, 2].astype(np.float32)
@@ -347,13 +351,24 @@ def slice_grid_sheet(
     target_w: int = 512,
     trim_bottom_frac: float = 0.0,
 ) -> list[dict]:
-    """Slice a cols x rows #FF00FF head expression sheet into uniform-scale tight-cropped RGBA heads with chin anchors."""
+    """Slice a cols x rows #FF00FF head expression sheet using the unified despill_magenta_rgba keyer."""
     rgb = read_rgb(in_path)
     h, w = rgb.shape[:2]
     cw = w // cols
     ch = h // rows
     os.makedirs(out_dir, exist_ok=True)
-    default_names = list(EXPRESSION_STATES_16) if (names is None and cols * rows >= 12) else names
+    n_cells = cols * rows
+    if names is None and n_cells == 16:
+        default_names = list(EXPRESSION_STATES_16)
+    elif names is None and n_cells >= 12:
+        print(
+            f"[WARN] slice-grid called with {cols}x{rows} ({n_cells} cells < 16); "
+            f"cell 16 (eyes_closed_blink) will be omitted unless --names is supplied or a 4x4 sheet is used.",
+            file=sys.stderr,
+        )
+        default_names = list(EXPRESSION_STATES_16[:n_cells])
+    else:
+        default_names = names
 
     results = []
     idx = 0
@@ -361,15 +376,17 @@ def slice_grid_sheet(
         for c in range(cols):
             y0, y1 = r * ch, (r + 1) * ch if r < rows - 1 else h
             x0, x1 = c * cw, (c + 1) * cw if c < cols - 1 else w
-            cell = rgb[y0:y1, x0:x1]
-            try:
-                rgba = key_magenta(cell, crop=True, pad=2)
-            except ValueError:
+            cell_bgr = cv2.cvtColor(rgb[y0:y1, x0:x1], cv2.COLOR_RGB2BGR)
+            bgra = keep_main_subject(despill_magenta_rgba(cell_bgr))
+            ys, xs = np.where(bgra[:, :, 3] > 25)
+            if len(xs) < 64:
                 idx += 1
                 continue
-            if rgba.size == 0 or rgba.shape[0] < 8 or rgba.shape[1] < 8:
-                idx += 1
-                continue
+            cy0 = max(0, int(ys.min()) - 2)
+            cy1 = min(bgra.shape[0], int(ys.max()) + 3)
+            cx0 = max(0, int(xs.min()) - 2)
+            cx1 = min(bgra.shape[1], int(xs.max()) + 3)
+            rgba = cv2.cvtColor(bgra[cy0:cy1, cx0:cx1], cv2.COLOR_BGRA2RGBA)
 
             if 0.0 < trim_bottom_frac < 0.35:
                 cut_h = max(8, int(round(rgba.shape[0] * (1.0 - trim_bottom_frac))))
@@ -575,7 +592,7 @@ def build_collar_grid_sheet(body_entries: list[tuple[str, str, dict]], out_path:
 
 
 def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anchors_path: str | None = None) -> dict:
-    """Build Stage 7.5 PNG verification sheets (collar grid, heads, 1:1 rig mounts, DSLR plates, sprite sheets)."""
+    """Build Stage 7.5 PNG verification sheets across BOTH normal scenes and split_screen panels."""
     os.makedirs(out_dir, exist_ok=True)
     with open(blueprint_path, "r", encoding="utf-8") as f:
         bp = json.load(f)
@@ -605,43 +622,46 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
 
     rig_pairs, seen_pairs = [], set()
     unique_bodies, seen_bodies = [], set()
+    bp_head_paths, seen_hp = [], set()
+
     for sc in bp.get("scenes", []):
-        by_id = {a.get("id"): a for a in sc.get("actors", []) if isinstance(a, dict) and a.get("id")}
-        for a in sc.get("actors", []):
-            att = a.get("attach_to")
-            if isinstance(att, dict) and att.get("id") in by_id:
-                parent = by_id[att["id"]]
-                b_sp = parent.get("sprite") or ((parent.get("poses") or [{}])[0].get("sprite"))
-                h_sp = a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite"))
-                if b_sp and b_sp not in seen_bodies:
-                    seen_bodies.add(b_sp)
-                    b_png = _resolve_sprite_path(b_sp)
-                    b_meta = sprites_meta.get(b_sp) or {}
-                    info = dict(anchors.get(b_sp) or (detect_neck_anchor(b_png) if os.path.isfile(b_png) else {}))
-                    if isinstance(b_meta.get("neck_uv"), (list, tuple)) and len(b_meta["neck_uv"]) == 2:
-                        info["neck_x"], info["neck_y"] = float(b_meta["neck_uv"][0]), float(b_meta["neck_uv"][1])
-                    unique_bodies.append((b_sp, b_png, info))
-                if b_sp and h_sp and (b_sp, h_sp) not in seen_pairs:
-                    seen_pairs.add((b_sp, h_sp))
-                    rig_pairs.append((b_sp, h_sp))
+        for _, panel in iter_scene_panels(sc, sc.get("id", "scene")):
+            p_actors = panel.get("actors") or []
+            by_id = {a.get("id"): a for a in p_actors if isinstance(a, dict) and a.get("id")}
+            for a in p_actors:
+                if not isinstance(a, dict):
+                    continue
+                att = a.get("attach_to")
+                if isinstance(att, dict) and att.get("id") in by_id:
+                    parent = by_id[att["id"]]
+                    b_sp = parent.get("sprite") or ((parent.get("poses") or [{}])[0].get("sprite"))
+                    h_sp = a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite"))
+                    if b_sp and b_sp not in seen_bodies:
+                        seen_bodies.add(b_sp)
+                        b_png = _resolve_sprite_path(b_sp)
+                        b_meta = sprites_meta.get(b_sp) or {}
+                        info = dict(anchors.get(b_sp) or (detect_neck_anchor(b_png) if os.path.isfile(b_png) else {}))
+                        if isinstance(b_meta.get("neck_uv"), (list, tuple)) and len(b_meta["neck_uv"]) == 2:
+                            info["neck_x"], info["neck_y"] = float(b_meta["neck_uv"][0]), float(b_meta["neck_uv"][1])
+                        unique_bodies.append((b_sp, b_png, info))
+                    if b_sp and h_sp and (b_sp, h_sp) not in seen_pairs:
+                        seen_pairs.add((b_sp, h_sp))
+                        rig_pairs.append((b_sp, h_sp))
+                if a.get("role") == "character_head" or (isinstance(att, dict) and "head" in str(a.get("id", "")).lower()):
+                    sids = ([a["sprite"]] if a.get("sprite") else []) + [
+                        po["sprite"] for po in (a.get("poses") or []) if isinstance(po, dict) and po.get("sprite")
+                    ]
+                    for sid_h in sids:
+                        hp = _resolve_sprite_path(sid_h)
+                        if os.path.isfile(hp) and hp not in seen_hp:
+                            seen_hp.add(hp)
+                            bp_head_paths.append(hp)
 
     p0 = build_collar_grid_sheet(unique_bodies, os.path.join(out_dir, "qc_00_collar_grid.png")) if unique_bodies else None
 
-    bp_head_paths, seen_hp = [], set()
-    for sc in bp.get("scenes", []):
-        for a in sc.get("actors", []):
-            if a.get("role") == "character_head" or (isinstance(a.get("attach_to"), dict) and "head" in str(a.get("id", "")).lower()):
-                sids = ([a["sprite"]] if a.get("sprite") else []) + [
-                    po["sprite"] for po in (a.get("poses") or []) if po.get("sprite")
-                ]
-                for sid_h in sids:
-                    hp = _resolve_sprite_path(sid_h)
-                    if os.path.isfile(hp) and hp not in seen_hp:
-                        seen_hp.add(hp)
-                        bp_head_paths.append(hp)
     head_files = sorted(bp_head_paths) or sorted(
         p for p in glob.glob(os.path.join(keyed_dir, "*.png"))
-        if not os.path.basename(p).lower().startswith(("body_", "prop_", "occ_", "bg_"))
+        if any(Path(p).stem.endswith("_" + st) for st in EXPRESSION_STATES_16)
     )[:36]
 
     cols_h = min(6, max(1, len(head_files)))
@@ -802,9 +822,10 @@ def main():
     sa.add_argument("--mode", choices=["full_body", "head_grid"], default="full_body")
     sa.add_argument("--flip-x", action="store_true", help="Mirror sprites horizontally")
 
-    dn = sub.add_parser("detect-neck", help="Compute collar seeds, chin anchors, cropped-bottom & phone screen boxes.")
+    dn = sub.add_parser("detect-neck", help="Role-scoped calibration of collar seeds, chin anchors, cropped-bottom & phone screen boxes.")
     dn.add_argument("keyed_dir", help="Directory containing keyed body/head/hand PNGs")
     dn.add_argument("--out", required=True, help="Output neck_anchors.json path")
+    dn.add_argument("--blueprint", default=None, help="Optional scene_blueprint.json for exact role scoping")
 
     cg = sub.add_parser("collar-grid", help="Build qc_00_collar_grid.png directly from a keyed body directory.")
     cg.add_argument("keyed_dir", help="Directory containing keyed body PNGs")
@@ -827,19 +848,51 @@ def main():
         res = slice_action_sheet(args.input, args.out_dir, args.cols, args.rows, skip_cells=skip, mode=args.mode, flip_x=args.flip_x)
         print(json.dumps(res, indent=2))
     elif args.cmd == "detect-neck":
+        bp_bodies, bp_heads, bp_phones = set(), set(), set()
+        if args.blueprint and os.path.isfile(args.blueprint):
+            bp = json.loads(open(args.blueprint, "r", encoding="utf-8").read())
+            for sc in bp.get("scenes", []):
+                for _, panel in iter_scene_panels(sc, sc.get("id", "scene")):
+                    p_acts = panel.get("actors") or []
+                    by_id = {a.get("id"): a for a in p_acts if isinstance(a, dict) and a.get("id")}
+                    for c in (panel.get("cards") or []):
+                        if isinstance(c, dict) and c.get("kind") == "phone_ui":
+                            tid = c.get("fit_to_actor") or ((c.get("attach_to") or {}).get("id") if isinstance(c.get("attach_to"), dict) else None)
+                            if tid and tid in by_id and by_id[tid].get("sprite"):
+                                bp_phones.add(by_id[tid]["sprite"])
+                    for a in p_acts:
+                        if not isinstance(a, dict):
+                            continue
+                        sids = ([a["sprite"]] if a.get("sprite") else []) + [
+                            po["sprite"] for po in (a.get("poses") or []) if isinstance(po, dict) and po.get("sprite")
+                        ]
+                        if a.get("role") == "character" and a.get("class") != "SPRITE_SHEET":
+                            bp_bodies.update(sids)
+                        elif a.get("role") == "character_head" or (isinstance(a.get("attach_to"), dict) and a["attach_to"].get("use_neck_uv")):
+                            bp_heads.update(sids)
+        has_bp_roles = bool(bp_bodies or bp_heads or bp_phones)
         out = {}
         for p in sorted(glob.glob(os.path.join(args.keyed_dir, "*.png"))):
             stem = Path(p).stem
-            entry = detect_neck_anchor(p)
-            entry.update(detect_head_chin_anchor(p))
-            sb = detect_phone_screen_box(p)
-            if sb is not None:
-                entry["screen_box"] = sb
-            out[stem] = entry
+            low = stem.lower()
+            is_head = (stem in bp_heads) if has_bp_roles else any(low.endswith("_" + st) for st in EXPRESSION_STATES_16)
+            is_phone = (stem in bp_phones) if has_bp_roles else ("phone_hand" in low or "hand_phone" in low or "w2h" in low)
+            is_body = (stem in bp_bodies) if has_bp_roles else (not is_head and not low.startswith(("prop_", "occ_", "bg_")))
+            entry = {"file": os.path.basename(p)}
+            if is_body:
+                entry.update(detect_neck_anchor(p))
+            if is_head:
+                entry.update(detect_head_chin_anchor(p))
+            if is_phone:
+                sb = detect_phone_screen_box(p)
+                if sb is not None:
+                    entry["screen_box"] = sb
+            if len(entry) > 1:
+                out[stem] = entry
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=2)
-        print(f"Calibrated {len(out)} sprites -> {args.out}")
+        print(f"Calibrated {len(out)} role-scoped sprites -> {args.out}")
     elif args.cmd == "collar-grid":
         anchors = json.loads(open(args.neck_anchors, "r", encoding="utf-8").read()) if (args.neck_anchors and os.path.isfile(args.neck_anchors)) else {}
         entries = []
