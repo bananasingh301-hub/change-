@@ -1,6 +1,6 @@
 ---
 name: animator
-description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine. Supports story-driven focus_target camera choreography (1.0-3.2x), native 2-way split_screen compositing, diegetic cinematic FX (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe), strict speaking-window word-synced lip-sync + opt-in drawn-sprite blinking (blink_times), bezel-fitted phone_ui, cropped-body bottom-pinning, auto subject DoF blur, Vision-pinned collar-welded heads (neck_pad_frac=0.0), 0-5 optional flat diegetic cards, 2.0-3.5s rich animated beats, unified N-frame SPRITE_SHEET human actors, and X_LATERAL/Z_PERSPECTIVE procedural 2D motion.
+description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine. Supports story-driven focus_target camera choreography (1.0-3.2x), native 2-way split_screen compositing, diegetic cinematic FX (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe), strict speaking_windows lip-sync + opt-in drawn-sprite blinking (blink_times), bezel-fitted phone_ui, cropped-body bottom-pinning, auto subject DoF blur, Vision-pinned collar-welded heads (neck_pad_frac=0.0), 0-5 optional flat diegetic cards, 2.0-3.5s rich animated beats, unified N-frame SPRITE_SHEET human actors, and X_LATERAL/Z_PERSPECTIVE procedural 2D motion.
 ---
 # Animator (Blueprint Schema & CLI)
 
@@ -34,20 +34,20 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
    python .agents/skills/animator/scripts/qa_sheets.py projects/<slug>/final.mp4 --full-video --blueprint projects/<slug>/animation_blueprint.json --out-prefix projects/<slug>/qa_sheets
    ```
 
-## Blueprint Schema Additions (v2.4 Engine)
+## Blueprint Schema Reference (v2.4 Engine)
 
 ### 1. Story-Driven Subject-Targeted Camera Choreography (`focus_target`, zoom `1.0–3.2x`)
 ```json
 "camera": {
   "keys": [
-    {"t": 0.0,  "zoom": 2.4, "focus_target": "tourist_head:mouth"},
+    {"t": 0.0,  "zoom": 2.4, "focus_target": "hero_head:mouth"},
     {"t": 0.65, "zoom": 1.0, "pan": [0.5, 0.5], "ease": "ease_out_cubic"},
-    {"t": 1.35, "zoom": 1.75, "focus_target": "gum_prop:center", "ease": "ease_in_out_cubic"}
+    {"t": 1.35, "zoom": 1.75, "focus_target": "key_prop:center", "ease": "ease_in_out_cubic"}
   ]
 }
 ```
 - Supported suffixes: `:mouth`, `:eyes`, `:face`, `:head`, `:left`, `:right`, `:side`, `:center`.
-- Validator blocks dead-static `1.0x` character scenes (`>= 1.0s`) and ping-pong `(body_sprite, plate, zoom_bucket)` reuse across Format A Shorts.
+- Validator blocks dead-static `1.0x` character scenes (`>= 1.0s`) and ping-pong `(body_sprite, plate, camera_choreo_signature)` reuse across Format A Shorts.
 
 ### 2. Native 2-Way `split_screen` Mode (Phone Calls & Parallel Events)
 ```json
@@ -56,23 +56,23 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
   "start": 16.0, "end": 18.8, "mode": "simple",
   "split_screen": {
     "orientation": "horizontal", "ratio": 0.5, "divider_px": 8, "divider_color": "#111111",
-    "top":    {"plate": "room_phone_plate", "actors": [...], "camera": {...}},
-    "bottom": {"plate": "police_hq_plate",  "actors": [...], "camera": {...}}
+    "top":    {"plate": "panel_a_plate", "actors": [...], "camera": {...}},
+    "bottom": {"plate": "panel_b_plate", "actors": [...], "camera": {...}}
   },
   "transition_out": {"type": "smoke_wipe", "dur": 0.28}
 }
 ```
 
 ### 3. Cinematic Diegetic FX (`cinematic_fx.py`)
-- `{"kind": "pointer_label", "text": "TABLE LEG", "label_pos": [0.25, 0.28], "target_pos": [0.52, 0.46], "start": 0.1, "end": 1.6}` — crisp white curved pointer arrow + bold outlined label.
-- `{"kind": "spinning_clock", "pos": [0.5, 0.22], "radius_frac": 0.15, "speed_rps": 1.8, "start": 0.0, "end": 2.0}` — translucent spinning analog clock over sky/scene for passing hours.
-- `{"kind": "target_reticle", "actor_id": "target_body", "scope_vignette": true, "start": 0.2, "end": 1.5}` — red sniper/target crosshair lock-on.
-- `{"kind": "fire_aura", "style": "fire", "intensity": 0.55, "start": 0.0, "end": 2.0}` — procedural flame/ember (`"fire"`) or radioactive green aura (`"radiation"`).
+- `{"kind": "pointer_label", "text": "KEY OBJECT", "label_pos": [0.25, 0.28], "target_pos": [0.52, 0.46], "start": 0.1, "end": 1.6}`
+- `{"kind": "spinning_clock", "pos": [0.5, 0.22], "radius_frac": 0.15, "speed_rps": 1.8, "start": 0.0, "end": 2.0}`
+- `{"kind": "target_reticle", "actor_id": "target_body", "scope_vignette": true, "start": 0.2, "end": 1.5}`
+- `{"kind": "fire_aura", "style": "fire", "intensity": 0.55, "start": 0.0, "end": 2.0}` (`"fire"` or `"radiation"`)
 - Transition `"type": "smoke_wipe"` — volumetric billowing smoke-cloud wipe between scenes.
 
 ### 4. Strict Speaking-Window Lip-Sync & Drawn Opt-In Blinks
-- **Speaking scenes ONLY:** Set `"speaking_windows": [[t0, t1]]` (local scene seconds matched strictly to that character's TTS voice block — never during narrator voiceover). `render.py` swaps strictly between pre-drawn head sprites (`<prefix>_talk_open_mid`, `<prefix>_talk_open_wide`, `<prefix>_neutral_listen`) synced to active words in `subtitles[].words[]`.
-- **Intentional blinks ONLY:** Blinks are OFF by default (zero random timers, zero procedural eyelid smudges). Add `"blink_times": [0.65]` ONLY on deliberate acting beats, swapping strictly to the drawn `<prefix>_eyes_closed_blink` cell.
+- **Speaking scenes ONLY:** Every speaking `character_head` MUST use `"speaking_windows": [[t0, t1]]` (local scene seconds matched strictly to that character's TTS voice block — bare `"speaking": true` without `speaking_windows` is rejected by `validate_blueprint.py` so narrator audio never moves character lips).
+- **Intentional blinks ONLY:** Blinks are OFF by default. Add `"blink_times": [0.65]` ONLY on deliberate acting beats, swapping strictly to the drawn `<prefix>_eyes_closed_blink` cell.
 
 ### 5. Cropped-Body Bottom Pinning, Bezel-Fitted `phone_ui` & Auto DoF
 - **Cropped bodies (`thigh_up` / `waist_up`):** Must pin `"wy": 1.00` (or higher) so the bottom chop never floats (`validate_blueprint.py` hard-errors `wy < 0.995`).

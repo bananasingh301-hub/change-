@@ -16,6 +16,9 @@ FORBIDDEN_PATTERNS = [
     r"sway_deg\s*=\s*1\.25",
     r"neck_pad_frac.*=\s*0\.095",
     r"_apply_visible_eyelid_blink",
+    r"def\s+blink_times\s*\(",
+    r'stype\s*==\s*["\']sheet4["\']',
+    r"tourist_head:mouth",
 ]
 
 for f in list(ROOT.rglob("*.md")) + list(ROOT.rglob("*.py")):
@@ -36,6 +39,22 @@ for rel in MUST_NOT_EXIST:
     if (ROOT / rel).exists():
         FAILS.append(f"[DUPLICATE REMAINS] {rel} should be deleted")
 
+REQUIRED_DOCS_SYMBOLS = {
+    "GEMINI.md": ["head_w / shoulder_w", "compute_welded_collar_px", "speaking_windows", "split_screen", "smoke_wipe", "Science Rule"],
+    "PIPELINE_WORKFLOW.md": ["focus_target", "split_screen", "speaking_windows", "eyes_closed_blink", "qc_00_collar_grid.png"],
+    ".agents/plugins/honey-badger-qa/agents/asset-qc-director.md": ["eyes_closed_blink", "CROPPED: PIN wy>=1.0", "detect_phone_screen_box"],
+    ".agents/plugins/honey-badger-qa/agents/visual-qa-director.md": ["speaking_windows", "split_screen", "wy >= 1.00"],
+}
+for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
+    p = ROOT / rel
+    if not p.exists():
+        FAILS.append(f"[MISSING DOC] {rel}")
+        continue
+    txt = p.read_text(encoding="utf-8", errors="ignore")
+    for s in syms:
+        if s not in txt:
+            FAILS.append(f"[DOC DRIFT] {rel} missing '{s}'")
+
 REQUIRED_SYMBOLS = {
     ".agents/skills/animator/scripts/asset_qc.py": [
         "EXPRESSION_STATES_16",
@@ -54,6 +73,7 @@ REQUIRED_SYMBOLS = {
         "draw_target_reticle",
         "draw_fire_aura",
         "tr_smoke_wipe",
+        "_GRID_CACHE",
     ],
     ".agents/skills/animator/scripts/procedural_fx.py": [
         "apply_subject_dof_blur",
@@ -65,6 +85,8 @@ REQUIRED_SYMBOLS = {
         "eval_z_perspective_path",
         "eval_sprite_sheet_actor",
         "resolve_camera_keys",
+        "discover_head_siblings",
+        "smoke_wipe",
         '"SPRITE_SHEET"',
     ],
     ".agents/skills/animator/scripts/render.py": [
@@ -75,6 +97,8 @@ REQUIRED_SYMBOLS = {
         "_resolve_lipsync_sprite",
         "_draw_bezel_fitted_phone_ui",
         "render_split_screen_frame",
+        "_dispatch_post_fx",
+        "_collect_sprite_roles",
         "resolve_camera_keys",
         "blink_times",
         "smoke_wipe",
@@ -87,6 +111,7 @@ REQUIRED_SYMBOLS = {
         "check_proportions_and_poses",
         "detect_cropped_bottom",
         "_has_lipsync_variants",
+        "_iter_scene_panels",
         "split_screen",
         "smoke_wipe",
         "SPRITE_SHEET",
@@ -116,4 +141,4 @@ if FAILS:
         print(" -", item)
     sys.exit(1)
 
-print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.4 cinematic & engine upgrades verified.")
+print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.4.1 engine & doc invariants verified.")
