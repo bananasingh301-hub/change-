@@ -490,6 +490,45 @@ def _draw_bezel_fitted_phone_ui(canvas, card, local_t, eff_font, sprites, actors
         blit(canvas, ui_fit, px, py, alpha=1.0, clip_rect=(sx0, sy0, sx1, sy1))
 
 
+def _dispatch_stage_fx(canvas, fx_list, local_t, dur, sprites, actors_map, sprites_meta, cam1, cam2, W, H, seed):
+    """Dispatch stage/world-anchored FX (used by both standard scenes and split_screen scenes)."""
+    for idx, f in enumerate(fx_list or []):
+        kind = f["kind"]
+        if kind == "stack_pile":
+            draw_stack_pile(canvas, f, local_t, sprites, cam2 if f.get("layer", 2) == 2 else cam1, W, H, seed=seed + idx)
+            continue
+        if not (f.get("start", 0.0) <= local_t <= f.get("end", dur)):
+            continue
+        if kind == "glow":
+            gx, gy = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
+            draw_glow(canvas, gx, gy, f.get("r_frac", 0.08) * H * cam1[0], hex2rgb(f.get("color", "#D97706")), f.get("alpha", 0.35))
+        elif kind == "puff":
+            px_w, py_w = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
+            u = (local_t - f.get("start", 0.0)) / max(f.get("end", dur) - f.get("start", 0.0), 1e-3)
+            draw_puff(canvas, px_w, py_w, u, f.get("size_frac", 0.06) * H, seed=seed + idx)
+        elif kind == "trail":
+            t_cam = cam2 if (f.get("actor_id") and actors_map.get(f["actor_id"], {}).get("layer", 1) == 2) else cam1
+            draw_trail(canvas, f, local_t, t_cam, actors_map, sprites_meta, W, H)
+        elif kind == "grid_multiply":
+            draw_grid_multiply(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
+        elif kind == "shelf_deplete":
+            draw_shelf_deplete(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
+        elif kind == "map_route":
+            draw_map_route(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
+        elif kind == "red_string":
+            draw_red_string(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
+        elif kind == "smoke_plume":
+            draw_procedural_smoke_plume(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "recoil_blast":
+            draw_recoil_blast(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "split_fracture":
+            sp_ref = sprites.get(f.get("sprite"))
+            if sp_ref and sp_ref.get("frames"):
+                draw_split_fracture(canvas, sp_ref["frames"][0], f, local_t, W, H, seed=seed + idx)
+        elif kind == "ambient_motes":
+            draw_ambient_motes(canvas, local_t, f, seed=seed + idx)
+
+
 def _dispatch_post_fx(canvas, fx_list, local_t, global_t, dur, eff_font, sprites, actors_map, sprites_meta, cam1, cam2, W, H, seed):
     """Dispatch full-frame overlay FX (used by both standard scenes and split_screen scenes)."""
     for idx, f in enumerate(fx_list or []):
@@ -655,6 +694,8 @@ def render_split_screen_frame(
         _run_hook(scene["custom_hook"])
     if isinstance(chooks, dict) and chooks.get("post_actors"):
         _run_hook(chooks["post_actors"])
+
+    _dispatch_stage_fx(canvas, scene.get("fx"), local_t, dur, sprites, merged_actors_map, sprites_meta, cam_id, cam_id, W, H, seed)
 
     for ch in scene.get("charts", []):
         draw_bars(canvas, ch, local_t)
@@ -825,17 +866,26 @@ def render_scene_frame(
                     img_rig, ax_r, ay_r = xform(crop_pm, cw_r, ch_r, rig_anc, angle=float(st["angle"]), flip=False, sx=float(st["sx"]), sy=float(st["sy"]))
                     if st.get("tint"):
                         img_rig = apply_tint_pm(img_rig, st["tint"])
-                    blit(canvas, img_rig, bx - ax_r, by_rig - ay_r, alpha=st["alpha"], clip_rect=clip_rect_rig)
+                    plate_ground_y_r = float(plate_entry["meta"].get("ground_y", 0.80))
+                    y_bot_norm_r = st["wy"]
+                    clip_y_rig = by_ground if (st.get("clip_ground") and not bool(a.get("airborne")) and abs(y_bot_norm_r - plate_ground_y_r) <= 0.12) else None
+                    blit(canvas, img_rig, bx - ax_r, by_rig - ay_r, alpha=st["alpha"], clip_bottom_y=clip_y_rig, clip_rect=clip_rect_rig)
                     new_w = rw_r * float(st["sx"])
                     new_h = rh_r * float(st["sy"])
                     new_x0 = bx - (bx_loc - rx0_l) * float(st["sx"])
                     new_y0 = by_rig - (by_loc - ry0_l) * float(st["sy"])
                     final_rect = (new_x0, new_y0, new_w, new_h)
+                    rect_cache_entry = (
+                        (bx - ax_r, by_rig - ay_r, float(img_rig.shape[1]), float(img_rig.shape[0]), sp_meta)
+                        if abs(float(st["angle"])) > 0.01
+                        else (final_rect[0], final_rect[1], final_rect[2], final_rect[3], sp_meta)
+                    )
                 else:
                     final_rect = (bx - (bx_loc - rx0_l), by_rig - (by_loc - ry0_l), float(rw_r), float(rh_r))
+                    rect_cache_entry = (final_rect[0], final_rect[1], final_rect[2], final_rect[3], sp_meta)
                 if a.get("role") == "character" and "neck_uv" in sp_meta:
                     collar_cache[a["id"]] = (final_rect, tuple(sp_meta["neck_uv"]), bool(st["flip"]))
-                actor_rect_cache[a["id"]] = (final_rect[0], final_rect[1], final_rect[2], final_rect[3], sp_meta)
+                actor_rect_cache[a["id"]] = rect_cache_entry
                 continue
 
             if is_head_live and isinstance(att_live, dict) and att_live.get("id") in collar_cache:
@@ -923,41 +973,7 @@ def render_scene_frame(
 
     eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
 
-    for idx, f in enumerate(scene.get("fx", [])):
-        kind = f["kind"]
-        if kind == "stack_pile":
-            draw_stack_pile(canvas, f, local_t, sprites, cam2 if f.get("layer", 2) == 2 else cam1, W, H, seed=seed + idx)
-            continue
-        if not (f.get("start", 0.0) <= local_t <= f.get("end", dur)):
-            continue
-        if kind == "glow":
-            gx, gy = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
-            draw_glow(canvas, gx, gy, f.get("r_frac", 0.08) * H * cam1[0], hex2rgb(f.get("color", "#D97706")), f.get("alpha", 0.35))
-        elif kind == "puff":
-            px_w, py_w = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
-            u = (local_t - f.get("start", 0.0)) / max(f.get("end", dur) - f.get("start", 0.0), 1e-3)
-            draw_puff(canvas, px_w, py_w, u, f.get("size_frac", 0.06) * H, seed=seed + idx)
-        elif kind == "trail":
-            t_cam = cam2 if (f.get("actor_id") and actors_map.get(f["actor_id"], {}).get("layer", 1) == 2) else cam1
-            draw_trail(canvas, f, local_t, t_cam, actors_map, sprites_meta, W, H)
-        elif kind == "grid_multiply":
-            draw_grid_multiply(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
-        elif kind == "shelf_deplete":
-            draw_shelf_deplete(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
-        elif kind == "map_route":
-            draw_map_route(canvas, f, local_t, sprites, cam1, W, H, seed=seed + idx)
-        elif kind == "red_string":
-            draw_red_string(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
-        elif kind == "smoke_plume":
-            draw_procedural_smoke_plume(canvas, f, local_t, W, H, seed=seed + idx)
-        elif kind == "recoil_blast":
-            draw_recoil_blast(canvas, f, local_t, W, H, seed=seed + idx)
-        elif kind == "split_fracture":
-            sp_ref = sprites.get(f.get("sprite"))
-            if sp_ref and sp_ref.get("frames"):
-                draw_split_fracture(canvas, sp_ref["frames"][0], f, local_t, W, H, seed=seed + idx)
-        elif kind == "ambient_motes":
-            draw_ambient_motes(canvas, local_t, f, seed=seed + idx)
+    _dispatch_stage_fx(canvas, scene.get("fx"), local_t, dur, sprites, actors_map, sprites_meta, cam1, cam2, W, H, seed)
 
     if scene.get("custom_hook"):
         _run_hook(scene["custom_hook"])

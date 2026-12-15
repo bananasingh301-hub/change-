@@ -215,7 +215,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                 if a.get("role") == "character" and cls != "SPRITE_SHEET":
                     pose_sprites = (
                         [p.get("sprite") for p in (a.get("poses") or []) if isinstance(p, dict) and p.get("sprite")]
-                        if cls == "POSE_SEQUENCE"
+                        if (cls == "POSE_SEQUENCE" or a.get("poses"))
                         else []
                     )
                     body_sprites_check = list(dict.fromkeys(([a["sprite"]] if a.get("sprite") else []) + pose_sprites))
@@ -594,7 +594,7 @@ def lint(bp, assets_dir=None, font_path=None):
                 has_valid_sw = _validate_speaking_windows(a["speaking_windows"], dur, panel_id, a["id"], err)
 
             if a.get("role") == "character_head":
-                if a.get("speaking") and not a.get("speaking_windows"):
+                if (a.get("speaking") or a.get("is_speaking")) and not a.get("speaking_windows"):
                     err(
                         panel_id,
                         f"speaking head '{a['id']}' sets speaking=true without speaking_windows[] "

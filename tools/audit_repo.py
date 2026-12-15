@@ -57,11 +57,13 @@ SMOKE_CLIS = [
     ".agents/skills/animator/scripts/build_subtitles.py",
     ".agents/skills/animator/scripts/qa_sheets.py",
     ".agents/skills/animator/scripts/animlib.py",
+    ".agents/skills/animator/scripts/chroma.py",
     ".agents/skills/audio-designer/scripts/index_library.py",
     ".agents/skills/audio-designer/scripts/mix_audio.py",
     ".agents/skills/topic-selector/scripts/youtube_research.py",
     "tools/merge_vo.py",
     "tools/run_whisper.py",
+    "tools/watermark_remover.py",
 ]
 for rel in SMOKE_CLIS:
     p = ROOT / rel

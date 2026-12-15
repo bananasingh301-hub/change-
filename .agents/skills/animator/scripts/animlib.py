@@ -835,7 +835,7 @@ def eval_sprite_sheet_actor(a: dict, t_local: float, n_frames: int, is_speaking:
     sw = a.get("speaking_windows")
     if is_speaking is False:
         frame_idx = int(a.get("idle_frame", 0)) % n
-    elif sw:
+    elif sw is not None:
         active_speak = any(float(w0) <= t_local <= float(w1) for w0, w1 in sw)
         if not active_speak:
             frame_idx = int(a.get("idle_frame", 0)) % n
@@ -1579,7 +1579,8 @@ def derive_events(bp):
             elif fk == "spinning_clock":
                 add(t_fx, "clock_tick", sid, intensity=1, duration=d_fx, note="spinning_clock")
             elif fk == "target_reticle":
-                add(t_fx, "reticle_lock", f.get("actor_id") or sid, intensity=2, duration=d_fx, note="target_reticle")
+                rtgt = f.get("actor_id") or f.get("target") or (f.get("attach_to", {}).get("id") if isinstance(f.get("attach_to"), dict) else None)
+                add(t_fx, "reticle_lock", rtgt or sid, intensity=2, duration=d_fx, note="target_reticle")
             elif fk == "fire_aura":
                 st_f = str(f.get("style", "fire")).lower()
                 add(t_fx, "radiation_hum" if st_f == "radiation" else "fire_loop", sid, intensity=2, duration=d_fx, note=st_f)

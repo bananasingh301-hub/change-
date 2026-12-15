@@ -47,8 +47,8 @@ def extract_words_faster_whisper(audio_path: str, model_name: str, language: str
             tok = str(getattr(w, "word", "")).strip()
             if not tok:
                 continue
-            t0 = round(float(getattr(w, "start", 0.0)), 3)
-            t1 = round(max(t0 + 0.02, float(getattr(w, "end", t0 + 0.12))), 3)
+            t0 = round(float(getattr(w, "start", 0.0) or 0.0), 3)
+            t1 = round(max(t0 + 0.02, float(getattr(w, "end", None) or (t0 + 0.12))), 3)
             words.append({"word": tok, "start": t0, "end": t1})
     return {
         "language": getattr(info, "language", language or "en"),
@@ -73,8 +73,8 @@ def extract_words_openai_whisper(audio_path: str, model_name: str, language: str
             tok = str(w.get("word") or w.get("text") or "").strip()
             if not tok:
                 continue
-            t0 = round(float(w.get("start", 0.0)), 3)
-            t1 = round(max(t0 + 0.02, float(w.get("end", t0 + 0.12))), 3)
+            t0 = round(float(w.get("start") or 0.0), 3)
+            t1 = round(max(t0 + 0.02, float(w.get("end") if w.get("end") is not None else (t0 + 0.12))), 3)
             words.append({"word": tok, "start": t0, "end": t1})
     return {
         "language": res.get("language", language or "en"),

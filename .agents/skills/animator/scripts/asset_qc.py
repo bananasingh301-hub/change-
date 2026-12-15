@@ -864,10 +864,13 @@ def main():
         if args.blueprint and os.path.isfile(args.blueprint):
             bp = json.loads(open(args.blueprint, "r", encoding="utf-8").read())
             for sc in bp.get("scenes", []):
+                sc_cards = sc.get("cards") or []
+                is_split_sc = isinstance(sc.get("split_screen"), dict)
                 for _, panel in iter_scene_panels(sc, sc.get("id", "scene")):
                     p_acts = panel.get("actors") or []
                     by_id = {a.get("id"): a for a in p_acts if isinstance(a, dict) and a.get("id")}
-                    for c in (panel.get("cards") or []):
+                    cards_to_scan = list(panel.get("cards") or []) + (list(sc_cards) if is_split_sc else [])
+                    for c in cards_to_scan:
                         if isinstance(c, dict) and c.get("kind") == "phone_ui":
                             tid = c.get("fit_to_actor") or ((c.get("attach_to") or {}).get("id") if isinstance(c.get("attach_to"), dict) else None)
                             if tid and tid in by_id and by_id[tid].get("sprite"):

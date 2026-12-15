@@ -56,30 +56,30 @@ def _probe_duration_s(src: Path) -> float:
         return 3.0
 
 
-def _measure_loudnorm(src: Path, pre_af: str, target_lufs: float) -> dict | None:
-    def _run_meas(af_str: str) -> dict | None:
-        res = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-i", str(src), "-af", af_str, "-f", "null", "-"],
-            capture_output=True, text=True,
-        )
-        m = re.search(r'\{[\s\S]*?"input_i"[\s\S]*?\}', res.stderr or "")
-        if not m:
-            return None
-        try:
-            return json.loads(m.group(0))
-        except Exception:
-            return None
+def _measure_loudnorm_stream(src: Path, af_prefix: str, target_lufs: float) -> dict | None:
+    af_str = f"{af_prefix},loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json" if af_prefix else f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json"
+    res = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-i", str(src), "-af", af_str, "-f", "null", "-"],
+        capture_output=True, text=True,
+    )
+    m = re.search(r'\{[\s\S]*?"input_i"[\s\S]*?\}', res.stderr or "")
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except Exception:
+        return None
 
-    meas = _run_meas(f"{pre_af},loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json")
-    if not meas or meas.get("input_i") in (None, "-inf"):
-        # Ultra-short clips (< 0.45s): tile active signal to >= 3.5s without silence distortion
-        meas = _run_meas(f"{pre_af},aloop=loop=-1:size=48000*10,atrim=0:3.5,loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json")
-    return meas
+
+def _wav_sample_count_and_dur(wav_path: Path) -> tuple[int, float]:
+    with wave.open(str(wav_path), "rb") as wf:
+        frames = wf.getnframes()
+        rate = max(wf.getframerate(), 1)
+        return frames, frames / float(rate)
 
 
 def _wav_duration_s(wav_path: Path) -> float:
-    with wave.open(str(wav_path), "rb") as wf:
-        return wf.getnframes() / float(max(wf.getframerate(), 1))
+    return _wav_sample_count_and_dur(wav_path)[1]
 
 
 def _infer_speaker(chunk_path: Path) -> str:
@@ -108,47 +108,69 @@ def normalize_chunk(
     """Trim dead leading/trailing silence, match loudness per speaker chunk, and resample to 48 kHz PCM."""
     keep_tail = final_tail_s if is_last else max_gap_s
     keep_lead = 0.03 if idx == 0 else inter_lead_s
-    filters = [
+    trim_af = ",".join([
         # Trim dead leading silence (crisp 0.03s Frame-0 start on chunk 0; snappy handoff on speaker switches)
         f"silenceremove=start_periods=1:start_silence={keep_lead:.3f}:start_threshold={silence_db}dB",
         # Reverse -> trim silence beyond keep_tail -> reverse back so internal speech pauses are untouched
         f"areverse,silenceremove=start_periods=1:start_silence={keep_tail:.3f}:start_threshold={silence_db}dB,areverse",
-    ]
-    if target_lufs is not None:
-        # Use two-pass linear loudnorm on short (< 3s) clips so secondary character voices never pump
-        if _probe_duration_s(src) < 3.0:
-            meas = _measure_loudnorm(src, ",".join(filters), target_lufs)
+    ])
+
+    trim_wav = dst.with_name(f"._{dst.stem}_trim.wav")
+    try:
+        res_trim = subprocess.run([
+            "ffmpeg", "-y", "-hide_banner", "-v", "error",
+            "-i", str(src), "-af", trim_af,
+            "-ar", str(sample_rate), "-ac", str(channels), "-c:a", "pcm_s24le",
+            str(trim_wav),
+        ], capture_output=True, text=True)
+        if res_trim.returncode != 0:
+            raise RuntimeError(f"FFmpeg silence trim failed on {src}: {res_trim.stderr}")
+
+        trimmed_n, trimmed_dur = _wav_sample_count_and_dur(trim_wav)
+        if target_lufs is None or trimmed_n == 0:
+            res = subprocess.run([
+                "ffmpeg", "-y", "-hide_banner", "-v", "error",
+                "-i", str(trim_wav), "-ar", str(sample_rate), "-ac", str(channels), "-c:a", "pcm_s16le",
+                str(dst),
+            ], capture_output=True, text=True)
+            if res.returncode != 0:
+                raise RuntimeError(f"FFmpeg failed on {src}: {res.stderr}")
+            return
+
+        if trimmed_dur < 3.0:
+            # Loop short (< 3s) clips identically in BOTH Pass 1 and Pass 2 (>= 3.5s) then trim back to exact sample count
+            # so FFmpeg loudnorm never falls into dynamic/peak-slam overboost on < 0.45s clips.
+            loop_size = max(trimmed_n + 1, sample_rate * 10)
+            loop_prefix = f"aloop=loop=-1:size={loop_size},atrim=0:3.5"
+            meas = _measure_loudnorm_stream(trim_wav, loop_prefix, target_lufs)
             if meas and meas.get("input_i") not in (None, "-inf"):
-                offset = meas.get("target_offset", "0.0")
-                try:
-                    if meas.get("normalization_type") == "dynamic" and abs(float(offset)) > 1.0:
-                        offset = "0.0"
-                except (TypeError, ValueError):
-                    offset = "0.0"
-                filters.append(
-                    f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:linear=true"
+                af = (
+                    f"{loop_prefix},loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:linear=true"
                     f":measured_I={meas['input_i']}:measured_TP={meas['input_tp']}"
                     f":measured_LRA={meas['input_lra']}:measured_thresh={meas['input_thresh']}"
-                    f":offset={offset}"
+                    f":offset={meas.get('target_offset', '0.0')},"
+                    f"aresample={sample_rate},atrim=end_sample={trimmed_n}"
                 )
             else:
-                filters.append(f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7")
+                af = f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7"
         else:
-            filters.append(f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7")
-    af = ",".join(filters)
+            af = f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7"
 
-    cmd = [
-        "ffmpeg", "-y", "-hide_banner", "-v", "error",
-        "-i", str(src),
-        "-af", af,
-        "-ar", str(sample_rate),
-        "-ac", str(channels),
-        "-c:a", "pcm_s16le",
-        str(dst),
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(f"FFmpeg failed on {src}: {res.stderr}")
+        cmd = [
+            "ffmpeg", "-y", "-hide_banner", "-v", "error",
+            "-i", str(trim_wav),
+            "-af", af,
+            "-ar", str(sample_rate),
+            "-ac", str(channels),
+            "-c:a", "pcm_s16le",
+            str(dst),
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"FFmpeg failed on {src}: {res.stderr}")
+    finally:
+        if trim_wav.exists():
+            trim_wav.unlink()
 
 
 def main() -> None:

@@ -117,7 +117,7 @@ class TestPipelineSmoke(unittest.TestCase):
         import render
         import validate_blueprint
 
-        # 1. eval_sprite_sheet_actor freezes on idle_frame outside speaking_windows
+        # 1. eval_sprite_sheet_actor freezes on idle_frame outside speaking_windows (incl. empty [])
         actor = {"id": "talker", "class": "SPRITE_SHEET", "speaking_windows": [[0.4, 1.0]], "idle_frame": 2, "sprite_fps": 12.0}
         res_before = animlib.eval_sprite_sheet_actor(actor, 0.1, 6)
         res_during = animlib.eval_sprite_sheet_actor(actor, 0.65, 6)
@@ -125,6 +125,8 @@ class TestPipelineSmoke(unittest.TestCase):
         self.assertEqual(res_before["frame"], 2)
         self.assertEqual(res_after["frame"], 2)
         self.assertEqual(res_during["frame"], int(0.65 * 12.0) % 6)
+        res_empty_sw = animlib.eval_sprite_sheet_actor({"id": "talker", "speaking_windows": [], "idle_frame": 3, "sprite_fps": 12.0}, 0.5, 6)
+        self.assertEqual(res_empty_sw["frame"], 3)
 
         # 2. validate_blueprint accepts speaking, is_speaking, and speaking_windows on SPRITE_SHEET
         with tempfile.TemporaryDirectory() as td:
@@ -681,6 +683,133 @@ class TestPipelineSmoke(unittest.TestCase):
                 capture_output=True, text=True,
             )
             self.assertEqual(res.returncode, 1)
+
+    def test_merge_vo_short_clips_no_overboost(self):
+        import merge_vo
+        import re as _re
+
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            for tag, sr, dur in (("tiny_24k", 24000, 0.25), ("short_48k", 48000, 0.35)):
+                t = np.linspace(0, dur, int(sr * dur), dtype=np.float32)
+                sig = 0.05 * np.sin(math.pi * t / dur) * np.sin(2.0 * math.pi * 220.0 * t)
+                src = td_p / f"01_{tag}_puck.wav"
+                dst = td_p / f"out_{tag}.wav"
+                _write_wav(src, sig, sr)
+                merge_vo.normalize_chunk(src, dst, 0, True, 48000, 1, 0.2, 0.1, 0.06, -45.0, -15.0)
+                with wave.open(str(dst), "rb") as wf:
+                    out_dur = wf.getnframes() / float(wf.getframerate())
+                self.assertAlmostEqual(out_dur, dur, delta=0.02)
+                r = subprocess.run(
+                    ["ffmpeg", "-hide_banner", "-i", str(dst), "-af", "aloop=loop=-1:size=48000*10,atrim=0:3.5,loudnorm=I=-15:TP=-1:LRA=7:print_format=json", "-f", "null", "-"],
+                    capture_output=True, text=True,
+                )
+                m = _re.search(r"\{[\s\S]*?\"input_i\"[\s\S]*?\}", r.stderr or "")
+                self.assertIsNotNone(m)
+                out_lufs = float(json.loads(m.group(0))["input_i"])
+                self.assertTrue(-16.2 <= out_lufs <= -13.8, f"{tag} LUFS drifted to {out_lufs}")
+
+    def test_split_screen_scene_level_red_string_and_odometer_premult(self):
+        import motion_cards
+        import render
+
+        # 1. Scene-level red_string across split_screen panels renders on canvas
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            _write_rgb_png(td_p / "plates" / "p1.png", np.full((160, 180, 3), 240, dtype=np.uint8))
+            _write_png(td_p / "keyed" / "prop.png", np.full((32, 32, 4), [40, 40, 200, 255], dtype=np.uint8))
+            bp_split = {
+                "meta": {"format": "A", "fps": 30, "size": [180, 320], "runtime_s": 2.0, "seed": 1},
+                "assets": {
+                    "plates": {"p1": {"path": "plates/p1.png", "ground_y": 0.8}},
+                    "sprites": {"prop": {"path": "keyed/prop.png", "world_h": 0.15}},
+                },
+                "scenes": [{
+                    "id": "s01", "start": 0.0, "end": 2.0, "mode": "simple",
+                    "split_screen": {
+                        "orientation": "horizontal", "ratio": 0.5, "divider_px": 4, "divider_color": "#FFFFFF",
+                        "top": {"plate": "p1", "actors": [{"id": "a_top", "role": "prop", "class": "STATIC_WORLD", "sprite": "prop", "wx": 0.3, "wy": 0.5}]},
+                        "bottom": {"plate": "p1", "actors": [{"id": "a_bot", "role": "prop", "class": "STATIC_WORLD", "sprite": "prop", "wx": 0.7, "wy": 0.5}]},
+                    },
+                    "fx": [{"kind": "red_string", "from": "a_top", "to": "a_bot", "start": 0.0, "end": 2.0}],
+                }],
+            }
+            plates, sprites = render.load_assets(bp_split, str(td_p))
+            win = {"id": "s01", "vstart": 0.0, "vend": 2.0, "trans_start": 2.0, "trans_dur": 0.0, "type": "end"}
+            frame = render.render_split_screen_frame(bp_split["scenes"][0], win, 1.0, bp_split, plates, sprites, {}, {}, 180, 320)
+            # Red string pixels (high R, low G/B) must appear across the middle divider band (y=150..170)
+            mid_band = frame[145:175, :, :]
+            red_mask = (mid_band[:, :, 0] > 180) & (mid_band[:, :, 1] < 60) & (mid_band[:, :, 2] < 60)
+            self.assertTrue(red_mask.any(), "Scene-level red_string was dropped on split_screen frame")
+
+        # 2. odometer_blur on phone_ui and flip_counter runs cleanly without dark-halo corruption
+        c_phone = np.full((320, 220, 3), 245, dtype=np.uint8)
+        motion_cards.draw_motion_card(
+            c_phone,
+            {
+                "kind": "phone_ui", "at": 0.0, "dur": 2.0, "pos": [0.5, 0.5],
+                "balance": {"from_val": 0, "to_val": 50000, "dur": 1.0, "odometer_blur": True},
+            },
+            0.35, "Inter-ExtraBold.ttf", {}, {}, {}, (1.0, 0.5, 0.5), 220, 320,
+        )
+        self.assertGreater(int((c_phone < 100).sum()), 20)
+
+        c_flip = np.full((240, 320, 3), 240, dtype=np.uint8)
+        motion_cards.draw_motion_card(
+            c_flip,
+            {
+                "kind": "flip_counter", "style": "borderless", "at": 0.0, "dur": 1.0,
+                "from_val": 0, "to_val": 1000, "color": "#FFFFFF", "odometer_blur": True, "pos": [0.5, 0.5],
+            },
+            0.35, "Inter-ExtraBold.ttf", {}, {}, {}, (1.0, 0.5, 0.5), 320, 240,
+        )
+        self.assertGreater(int(c_flip.max()), 245)
+
+    def test_youtube_research_published_after_mocked(self):
+        import datetime
+        import youtube_research
+
+        calls = []
+        orig_yt_get = youtube_research.yt_get
+
+        def fake_yt_get(endpoint, params):
+            calls.append((endpoint, dict(params)))
+            if endpoint == "search":
+                if "publishedAfter" in params:
+                    return {"items": [{"id": {"videoId": f"short_{i}"}} for i in range(3)]}
+                return {"items": [{"id": {"videoId": "long_1"}}]}
+            if endpoint == "videos":
+                now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                items = [
+                    {
+                        "id": f"short_{i}",
+                        "snippet": {"title": f"Weird Animated Explainer #{i}", "description": "", "channelTitle": "StickmanLab", "publishedAt": now_iso},
+                        "statistics": {"viewCount": "50000"},
+                        "contentDetails": {"duration": "PT42S"},
+                    }
+                    for i in range(3)
+                ]
+                items.append({
+                    "id": "long_1",
+                    "snippet": {"title": "Documentary History", "description": "", "channelTitle": "DocChan", "publishedAt": "2020-01-01T00:00:00Z"},
+                    "statistics": {"viewCount": "100000"},
+                    "contentDetails": {"duration": "PT12M0S"},
+                })
+                return {"items": items}
+            return {}
+
+        youtube_research.yt_get = fake_yt_get
+        try:
+            res = youtube_research.search_topic_multi(["weird rule"], "FAKE_KEY", max_results=5, max_age_days=183)
+        finally:
+            youtube_research.yt_get = orig_yt_get
+
+        recent_calls = [p for ep, p in calls if ep == "search" and "publishedAfter" in p]
+        self.assertEqual(len(recent_calls), 1)
+        self.assertEqual(recent_calls[0]["videoDuration"], "short")
+        self.assertRegex(recent_calls[0]["publishedAfter"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+        self.assertEqual(res["recent_animated_shorts_count"], 3)
+        self.assertEqual(res["decision"], "DROP")
 
 
 if __name__ == "__main__":
