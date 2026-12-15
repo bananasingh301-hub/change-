@@ -5,7 +5,7 @@ render.py - 2.5D programmatic video renderer for the Mixed-Media Photorealistic 
 Features:
   - Auto subject-focused shallow-DoF background blur (plate_blur: "auto")
   - Story-driven subject-targeted camera choreography (focus_target: "actor:mouth|eyes|prop|side")
-  - Native 2-way split_screen compositing (horizontal/vertical parallel events & phone calls)
+  - Native 2-way split_screen compositing with full scene-level FX & cards[] dispatch
   - Strict speaking-window word-synced lip-sync + opt-in drawn-sprite blinking (blink_times[])
   - Diegetic cinematic FX: pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe
   - Auto-fitted phone_ui compositing strictly inside W2H smartphone screen bezels (zero overhang)
@@ -40,6 +40,7 @@ from animlib import (
     cam_state,
     chunk_params,
     derive_events,
+    discover_head_siblings,
     draw_bars,
     draw_disint,
     draw_glow,
@@ -61,13 +62,12 @@ from animlib import (
     xform,
 )
 from asset_qc import (
-    EXPRESSION_STATES_16,
     detect_cropped_bottom,
     detect_head_chin_anchor,
     detect_neck_anchor,
     detect_phone_screen_box,
 )
-from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged, slice_sheet
+from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged
 from cinematic_fx import (
     draw_fire_aura,
     draw_pointer_label,
@@ -134,44 +134,6 @@ def compute_welded_collar_px(
     return (x0 + nu * bw, y0 + nv * bh + bh * float(neck_pad_frac))
 
 
-def _extract_char_prefix(sprite_id: str) -> str:
-    if not sprite_id:
-        return ""
-    for st in sorted(EXPRESSION_STATES_16, key=len, reverse=True):
-        suf = "_" + st
-        if sprite_id.endswith(suf):
-            return sprite_id[:-len(suf)]
-    for suf in ("_open", "_wide", "_mid", "_closed", "_neutral", "_talk", "_blink", "_eyes_closed", "_shock", "_angry", "_smug", "_nervous", "_happy", "_sad"):
-        if sprite_id.endswith(suf):
-            return sprite_id[:-len(suf)]
-    return sprite_id.rsplit("_", 1)[0] if "_" in sprite_id else sprite_id
-
-
-def _discover_head_siblings(sprite_id: str, all_sprites: dict) -> dict:
-    """Auto-discover neutral, talk_open_mid, talk_open_wide, and drawn eyes_closed_blink sibling sprites."""
-    prefix = _extract_char_prefix(sprite_id)
-    if not prefix:
-        return {}
-    out = {}
-    for cand in (f"{prefix}_neutral_listen", f"{prefix}_neutral", f"{prefix}_closed"):
-        if cand in all_sprites:
-            out["neutral"] = cand
-            break
-    for cand in (f"{prefix}_talk_open_mid", f"{prefix}_talk_mid", f"{prefix}_open", f"{prefix}_talk"):
-        if cand in all_sprites:
-            out["mid"] = cand
-            break
-    for cand in (f"{prefix}_talk_open_wide", f"{prefix}_talk_wide", f"{prefix}_wide"):
-        if cand in all_sprites:
-            out["wide"] = cand
-            break
-    for cand in (f"{prefix}_eyes_closed_blink", f"{prefix}_blink", f"{prefix}_eyes_closed"):
-        if cand in all_sprites:
-            out["blink"] = cand
-            break
-    return out
-
-
 def _is_word_active(global_t: float, word_intervals: list[tuple[float, float]]) -> bool:
     if not word_intervals:
         return True
@@ -192,7 +154,7 @@ def _resolve_lipsync_sprite(
     word_intervals: list[tuple[float, float]],
 ) -> str:
     """Strict drawn-sprite resolver for intentional blinks (blink_times[]) and speaking-window lip-sync."""
-    siblings = _discover_head_siblings(base_sname, sprites)
+    siblings = discover_head_siblings(base_sname, sprites)
 
     blink_times_cfg = actor.get("blink_times") or []
     if blink_times_cfg:
@@ -267,6 +229,43 @@ def load_plate_mid(full_path, has_sky):
     return premult(np.concatenate([rgb, np.full(rgb.shape[:2] + (1,), 255, dtype=np.uint8)], axis=-1))
 
 
+def _collect_sprite_roles(bp: dict) -> tuple[set[str], set[str], set[str]]:
+    """Collect sprite IDs used as character bodies, character heads, or phone-UI targets across all scenes & split panels."""
+    body_ids, head_ids, phone_ids = set(), set(), set()
+
+    def _scan_panel(p: dict):
+        actors = p.get("actors") or []
+        by_id = {a.get("id"): a for a in actors if isinstance(a, dict) and a.get("id")}
+        for c in (p.get("cards") or []):
+            if isinstance(c, dict) and c.get("kind") == "phone_ui":
+                tid = c.get("fit_to_actor") or ((c.get("attach_to") or {}).get("id") if isinstance(c.get("attach_to"), dict) else None)
+                if tid and tid in by_id and by_id[tid].get("sprite"):
+                    phone_ids.add(by_id[tid]["sprite"])
+        for a in actors:
+            if not isinstance(a, dict):
+                continue
+            sids = ([a["sprite"]] if a.get("sprite") else []) + [
+                po["sprite"] for po in (a.get("poses") or []) if isinstance(po, dict) and po.get("sprite")
+            ]
+            role = a.get("role", "")
+            if role == "character" and a.get("class") != "SPRITE_SHEET":
+                body_ids.update(sids)
+            elif role == "character_head" or (isinstance(a.get("attach_to"), dict) and a["attach_to"].get("use_neck_uv")):
+                head_ids.update(sids)
+
+    for s in bp.get("scenes", []):
+        _scan_panel(s)
+        if isinstance(s.get("split_screen"), dict):
+            ss = s["split_screen"]
+            for k in ("top", "bottom", "left", "right"):
+                if isinstance(ss.get(k), dict):
+                    _scan_panel(ss[k])
+            for p_item in (ss.get("panels") or []):
+                if isinstance(p_item, dict):
+                    _scan_panel(p_item)
+    return body_ids, head_ids, phone_ids
+
+
 def load_assets(bp, assets_dir):
     """Preload and premultiply all plates, sprites, and N-frame full-body SPRITE_SHEET directories."""
     plates = {}
@@ -278,10 +277,12 @@ def load_assets(bp, assets_dir):
             sky_img = read_rgb(sp)
         plates[pid] = {"meta": pl, "mid": load_plate_mid(base_path, sky_img is not None), "sky": sky_img}
 
+    body_ids, head_ids, phone_ids = _collect_sprite_roles(bp)
     sprites = {}
     for sid, sp in bp.get("assets", {}).get("sprites", {}).items():
         stype = str(sp.get("type") or "").lower()
         key_mode = sp.get("key", "auto")
+        raw_first = None
         if stype == "sprite_sheet" and sp.get("dir"):
             sdir = os.path.join(assets_dir, sp["dir"]) if (assets_dir and not os.path.isabs(sp["dir"])) else sp["dir"]
             meta_p = os.path.join(sdir, "sheet_meta.json")
@@ -294,32 +295,30 @@ def load_assets(bp, assets_dir):
                 fpaths = sorted(glob.glob(os.path.join(sdir, "frame_*.png")))
             frames = [premult(load_rgba_sprite(fp, key_mode="auto", crop=False)) for fp in fpaths if os.path.isfile(fp)]
             sp["frame_count"] = len(frames)
-        elif stype == "sheet4" and sp.get("path"):
-            full_path = os.path.join(assets_dir, sp["path"]) if assets_dir else sp["path"]
-            frames = [premult(f) for f in slice_sheet(read_rgb(full_path), frames=4)]
-            sp["frame_count"] = len(frames)
         else:
             full_path = os.path.join(assets_dir, sp["path"]) if assets_dir else sp["path"]
-            frames = [premult(load_rgba_sprite(full_path, key_mode=key_mode))]
+            raw_first = load_rgba_sprite(full_path, key_mode=key_mode)
+            frames = [premult(raw_first)]
             sp["frame_count"] = len(frames)
 
         if frames:
             fh, fw = frames[0].shape[:2]
             sp.setdefault("aspect", round(fw / max(float(fh), 1.0), 4))
-            if stype != "sprite_sheet":
-                if "neck_uv" not in sp:
-                    neck_info = detect_neck_anchor(frames[0])
-                    sp["neck_uv"] = [neck_info["neck_x"], neck_info["neck_y"]]
-                    sp.setdefault("shoulder_w_frac", neck_info.get("shoulder_w_frac", 0.72))
-                    sp.setdefault("is_cropped_bottom", neck_info.get("is_cropped_bottom", False))
-                elif "is_cropped_bottom" not in sp:
-                    sp["is_cropped_bottom"] = detect_cropped_bottom(frames[0])["is_cropped_bottom"]
-                if "chin_anchor" not in sp:
-                    chin_info = detect_head_chin_anchor(frames[0])
+            if stype != "sprite_sheet" and raw_first is not None:
+                if sid in body_ids:
+                    if "neck_uv" not in sp:
+                        neck_info = detect_neck_anchor(raw_first)
+                        sp["neck_uv"] = [neck_info["neck_x"], neck_info["neck_y"]]
+                        sp.setdefault("shoulder_w_frac", neck_info.get("shoulder_w_frac", 0.72))
+                        sp.setdefault("is_cropped_bottom", neck_info.get("is_cropped_bottom", False))
+                    elif "is_cropped_bottom" not in sp:
+                        sp["is_cropped_bottom"] = detect_cropped_bottom(raw_first)["is_cropped_bottom"]
+                if sid in head_ids and "chin_anchor" not in sp:
+                    chin_info = detect_head_chin_anchor(raw_first)
                     sp["chin_anchor"] = chin_info["chin_anchor"]
                     sp.setdefault("face_w_frac", chin_info["face_w_frac"])
-                if "screen_box" not in sp and ("phone" in sid.lower() or "hand" in sid.lower() or sp.get("is_phone_hand")):
-                    sb = detect_phone_screen_box(frames[0])
+                if "screen_box" not in sp and (sid in phone_ids or sp.get("is_phone_hand") or "phone" in sid.lower()):
+                    sb = detect_phone_screen_box(raw_first)
                     if sb is not None:
                         sp["screen_box"] = sb
         sprites[sid] = {"meta": sp, "frames": frames}
@@ -473,11 +472,44 @@ def _draw_bezel_fitted_phone_ui(canvas, card, local_t, eff_font, sprites, actors
         blit(canvas, ui_fit, px, py, alpha=1.0, clip_rect=(sx0, sy0, sx1, sy1))
 
 
+def _dispatch_post_fx(canvas, fx_list, local_t, global_t, dur, eff_font, sprites, actors_map, sprites_meta, cam1, cam2, W, H, seed):
+    """Dispatch full-frame overlay FX (used by both standard scenes and split_screen scenes)."""
+    for idx, f in enumerate(fx_list or []):
+        kind = f.get("kind")
+        if not (f.get("start", 0.0) <= local_t <= f.get("end", dur)):
+            continue
+        if kind == "earthquake":
+            draw_earthquake(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "paparazzi_flash":
+            draw_paparazzi_flash(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "speed_lines":
+            draw_speed_lines(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "vignette_pulse":
+            draw_vignette_pulse(canvas, f, local_t, W, H)
+        elif kind == "pointer_label":
+            draw_pointer_label(canvas, f, local_t, eff_font, W, H)
+        elif kind == "spinning_clock":
+            draw_spinning_clock(canvas, f, local_t, W, H)
+        elif kind == "target_reticle":
+            draw_target_reticle(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H)
+        elif kind == "fire_aura":
+            draw_fire_aura(canvas, f, local_t, W, H, seed=seed + idx)
+        elif kind == "rain":
+            draw_rain(canvas, global_t, f, seed=seed + idx)
+        elif kind == "particle_rain":
+            draw_particle_rain(canvas, f, local_t, sprites, W, H, seed=seed + idx)
+        elif kind == "comic_fx":
+            if str(f.get("effect") or "sweat_drops").lower() == "sweat_drops":
+                draw_compact_sweat_drops(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
+            else:
+                draw_comic_fx(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, font_path=eff_font, cam_layers=(cam1, cam2))
+
+
 def render_split_screen_frame(
     scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
     font_path=None, custom_fx=None, fx_state=None, word_intervals=None,
 ):
-    """Native 2-way split-screen compositor (horizontal top/bottom for 9:16 phone calls, or vertical left/right)."""
+    """Native 2-way split-screen compositor with full scene-level cards[] and fx[] dispatch."""
     ss = scene["split_screen"]
     orient = str(ss.get("orientation", "horizontal" if H >= W else "vertical")).lower()
     ratio = float(np.clip(float(ss.get("ratio", 0.5)), 0.25, 0.75))
@@ -517,14 +549,18 @@ def render_split_screen_frame(
             y0 = max(0, h1 - div_px // 2)
             canvas[y0 : min(H, y0 + div_px), :] = div_col
 
-    # Allow scene-level overlay cards/FX across the full split-screen frame
     local_t = max(0.0, global_t - win["vstart"])
+    dur = max(win["vend"] - win["vstart"], 1e-3)
     eff_font = font_path or bp.get("meta", {}).get("font") or "Inter-ExtraBold.ttf"
-    for f in scene.get("fx", []):
-        if f.get("kind") == "pointer_label":
-            draw_pointer_label(canvas, f, local_t, eff_font, W, H)
-        elif f.get("kind") == "spinning_clock":
-            draw_spinning_clock(canvas, f, local_t, W, H)
+    sprites_meta = {k: v["meta"] for k, v in sprites.items()}
+    cam_id = cam_state(1.0, 0.5, 0.5, 1.0)
+    seed = bp["meta"].get("seed", 1)
+
+    for ch in scene.get("charts", []):
+        draw_bars(canvas, ch, local_t)
+    for card in scene.get("cards", []):
+        draw_motion_card(canvas, card, local_t, eff_font, sprites, {}, sprites_meta, cam_id, W, H, cam_layers=(cam_id, cam_id))
+    _dispatch_post_fx(canvas, scene.get("fx"), local_t, global_t, dur, eff_font, sprites, {}, sprites_meta, cam_id, cam_id, W, H, seed)
     return canvas
 
 
@@ -746,16 +782,7 @@ def render_scene_frame(
             continue
         if not (f.get("start", 0.0) <= local_t <= f.get("end", dur)):
             continue
-        if kind == "rain":
-            draw_rain(canvas, global_t, f, seed=seed + idx)
-        elif kind == "particle_rain":
-            draw_particle_rain(canvas, f, local_t, sprites, W, H, seed=seed + idx)
-        elif kind == "comic_fx":
-            if str(f.get("effect") or "sweat_drops").lower() == "sweat_drops":
-                draw_compact_sweat_drops(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
-            else:
-                draw_comic_fx(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, font_path=eff_font, cam_layers=(cam1, cam2))
-        elif kind == "glow":
+        if kind == "glow":
             gx, gy = world_to_screen(f.get("wx", 0.5), f.get("wy", 0.5), cam1, W, H)
             draw_glow(canvas, gx, gy, f.get("r_frac", 0.08) * H * cam1[0], hex2rgb(f.get("color", "#D97706")), f.get("alpha", 0.35))
         elif kind == "puff":
@@ -783,8 +810,6 @@ def render_scene_frame(
                 draw_split_fracture(canvas, sp_ref["frames"][0], f, local_t, W, H, seed=seed + idx)
         elif kind == "ambient_motes":
             draw_ambient_motes(canvas, local_t, f, seed=seed + idx)
-        elif kind == "fire_aura":
-            draw_fire_aura(canvas, f, local_t, W, H, seed=seed + idx)
 
     if scene.get("custom_hook"):
         _run_hook(scene["custom_hook"])
@@ -800,24 +825,7 @@ def render_scene_frame(
         else:
             draw_motion_card(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
 
-    for idx, f in enumerate(scene.get("fx", [])):
-        kind = f["kind"]
-        if not (f.get("start", 0.0) <= local_t <= f.get("end", dur)):
-            continue
-        if kind == "earthquake":
-            draw_earthquake(canvas, f, local_t, W, H, seed=seed + idx)
-        elif kind == "paparazzi_flash":
-            draw_paparazzi_flash(canvas, f, local_t, W, H, seed=seed + idx)
-        elif kind == "speed_lines":
-            draw_speed_lines(canvas, f, local_t, W, H, seed=seed + idx)
-        elif kind == "vignette_pulse":
-            draw_vignette_pulse(canvas, f, local_t, W, H)
-        elif kind == "pointer_label":
-            draw_pointer_label(canvas, f, local_t, eff_font, W, H)
-        elif kind == "spinning_clock":
-            draw_spinning_clock(canvas, f, local_t, W, H)
-        elif kind == "target_reticle":
-            draw_target_reticle(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H)
+    _dispatch_post_fx(canvas, scene.get("fx"), local_t, global_t, dur, eff_font, sprites, actors_map, sprites_meta, cam1, cam2, W, H, seed)
 
     if isinstance(chooks, dict) and chooks.get("post_cards"):
         _run_hook(chooks["post_cards"])
