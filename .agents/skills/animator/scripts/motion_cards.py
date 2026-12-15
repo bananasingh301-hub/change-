@@ -41,6 +41,7 @@ from animlib import (
     ease_out_cubic,
     get_font,
     hex2rgb,
+    iter_scene_panels,
     lerp,
     premult,
     scene_windows,
@@ -323,11 +324,15 @@ def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
         if bal.get("odometer_blur", True) and 0.02 < (tau / b_dur) < 0.92:
             vel = max(0.0, 1.0 - (tau / b_dur))
             bk = max(3, int(round(13 * vel)) | 1)
-            arr_s = np.array(strip)
+            arr_s = np.array(strip).astype(np.float32)
+            a_s = arr_s[..., 3:4] / 255.0
+            arr_s[..., :3] *= a_s
             kern = np.zeros((bk, 1), dtype=np.float32)
             kern[:, 0] = 1.0 / bk
             arr_s = cv2.filter2D(arr_s, -1, kern)
-            strip = Image.fromarray(arr_s, "RGBA")
+            a_out = arr_s[..., 3:4] / 255.0
+            arr_s[..., :3] = np.where(a_out > 1e-6, np.clip(arr_s[..., :3] / np.maximum(a_out, 1e-6), 0, 255), 0.0)
+            strip = Image.fromarray(np.clip(arr_s, 0, 255).astype(np.uint8), "RGBA")
         im.alpha_composite(strip, (margin, cur_y))
         cur_y += strip_h + 6
 
@@ -556,9 +561,15 @@ def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
         if card.get("odometer_blur") and 0.02 < (tau / count_dur) < 0.90:
             vel = max(0.0, 1.0 - (tau / count_dur))
             bk = max(3, int(round(15 * vel)) | 1)
+            arr_f = arr.astype(np.float32)
+            a_f = arr_f[..., 3:4] / 255.0
+            arr_f[..., :3] *= a_f
             kern = np.zeros((bk, 1), dtype=np.float32)
             kern[:, 0] = 1.0 / bk
-            arr = cv2.filter2D(arr, -1, kern)
+            arr_f = cv2.filter2D(arr_f, -1, kern)
+            a_out = arr_f[..., 3:4] / 255.0
+            arr_f[..., :3] = np.where(a_out > 1e-6, np.clip(arr_f[..., :3] / np.maximum(a_out, 1e-6), 0, 255), 0.0)
+            arr = np.clip(arr_f, 0, 255).astype(np.uint8)
         pm = premult(arr)
         sc = pop_s * ex_s * tick_bump
         out_img, ax, ay = xform(pm, pm.shape[1] * sc, pm.shape[0] * sc, [0.5, 0.5])
@@ -1371,13 +1382,15 @@ def draw_particle_rain(canvas, fx, local_t, sprites, W, H, seed=1):
 
 def draw_stack_pile(canvas, fx, local_t, sprites, cam_layer, W, H, seed=1):
     """Staggered vertical stacking drop of any sprite onto (wx, wy) with squash-on-land."""
+    t0 = float(fx.get("start", 0.0))
+    t1_raw = fx.get("end")
+    t1 = float(t1_raw) if t1_raw is not None else None
+    if local_t < t0 or (t1 is not None and local_t > t1 and not fx.get("persist", False)):
+        return
     sp_id = fx.get("sprite")
     if not sp_id or sp_id not in sprites:
         return
-    t0 = float(fx.get("start", 0.0))
-    t1 = float(fx.get("end", t0 + 2.5))
-    if local_t < t0:
-        return
+    t1_anim = t1 if t1 is not None else (t0 + 2.5)
     src = sprites[sp_id]["frames"][0]
     sh, sw = src.shape[:2]
 
@@ -1387,7 +1400,7 @@ def draw_stack_pile(canvas, fx, local_t, sprites, cam_layer, W, H, seed=1):
     size_frac = float(fx.get("size_frac", 0.12))
     step_frac = float(fx.get("step_frac", size_frac * 0.42))
     drop_dur = max(0.08, float(fx.get("drop_dur", 0.22)))
-    stagger = max(0.04, (t1 - t0 - drop_dur) / max(count, 1))
+    stagger = max(0.04, (t1_anim - t0 - drop_dur) / max(count, 1))
 
     bx, by_base = world_to_screen(wx, wy, cam_layer, W, H)
     th = size_frac * cam_layer[0] * H
@@ -1424,11 +1437,13 @@ def draw_stack_pile(canvas, fx, local_t, sprites, cam_layer, W, H, seed=1):
 def draw_grid_multiply(canvas, fx, local_t, sprites, cam_layer, W, H, seed=1):
     """Progressive sprite grid multiplication (1->110 cabins, bomb tallies) OR aerial grid subdivision + red dots."""
     t0 = float(fx.get("start", 0.0))
-    t1 = float(fx.get("end", t0 + 2.5))
-    if local_t < t0:
+    t1_raw = fx.get("end")
+    t1 = float(t1_raw) if t1_raw is not None else None
+    if local_t < t0 or (t1 is not None and local_t > t1 and not fx.get("persist", False)):
         return
     tau = local_t - t0
-    dur = max(0.2, float(fx.get("fill_dur", t1 - t0)))
+    t1_anim = t1 if t1 is not None else (t0 + 2.5)
+    dur = max(0.2, float(fx.get("fill_dur", t1_anim - t0)))
     u = c01(tau / dur)
 
     mode = str(fx.get("mode") or "sprites").lower()
@@ -1487,20 +1502,22 @@ def draw_grid_multiply(canvas, fx, local_t, sprites, cam_layer, W, H, seed=1):
 
 def draw_shelf_deplete(canvas, fx, local_t, sprites, cam_layer, W, H, seed=1):
     """Rows of product sprites on shelves that vanish sequentially one-by-one (Nutella / Quaker sell-out)."""
+    t0 = float(fx.get("start", 0.0))
+    t1_raw = fx.get("end")
+    t1 = float(t1_raw) if t1_raw is not None else None
+    if local_t < t0 or (t1 is not None and local_t > t1 and not fx.get("persist", False)):
+        return
     sp_id = fx.get("sprite")
     if not sp_id or sp_id not in sprites:
         return
-    t0 = float(fx.get("start", 0.0))
-    t1 = float(fx.get("end", t0 + 2.0))
-    if local_t < t0:
-        return
+    t1_anim = t1 if t1 is not None else (t0 + 2.0)
     src = sprites[sp_id]["frames"][0]
     sh, sw = src.shape[:2]
     cols = max(1, int(fx.get("cols", 6)))
     rows = max(1, int(fx.get("rows", 2)))
     total = cols * rows
     deplete_start = float(fx.get("deplete_at", t0 + 0.25))
-    deplete_dur = max(0.2, float(fx.get("deplete_dur", max(0.3, t1 - deplete_start))))
+    deplete_dur = max(0.2, float(fx.get("deplete_dur", max(0.3, t1_anim - deplete_start))))
     u = c01((local_t - deplete_start) / deplete_dur)
     keep_min = int(fx.get("keep_min", 0))
     removed = int(round((total - keep_min) * u))
@@ -1660,6 +1677,8 @@ def draw_red_string(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W,
     prog = ease_out_cubic(c01(tau / draw_dur))
 
     def _resolve_pt(spec, default_pt):
+        if isinstance(spec, str) and spec in actors_map:
+            spec = {"id": spec}
         if isinstance(spec, dict) and spec.get("id") in actors_map:
             from animlib import eval_actor
             t_act = actors_map[spec["id"]]
@@ -1674,8 +1693,10 @@ def draw_red_string(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W,
             return world_to_screen(float(spec[0]), float(spec[1]), cam_layer, W, H)
         return world_to_screen(default_pt[0], default_pt[1], cam_layer, W, H)
 
-    x0, y0 = _resolve_pt(fx.get("from"), (0.25, 0.35))
-    x1, y1 = _resolve_pt(fx.get("to"), (0.75, 0.55))
+    src_ref = fx.get("from") or fx.get("from_actor")
+    dst_ref = fx.get("to") or fx.get("to_actor")
+    x0, y0 = _resolve_pt(src_ref, (0.25, 0.35))
+    x1, y1 = _resolve_pt(dst_ref, (0.75, 0.55))
     sag = float(fx.get("sag_px", 28.0)) * (H / 1920.0)
     steps = 24
     pts = []
@@ -1753,43 +1774,45 @@ def draw_vignette_pulse(canvas, fx, local_t, W, H):
 
 
 def derive_card_events(bp: dict) -> list[dict]:
-    """Emit frame-snapped audio cues for cards[], comic_fx, particle_rain, and stack_pile (zero stamps)."""
+    """Emit frame-snapped audio cues for cards[], comic_fx, particle_rain, and stack_pile (incl. split_screen panels)."""
     wins = scene_windows(bp)
     events = []
     for s, w in zip(bp.get("scenes", []), wins):
         v0 = w["vstart"]
         sid = s["id"]
-        for ci, c in enumerate(s.get("cards") or []):
-            if not isinstance(c, dict):
-                continue
-            cat = float(c.get("at", 0.0))
-            ckind = c.get("kind", "doc_card")
-            ref = c.get("id") or f"{sid}_{ckind}_{ci}"
-            events.append({"t": round(v0 + cat, 3), "type": "prop_react", "ref": ref, "intensity": 2, "note": ckind})
-            for ann in (c.get("annotations") or []):
-                if not isinstance(ann, dict):
+        containers = ([(sid, s)] + iter_scene_panels(s, sid)) if isinstance(s.get("split_screen"), dict) else iter_scene_panels(s, sid)
+        for p_sid, panel in containers:
+            for ci, c in enumerate(panel.get("cards") or []):
+                if not isinstance(c, dict):
                     continue
-                atype = str(ann.get("type") or "underline").strip().lower()
-                if atype == "stamp":
-                    continue
-                aat = float(ann.get("at", 0.35))
-                events.append({
-                    "t": round(v0 + cat + aat, 3),
-                    "type": "chart_tick",
-                    "ref": f"{ref}_{atype}",
-                    "intensity": 1,
-                    "note": atype,
-                })
-            if ckind == "flip_counter":
-                cdur = float(c.get("dur", 1.0))
-                events.append({"t": round(v0 + cat + cdur, 3), "type": "key_number", "ref": ref, "intensity": 2, "note": "counter_end"})
-        for fi, f in enumerate(s.get("fx") or []):
-            if isinstance(f, dict) and f.get("kind") in ("particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route", "paparazzi_flash", "earthquake", "red_string", "speed_lines", "vignette_pulse"):
-                events.append({
-                    "t": round(v0 + float(f.get("start", 0.0)), 3),
-                    "type": "prop_react",
-                    "ref": f"{sid}_{f['kind']}_{fi}",
-                    "intensity": 2,
-                    "note": f.get("effect") or f["kind"],
-                })
+                cat = float(c.get("at", 0.0))
+                ckind = c.get("kind", "doc_card")
+                ref = c.get("id") or f"{p_sid}_{ckind}_{ci}"
+                events.append({"t": round(v0 + cat, 3), "type": "prop_react", "ref": ref, "intensity": 2, "note": ckind})
+                for ann in (c.get("annotations") or []):
+                    if not isinstance(ann, dict):
+                        continue
+                    atype = str(ann.get("type") or "underline").strip().lower()
+                    if atype == "stamp":
+                        continue
+                    aat = float(ann.get("at", 0.35))
+                    events.append({
+                        "t": round(v0 + cat + aat, 3),
+                        "type": "chart_tick",
+                        "ref": f"{ref}_{atype}",
+                        "intensity": 1,
+                        "note": atype,
+                    })
+                if ckind == "flip_counter":
+                    cdur = float(c.get("dur", 1.0))
+                    events.append({"t": round(v0 + cat + cdur, 3), "type": "key_number", "ref": ref, "intensity": 2, "note": "counter_end"})
+            for fi, f in enumerate(panel.get("fx") or []):
+                if isinstance(f, dict) and f.get("kind") in ("particle_rain", "stack_pile", "comic_fx", "grid_multiply", "shelf_deplete", "map_route", "paparazzi_flash", "earthquake", "red_string", "speed_lines", "vignette_pulse"):
+                    events.append({
+                        "t": round(v0 + float(f.get("start", 0.0)), 3),
+                        "type": "prop_react",
+                        "ref": f"{p_sid}_{f['kind']}_{fi}",
+                        "intensity": 2,
+                        "note": f.get("effect") or f["kind"],
+                    })
     return events

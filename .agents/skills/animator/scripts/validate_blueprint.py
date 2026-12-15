@@ -33,6 +33,7 @@ from animlib import (
     disint_end,
     eval_actor,
     hex2rgb,
+    iter_scene_panels,
     iter_subtitles,
     normalize_camera,
     render_text,
@@ -107,21 +108,6 @@ def _overlap_frac(box_a, box_b):
     return inter / area_b
 
 
-def _iter_scene_panels(scene: dict, sid: str) -> list[tuple[str, dict]]:
-    """Return [(panel_id, panel_dict), ...] for either a normal scene or its 2 split_screen panels."""
-    if isinstance(scene.get("split_screen"), dict):
-        ss = scene["split_screen"]
-        p_a = ss.get("top") or ss.get("left") or ((ss.get("panels") or [None])[0])
-        p_b = ss.get("bottom") or ss.get("right") or ((ss.get("panels") or [None, None])[1] if len(ss.get("panels") or []) > 1 else None)
-        out = []
-        if isinstance(p_a, dict):
-            out.append((f"{sid}:panel_a", p_a))
-        if isinstance(p_b, dict):
-            out.append((f"{sid}:panel_b", p_b))
-        return out
-    return [(sid, scene)]
-
-
 def _panel_has_rich_motion(panel: dict) -> bool:
     if panel.get("cards") or panel.get("living_plate"):
         return True
@@ -145,7 +131,7 @@ def _has_rich_animated_beat(scene: dict) -> bool:
     if _panel_has_rich_motion(scene):
         return True
     if isinstance(scene.get("split_screen"), dict):
-        return any(_panel_has_rich_motion(p) for _, p in _iter_scene_panels(scene, scene.get("id", "split")))
+        return any(_panel_has_rich_motion(p) for _, p in iter_scene_panels(scene, scene.get("id", "split")))
     return False
 
 
@@ -218,7 +204,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
     char_body_uses = collections.defaultdict(list)
     for s_idx, s in enumerate(scenes):
         base_sid = s.get("id", f"s{s_idx + 1}")
-        for pid_lbl, panel in _iter_scene_panels(s, base_sid):
+        for pid_lbl, panel in iter_scene_panels(s, base_sid):
             act_by_id = {a.get("id"): a for a in (panel.get("actors") or []) if isinstance(a, dict) and a.get("id")}
             for a in panel.get("actors") or []:
                 if not isinstance(a, dict):
@@ -226,24 +212,35 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                 cls = a.get("class")
                 sp_id = a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite") if cls == "POSE_SEQUENCE" else None)
                 sp_m = sprites.get(sp_id, {}) if sp_id else {}
-                if a.get("role") == "character" and sp_id and cls not in ("POSE_SEQUENCE", "SPRITE_SHEET"):
-                    char_body_uses[sp_id].append((s_idx, pid_lbl))
+                if a.get("role") == "character" and cls != "SPRITE_SHEET":
+                    pose_sprites = (
+                        [p.get("sprite") for p in (a.get("poses") or []) if isinstance(p, dict) and p.get("sprite")]
+                        if cls == "POSE_SEQUENCE"
+                        else []
+                    )
+                    body_sprites_check = list(dict.fromkeys(([a["sprite"]] if a.get("sprite") else []) + pose_sprites))
+                    if body_sprites_check and (cls != "POSE_SEQUENCE" or len(a.get("poses") or []) < 2):
+                        for b_sp in body_sprites_check:
+                            char_body_uses[b_sp].append((s_idx, pid_lbl))
 
-                    is_cropped = bool(sp_m.get("is_cropped_bottom")) or (a.get("framing") in ("thigh_up", "waist_up"))
-                    if not is_cropped and loaded_sprites and sp_id in loaded_sprites and loaded_sprites[sp_id].get("frames"):
-                        is_cropped = detect_cropped_bottom(loaded_sprites[sp_id]["frames"][0])["is_cropped_bottom"]
-                    elif not is_cropped and assets_dir and sp_m.get("path"):
-                        cand_p = sp_m["path"] if os.path.isabs(sp_m["path"]) else os.path.join(assets_dir, sp_m["path"])
-                        if os.path.isfile(cand_p):
-                            is_cropped = detect_cropped_bottom(cand_p)["is_cropped_bottom"]
-                    if is_cropped:
-                        wy_val = float(a.get("wy", 0.5))
-                        anc_y = float((a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0])[1])
-                        if anc_y >= 0.90 and wy_val < 0.995:
-                            errors.append(
-                                f"[{pid_lbl}] half-cut/cropped body '{a.get('id')}' ('{sp_id}') floats above frame bottom at wy={wy_val:.2f} "
-                                f"(pin wy >= 1.00 flush with bottom screen edge or use a full-body cutout)"
-                            )
+                    for chk_sp in body_sprites_check:
+                        chk_m = sprites.get(chk_sp, {})
+                        is_cropped = bool(chk_m.get("is_cropped_bottom")) or (a.get("framing") in ("thigh_up", "waist_up"))
+                        if not is_cropped and loaded_sprites and chk_sp in loaded_sprites and loaded_sprites[chk_sp].get("frames"):
+                            is_cropped = detect_cropped_bottom(loaded_sprites[chk_sp]["frames"][0])["is_cropped_bottom"]
+                        elif not is_cropped and assets_dir and chk_m.get("path"):
+                            cand_p = chk_m["path"] if os.path.isabs(chk_m["path"]) else os.path.join(assets_dir, chk_m["path"])
+                            if os.path.isfile(cand_p):
+                                is_cropped = detect_cropped_bottom(cand_p)["is_cropped_bottom"]
+                        if is_cropped:
+                            wy_val = float(a.get("wy", 0.5))
+                            anc_y = float((a.get("anchor") or chk_m.get("anchor") or [0.5, 1.0])[1])
+                            if anc_y >= 0.90 and wy_val < 0.995:
+                                errors.append(
+                                    f"[{pid_lbl}] half-cut/cropped body '{a.get('id')}' ('{chk_sp}') floats above frame bottom at wy={wy_val:.2f} "
+                                    f"(pin wy >= 1.00 flush with bottom screen edge or use a full-body cutout)"
+                                )
+                                break
 
                 att = a.get("attach_to")
                 if a.get("role") == "character_head" and isinstance(att, dict) and att.get("id") in act_by_id:
@@ -315,9 +312,11 @@ def lint(bp, assets_dir=None, font_path=None):
         warn("meta", f"Format A Short runtime {runtime:.1f}s is below 35s target (strictly 35-45s)")
     if fmt == "C" and (runtime < 540 or runtime > 660):
         warn("meta", f"Format C Long-form runtime {runtime / 60:.1f} min deviates from 10-min target (9-11 min ideal)")
-    ceiling = float(meta.get("hold_ceiling_s", 3.5))
-    if ceiling > 3.5 + 1e-6:
-        err("meta", f"hold_ceiling_s={ceiling:.2f}s exceeds 3.5s absolute ceiling")
+    pacing_caps = {"A": (2.0, 3.5), "B": (3.5, 5.0), "C": (4.5, 6.5)}
+    std_ceiling, abs_ceiling = pacing_caps.get(fmt, (2.0, 3.5))
+    ceiling = float(meta.get("hold_ceiling_s", abs_ceiling))
+    if ceiling > abs_ceiling + 1e-6:
+        err("meta", f"Format {fmt} hold_ceiling_s={ceiling:.2f}s exceeds {abs_ceiling:.1f}s absolute ceiling")
 
     sprites = bp.get("assets", {}).get("sprites", {})
     plates = bp.get("assets", {}).get("plates", {})
@@ -370,11 +369,16 @@ def lint(bp, assets_dir=None, font_path=None):
 
     W_ = scene_windows(bp)
     all_subs = sorted(iter_subtitles(bp, W_), key=lambda x: (x["start"], x["end"]))
-    if fmt == "A" and all_subs and W_:
-        _total_end = max(w["vend"] for w in W_)
-        _last_sub_end = max(float(x.get("end", 0.0)) for x in all_subs)
-        if _total_end - _last_sub_end > 0.25 + 1e-6:
-            err("meta", f"Format A dead outro tail {_total_end - _last_sub_end:.2f}s exceeds 0.25s max (snap-cut within 0.20-0.25s of last word)")
+    if fmt == "A" and W_:
+        _raw_tail = float(meta.get("tail_s", 0.20))
+        if _raw_tail > 0.25 + 1e-6:
+            err("meta", f"Format A meta.tail_s={_raw_tail:.2f}s exceeds 0.25s max")
+        _eff_tail = 0.0 if abs(runtime - W_[-1]["vend"]) <= 1e-3 else min(max(0.0, _raw_tail), 0.25)
+        if all_subs:
+            _total_end = max(w["vend"] for w in W_) + _eff_tail
+            _last_sub_end = max(float(x.get("end", 0.0)) for x in all_subs)
+            if _total_end - _last_sub_end > 0.25 + 1e-6:
+                err("meta", f"Format A dead outro tail {_total_end - _last_sub_end:.2f}s exceeds 0.25s max (snap-cut within 0.20-0.25s of last word)")
 
     used_sprites, formed = set(), {}
     char_signatures = {}
@@ -448,14 +452,20 @@ def lint(bp, assets_dir=None, font_path=None):
                 else:
                     used_sprites.add(fsp)
                     has_motion = True
-            if fkind in ("trail", "target_reticle") and f.get("actor_id") and f["actor_id"] not in aid_map:
+            if fkind == "trail" and f.get("actor_id") and f["actor_id"] not in aid_map:
                 err(panel_id, f"fx[{fi}] {fkind} actor_id '{f['actor_id']}' not found in scene actors")
+            if fkind == "target_reticle":
+                rtgt = f.get("actor_id") or f.get("target") or (f.get("attach_to", {}).get("id") if isinstance(f.get("attach_to"), dict) else None)
+                if rtgt and rtgt not in aid_map:
+                    err(panel_id, f"fx[{fi}] target_reticle target '{rtgt}' not found in scene actors")
             if fkind == "comic_fx" and isinstance(f.get("attach_to"), dict) and f["attach_to"].get("id") and f["attach_to"]["id"] not in aid_map:
                 err(panel_id, f"fx[{fi}] comic_fx attach_to '{f['attach_to']['id']}' not found in scene actors")
             if fkind == "red_string":
-                for rk in ("from_actor", "to_actor"):
-                    if f.get(rk) and f[rk] not in aid_map:
-                        err(panel_id, f"fx[{fi}] red_string {rk} '{f[rk]}' not found in scene actors")
+                for rk in ("from", "to", "from_actor", "to_actor"):
+                    val = f.get(rk)
+                    ref_id = val.get("id") if isinstance(val, dict) else (val if isinstance(val, str) else None)
+                    if ref_id and ref_id not in aid_map:
+                        err(panel_id, f"fx[{fi}] red_string {rk} '{ref_id}' not found in scene actors")
             if fkind in VIRAL_FX_KINDS or fkind in ("comic_fx", "grid_multiply", "map_route", "split_fracture", "recoil_blast", "smoke_plume", "pointer_label", "spinning_clock", "target_reticle", "fire_aura"):
                 has_motion = True
             if f.get("color"):
@@ -548,17 +558,23 @@ def lint(bp, assets_dir=None, font_path=None):
                 round(pan_travel, 1),
             )
             for a in actors:
-                if a.get("role") == "character" and a.get("class") not in ("SPRITE_SHEET", "POSE_SEQUENCE") and a.get("sprite"):
-                    sig_bpc = (a["sprite"], plate_ref, cam_choreo_sig)
-                    if sig_bpc in seen_body_plate_cam:
-                        prev_sid = seen_body_plate_cam[sig_bpc]
-                        err(
-                            panel_id,
-                            f"ping-pong reuse: '{a['sprite']}' on plate '{plate_ref}' repeats identical framing/camera move as {prev_sid} "
-                            f"(use a new body pose / SPRITE_SHEET OR distinct camera focus_target / zoom framing)",
-                        )
+                if a.get("role") == "character" and a.get("class") != "SPRITE_SHEET":
+                    if a.get("class") == "POSE_SEQUENCE":
+                        p_sps = [p.get("sprite") for p in (a.get("poses") or []) if isinstance(p, dict) and p.get("sprite")]
+                        cand_sps = list(dict.fromkeys(([a["sprite"]] if a.get("sprite") else []) + p_sps))
                     else:
-                        seen_body_plate_cam[sig_bpc] = panel_id
+                        cand_sps = [a["sprite"]] if a.get("sprite") else []
+                    for cand_sp in cand_sps:
+                        sig_bpc = (cand_sp, plate_ref, cam_choreo_sig)
+                        if sig_bpc in seen_body_plate_cam:
+                            prev_sid = seen_body_plate_cam[sig_bpc]
+                            err(
+                                panel_id,
+                                f"ping-pong reuse: '{cand_sp}' on plate '{plate_ref}' repeats identical framing/camera move as {prev_sid} "
+                                f"(use a new body pose / SPRITE_SHEET OR distinct camera focus_target / zoom framing)",
+                            )
+                        else:
+                            seen_body_plate_cam[sig_bpc] = panel_id
 
         drops = []
         has_stage_actor_motion = False
@@ -592,7 +608,7 @@ def lint(bp, assets_dir=None, font_path=None):
                             f"speaking head '{a['id']}' has only 1 frozen face sprite; "
                             f"provide >= 2 distinct sprites via poses[], mouth_sprites[], or <prefix>_talk_open_mid/wide siblings",
                         )
-            elif cls == "SPRITE_SHEET" and a.get("is_speaking"):
+            elif cls == "SPRITE_SHEET" and (a.get("is_speaking") or a.get("speaking") or a.get("speaking_windows")):
                 if "speaking_windows" in a:
                     if has_valid_sw:
                         speaking_cnt += 1
@@ -919,7 +935,7 @@ def lint(bp, assets_dir=None, font_path=None):
 
         # Frame-0 warmup & clutter gate (applies to BOTH normal scenes AND split_screen s01)
         if s is scenes[0]:
-            _s0_actors = [a for _, p in _iter_scene_panels(s, sid) for a in (p.get("actors") or [])]
+            _s0_actors = [a for _, p in iter_scene_panels(s, sid) for a in (p.get("actors") or [])]
             _s0_non_ambient = [a for a in _s0_actors if not a.get("ambient") and not a.get("attach_to")]
             if fmt == "A" and _s0_actors and not any(float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15 for a in _s0_actors):
                 err(sid, "Format A s01 Frame-0 empty warmup: all actors delay entry past 0.15s (start mid-action at t=0.0s)")
@@ -957,7 +973,7 @@ def lint(bp, assets_dir=None, font_path=None):
         mode_time[mode] += solo
 
         if isinstance(s.get("split_screen"), dict):
-            panels = _iter_scene_panels(s, sid)
+            panels = iter_scene_panels(s, sid)
             if len(panels) < 2:
                 err(sid, "split_screen requires two panel dicts ('top'/'bottom' or 'left'/'right')")
                 scene_cam_motion, scene_hcnt = False, 0
@@ -973,6 +989,9 @@ def lint(bp, assets_dir=None, font_path=None):
                     ph_a, ph_b = int(round(Hpx * ratio)), Hpx - int(round(Hpx * ratio))
                     cm_a, hc_a, aid_a = _validate_panel(panels[0][0], panels[0][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=Wpx, panel_H=ph_a, y_offset=0.0, y_scale=ratio)
                     cm_b, hc_b, aid_b = _validate_panel(panels[1][0], panels[1][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=Wpx, panel_H=ph_b, y_offset=ratio, y_scale=1.0 - ratio)
+                dups = sorted(set(aid_a).intersection(aid_b))
+                if dups:
+                    err(sid, f"duplicate actor ID(s) across split_screen panels: {dups} (use unique IDs per panel)")
                 merged_aid = {**aid_a, **aid_b}
                 _, hc_top = _validate_cards_and_fx(sid, s, dur, merged_aid, y_offset=0.0, y_scale=1.0)
                 scene_cam_motion = cm_a or cm_b
@@ -988,8 +1007,8 @@ def lint(bp, assets_dir=None, font_path=None):
         rich_beat = _has_rich_animated_beat(s)
         if solo > ceiling + 1e-6:
             err(sid, f"Format {fmt} scene duration {solo:.2f}s exceeds hold_ceiling_s ({ceiling:.2f}s)")
-        elif solo > 2.0 + 1e-6 and not rich_beat:
-            err(sid, f"Format {fmt} scene duration {solo:.2f}s exceeds 2.0s standard ceiling with no rich continuous animation/UI beat")
+        elif solo > std_ceiling + 1e-6 and not rich_beat:
+            err(sid, f"Format {fmt} scene duration {solo:.2f}s exceeds {std_ceiling:.1f}s standard ceiling with no rich continuous animation/UI beat")
         elif solo < 0.20 - 1e-6:
             err(sid, f"Format {fmt} scene duration {solo:.2f}s below 0.20s minimum")
         elif float(s.get("start", 0.0)) < 3.0 - 1e-6 and solo > 0.55 + 1e-6 and not (rich_beat or bool(s.get("handheld_camera")) or scene_cam_motion):
@@ -1003,7 +1022,7 @@ def lint(bp, assets_dir=None, font_path=None):
         if isinstance(s.get("split_screen"), dict):
             panel_sigs = []
             cam_changed_any = False
-            for p_lbl, panel in _iter_scene_panels(s, s["id"]):
+            for p_lbl, panel in iter_scene_panels(s, s["id"]):
                 pid = panel.get("plate")
                 if isinstance(pid, str) and pid:
                     plate_scenes[pid].append((idx, p_lbl))
@@ -1016,8 +1035,8 @@ def lint(bp, assets_dir=None, font_path=None):
             cam_sig = ("split", tuple(panel_sigs))
             if cam_sig == prev_cam_sig and not cam_changed_any:
                 angle_run_s += dur_s
-                if angle_run_s > 3.5 + 1e-6:
-                    err(s["id"], f"same split_screen camera angle held for {angle_run_s:.2f}s (> 3.5s max)")
+                if angle_run_s > abs_ceiling + 1e-6:
+                    err(s["id"], f"same split_screen camera angle held for {angle_run_s:.2f}s (> {abs_ceiling:.1f}s max)")
             else:
                 prev_cam_sig = cam_sig
                 angle_run_s = dur_s if not cam_changed_any else 0.0
@@ -1036,8 +1055,8 @@ def lint(bp, assets_dir=None, font_path=None):
         cam_sig = (pid, _p_angle, round(z0 * 2.5) / 2.5)
         if cam_sig == prev_cam_sig and not cam_changed_inside:
             angle_run_s += dur_s
-            if angle_run_s > 3.5 + 1e-6:
-                err(s["id"], f"same camera angle held for {angle_run_s:.2f}s (> 3.5s max)")
+            if angle_run_s > abs_ceiling + 1e-6:
+                err(s["id"], f"same camera angle held for {angle_run_s:.2f}s (> {abs_ceiling:.1f}s max)")
         else:
             prev_cam_sig = cam_sig
             angle_run_s = dur_s if not cam_changed_inside else 0.0
@@ -1049,8 +1068,9 @@ def lint(bp, assets_dir=None, font_path=None):
         if bool((plates.get(pid) or {}).get("hero_plate")) and fmt == "A" and len(occs) > 2:
             err("meta", f"hero_plate '{pid}' spammed across {len(occs)} scenes/panels (max 2 in Format A)")
 
-    if fmt == "A" and total_cards > MAX_DIEGETIC_CARDS_FORMAT_A:
-        err("meta", f"Format A Short uses {total_cards} diegetic cards/bubbles (max {MAX_DIEGETIC_CARDS_FORMAT_A})")
+    max_cards = MAX_DIEGETIC_CARDS_FORMAT_A if fmt == "A" else (20 if fmt == "B" else 50)
+    if total_cards > max_cards:
+        err("meta", f"Format {fmt} uses {total_cards} diegetic cards/bubbles (max {max_cards})")
 
     if runtime >= 8.0 and speaking_cnt == 0:
         err("meta", f"Format {fmt} has 0 speaking character actors (mandatory multi-voice TTS requires valid speaking_windows[] or speaking SPRITE_SHEET)")
@@ -1090,7 +1110,9 @@ def lint(bp, assets_dir=None, font_path=None):
         if not sub.get("words"):
             err(sub_id, f"subtitle '{st_txt}' omits required non-empty words[]")
         px_sub = max(12, int(round(Hpx * size_frac)))
-        cx_s, cy_s = sub.get("pos") or [0.5, sub.get("y", default_y)]
+        cue_y = sub.get("y")
+        y_s = float(cue_y) if cue_y is not None else default_y
+        cx_s, cy_s = sub.get("pos") or [0.5, y_s]
         simg = render_text(
             st_txt, sub.get("font") or fallback_font, px_sub,
             color=sub.get("color") or (255, 255, 255, 255), accent_word=sub.get("accent_word"),

@@ -15,12 +15,16 @@ Usage:
 """
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import wave
 from pathlib import Path
+
+KNOWN_SPEAKERS = ("puck", "fenrir", "charon", "kore", "aoede", "zephyr", "leda", "orus", "narrator")
 
 
 def natural_key(path: Path):
@@ -53,19 +57,39 @@ def _probe_duration_s(src: Path) -> float:
 
 
 def _measure_loudnorm(src: Path, pre_af: str, target_lufs: float) -> dict | None:
-    import json, re
-    af = f"{pre_af},loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json"
-    res = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-i", str(src), "-af", af, "-f", "null", "-"],
-        capture_output=True, text=True,
-    )
-    m = re.search(r'\{[\s\S]*?"input_i"[\s\S]*?\}', res.stderr or "")
-    if not m:
-        return None
-    try:
-        return json.loads(m.group(0))
-    except Exception:
-        return None
+    def _run_meas(af_str: str) -> dict | None:
+        res = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", str(src), "-af", af_str, "-f", "null", "-"],
+            capture_output=True, text=True,
+        )
+        m = re.search(r'\{[\s\S]*?"input_i"[\s\S]*?\}', res.stderr or "")
+        if not m:
+            return None
+        try:
+            return json.loads(m.group(0))
+        except Exception:
+            return None
+
+    meas = _run_meas(f"{pre_af},loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json")
+    if not meas or meas.get("input_i") in (None, "-inf"):
+        # Ultra-short clips (< 0.45s): tile active signal to >= 3.5s without silence distortion
+        meas = _run_meas(f"{pre_af},aloop=loop=-1:size=48000*10,atrim=0:3.5,loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json")
+    return meas
+
+
+def _wav_duration_s(wav_path: Path) -> float:
+    with wave.open(str(wav_path), "rb") as wf:
+        return wf.getnframes() / float(max(wf.getframerate(), 1))
+
+
+def _infer_speaker(chunk_path: Path) -> str:
+    stem_low = chunk_path.stem.lower()
+    toks = [t for t in re.split(r"[^a-z0-9]+", stem_low) if t]
+    for sp in KNOWN_SPEAKERS:
+        if sp in toks:
+            return sp.capitalize()
+    stripped = re.sub(r"^(?:chunk[_\-]?)?\d+[_\-\s]*", "", chunk_path.stem, flags=re.IGNORECASE).strip("_- ")
+    return stripped or chunk_path.stem
 
 
 def normalize_chunk(
@@ -95,11 +119,17 @@ def normalize_chunk(
         if _probe_duration_s(src) < 3.0:
             meas = _measure_loudnorm(src, ",".join(filters), target_lufs)
             if meas and meas.get("input_i") not in (None, "-inf"):
+                offset = meas.get("target_offset", "0.0")
+                try:
+                    if meas.get("normalization_type") == "dynamic" and abs(float(offset)) > 1.0:
+                        offset = "0.0"
+                except (TypeError, ValueError):
+                    offset = "0.0"
                 filters.append(
                     f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:linear=true"
                     f":measured_I={meas['input_i']}:measured_TP={meas['input_tp']}"
                     f":measured_LRA={meas['input_lra']}:measured_thresh={meas['input_thresh']}"
-                    f":offset={meas.get('target_offset', '0.0')}"
+                    f":offset={offset}"
                 )
             else:
                 filters.append(f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7")
@@ -135,16 +165,19 @@ def main() -> None:
     ap.add_argument("--silence-db", type=float, default=-45.0, help="Silence threshold in dB (default: -45)")
     ap.add_argument("--lufs", type=float, default=-15.0, help="Per-chunk target loudness in LUFS for multi-voice matching (default: -15.0)")
     ap.add_argument("--no-loudnorm", action="store_true", help="Disable per-chunk loudnorm loudness matching")
+    ap.add_argument("--manifest-out", type=Path, default=None, help="Optional path for vo_manifest.json (defaults alongside --out)")
     args = ap.parse_args()
 
     chunks = collect_chunks(args.inputs)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     target_lufs = None if args.no_loudnorm else args.lufs
+    manifest_entries: list[dict] = []
 
     with tempfile.TemporaryDirectory(prefix="merge_vo_") as tmpdir:
         tmp_path = Path(tmpdir)
         norm_files: list[Path] = []
         last_idx = len(chunks) - 1
+        cur_t = 0.0
         for idx, chunk in enumerate(chunks):
             dst = tmp_path / f"norm_{idx:04d}.wav"
             normalize_chunk(
@@ -152,6 +185,16 @@ def main() -> None:
                 args.sr, args.channels, args.max_gap, args.final_tail,
                 args.inter_lead, args.silence_db, target_lufs,
             )
+            dur_s = _wav_duration_s(dst)
+            manifest_entries.append({
+                "index": idx,
+                "file": chunk.name,
+                "speaker": _infer_speaker(chunk),
+                "start_s": round(cur_t, 3),
+                "end_s": round(cur_t + dur_s, 3),
+                "dur_s": round(dur_s, 3),
+            })
+            cur_t += dur_s
             norm_files.append(dst)
 
         if len(norm_files) == 1:
@@ -174,8 +217,12 @@ def main() -> None:
             if res.returncode != 0:
                 sys.exit(f"FFmpeg concat failed: {res.stderr}")
 
+    manifest_path = args.manifest_out or (args.out.parent / "vo_manifest.json")
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest_entries, indent=2) + "\n", encoding="utf-8")
+
     lufs_note = "no loudnorm" if target_lufs is None else f"{target_lufs:.1f} LUFS/chunk"
-    print(f"Merged {len(chunks)} chunk(s) -> {args.out} ({args.sr} Hz, {args.channels}ch PCM, {lufs_note})")
+    print(f"Merged {len(chunks)} chunk(s) -> {args.out} ({args.sr} Hz, {args.channels}ch PCM, {lufs_note}) + {manifest_path}")
 
 
 if __name__ == "__main__":

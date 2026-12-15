@@ -4,27 +4,17 @@ import argparse
 import json
 import os
 import re
+import sys
 import cv2
 import numpy as np
 
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+
+from animlib import iter_scene_panels
+
 ONION_CLASSES = {"PATH_MOVE", "STEP_WALK", "SPRITE_SHEET", "DISINTEGRATE", "KEYFRAME_TRACK"}
-
-
-def _iter_scene_actors(scene: dict) -> list[dict]:
-    """Collect all actors from a standard scene OR both panels of a split_screen scene."""
-    out = list(scene.get("actors") or [])
-    ss = scene.get("split_screen")
-    if isinstance(ss, dict):
-        found = False
-        for k in ("top", "bottom", "left", "right"):
-            if isinstance(ss.get(k), dict):
-                out.extend(ss[k].get("actors") or [])
-                found = True
-        if not found:
-            for p in (ss.get("panels") or []):
-                if isinstance(p, dict):
-                    out.extend(p.get("actors") or [])
-    return out
 
 
 def _read_frames(video_path, n_grid=6, n_onion=12, make_onion=True, fracs=None):
@@ -93,7 +83,11 @@ def build_batch_qa(videos, out_prefix, blueprint_path=None):
         with open(blueprint_path, "r", encoding="utf-8") as bf:
             bp = json.load(bf)
         for s in bp.get("scenes", []):
-            if any(a.get("class") in ONION_CLASSES for a in _iter_scene_actors(s)):
+            if any(
+                a.get("class") in ONION_CLASSES
+                for _, p in iter_scene_panels(s, s.get("id", "scene"))
+                for a in (p.get("actors") or [])
+            ):
                 onion_scenes.add(s["id"].lower())
 
     out_dir = os.path.dirname(out_prefix)
@@ -179,7 +173,11 @@ def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
 
         # Emit onion-skin trails for scenes with ONION_CLASSES (including inside split_screen panels)
         for s in scenes:
-            if not any(a.get("class") in ONION_CLASSES for a in _iter_scene_actors(s)):
+            if not any(
+                a.get("class") in ONION_CLASSES
+                for _, p in iter_scene_panels(s, s.get("id", "scene"))
+                for a in (p.get("actors") or [])
+            ):
                 continue
             f0 = min(total - 1, max(0, int(round(float(s["start"]) * fps))))
             f1 = min(total - 1, max(f0 + 1, int(round(float(s["end"]) * fps))))

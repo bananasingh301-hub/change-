@@ -215,7 +215,13 @@ def resolve_camera_keys(keys, actors_map, sprites_meta, H, W=None):
                 sname = st.get("sprite_override") or a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite"))
                 sp_m = sprites_meta.get(sname, {}) if (sprites_meta and sname) else {}
                 wh = float(a.get("world_h") or sp_m.get("world_h") or 0.25) * float(st.get("scale", 1.0))
-                anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or ([0.5, 0.96] if a.get("role") == "character_head" else [0.5, 1.0])
+                if a.get("role") == "character_head":
+                    raw_anc = st.get("anchor_override") or a.get("anchor")
+                    if raw_anc is not None and list(raw_anc) == [0.5, 0.92] and sp_m.get("chin_anchor"):
+                        raw_anc = None
+                    anc = raw_anc or sp_m.get("chin_anchor") or sp_m.get("anchor") or [0.5, 0.96]
+                else:
+                    anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
                 top_y = float(st["wy"]) - float(anc[1]) * wh
                 tx = float(st["wx"])
                 if region == "mouth":
@@ -235,7 +241,15 @@ def resolve_camera_keys(keys, actors_map, sprites_meta, H, W=None):
                     ty = top_y + wh * 0.45
                 else:
                     ty = top_y + wh * 0.50
-                kc["pan"] = [float(np.clip(tx, 0.05, 0.95)), float(np.clip(ty, 0.05, 0.95))]
+                eff_layer = st.get("cam_layer_override")
+                if eff_layer is None:
+                    eff_layer = int(a.get("layer", 1))
+                else:
+                    eff_layer = int(eff_layer)
+                lf = float(LAYER_FACTOR.get(eff_layer, 1.4 if eff_layer >= 2 else 1.0))
+                pan_x = 0.5 + (tx - 0.5) / max(lf, 1e-3)
+                pan_y = 0.5 + (ty - 0.5) / max(lf, 1e-3)
+                kc["pan"] = [float(np.clip(pan_x, 0.05, 0.95)), float(np.clip(pan_y, 0.05, 0.95))]
         if "pan" not in kc or not kc["pan"]:
             kc["pan"] = [0.5, 0.5]
         resolved.append(kc)
@@ -506,7 +520,12 @@ def get_font(path, px):
                     break
                 except Exception:
                     pass
-        _font_cache[key] = loaded if loaded is not None else ImageFont.load_default()
+        if loaded is None:
+            try:
+                loaded = ImageFont.load_default(size=max(8, int(px)))
+            except TypeError:
+                loaded = ImageFont.load_default()
+        _font_cache[key] = loaded
     return _font_cache[key]
 
 
@@ -797,7 +816,7 @@ def eval_z_perspective_path(a: dict, t_local: float, dur: float | None = None) -
     return {"wx": wx, "wy": wy, "scale": scale, "moving": 0.0 < u < 1.0, "u": u}
 
 
-def eval_sprite_sheet_actor(a: dict, t_local: float, n_frames: int) -> dict:
+def eval_sprite_sheet_actor(a: dict, t_local: float, n_frames: int, is_speaking: bool | None = None) -> dict:
     """Unified N-frame SPRITE_SHEET evaluator for human walking, talking, and gesturing."""
     n = max(1, int(n_frames))
     fps = float(a.get("sprite_fps", a.get("fps", 9.0)))
@@ -812,6 +831,14 @@ def eval_sprite_sheet_actor(a: dict, t_local: float, n_frames: int) -> dict:
         frame_idx = min(raw_idx, n - 1)
     else:
         frame_idx = raw_idx % n
+
+    sw = a.get("speaking_windows")
+    if is_speaking is False:
+        frame_idx = int(a.get("idle_frame", 0)) % n
+    elif sw:
+        active_speak = any(float(w0) <= t_local <= float(w1) for w0, w1 in sw)
+        if not active_speak:
+            frame_idx = int(a.get("idle_frame", 0)) % n
 
     p0, p1 = a.get("p0"), a.get("p1")
     if p0 and p1:
@@ -1476,6 +1503,23 @@ def align_words_to_script(words, script_text, brief_text=None):
     return aligned
 
 
+def iter_scene_panels(scene: dict, sid: str | None = None) -> list[tuple[str, dict]]:
+    """Return [(panel_id, panel_dict), ...] for a normal scene or its split_screen panels."""
+    base_sid = sid if sid is not None else str(scene.get("id") or "scene")
+    ss = scene.get("split_screen")
+    if isinstance(ss, dict):
+        out: list[tuple[str, dict]] = []
+        for p_k in ("top", "bottom", "left", "right"):
+            if isinstance(ss.get(p_k), dict):
+                out.append((f"{base_sid}:{p_k}", ss[p_k]))
+        if not out:
+            for pi, p_item in enumerate(ss.get("panels") or []):
+                if isinstance(p_item, dict):
+                    out.append((f"{base_sid}:panel_{pi}", p_item))
+        return out
+    return [(base_sid, scene)]
+
+
 def scene_windows(bp):
     fps = bp["meta"]["fps"]
     sc = bp["scenes"]
@@ -1483,7 +1527,8 @@ def scene_windows(bp):
     for i, s in enumerate(sc):
         tr = s.get("transition_out") or {"type": "cut", "dur": 0}
         if i == len(sc) - 1:
-            T, d, typ = snap(bp["meta"]["runtime_s"], fps), 0.0, "end"
+            end_val = s["end"] if "end" in s else bp["meta"]["runtime_s"]
+            T, d, typ = snap(end_val, fps), 0.0, "end"
         else:
             typ = tr.get("type", "cut")
             T = snap(s["end"] + tr.get("offset", 0.0), fps)
@@ -1539,17 +1584,6 @@ def derive_events(bp):
                 st_f = str(f.get("style", "fire")).lower()
                 add(t_fx, "radiation_hum" if st_f == "radiation" else "fire_loop", sid, intensity=2, duration=d_fx, note=st_f)
 
-    def _split_panels(ss: dict, base_sid: str) -> list[tuple[str, dict]]:
-        out = []
-        for p_k in ("top", "bottom", "left", "right"):
-            if isinstance(ss.get(p_k), dict):
-                out.append((f"{base_sid}_{p_k}", ss[p_k]))
-        if not out:
-            for pi, p_item in enumerate(ss.get("panels") or []):
-                if isinstance(p_item, dict):
-                    out.append((f"{base_sid}_panel_{pi}", p_item))
-        return out
-
     for s, w in zip(bp["scenes"], W):
         v0 = w["vstart"]
         dur_s = w["vend"] - v0
@@ -1564,7 +1598,7 @@ def derive_events(bp):
         all_actors = list(s.get("actors") or [])
         all_charts = [(s["id"], ch) for ch in (s.get("charts") or [])]
         if isinstance(s.get("split_screen"), dict):
-            for p_sid, p_cfg in _split_panels(s["split_screen"], s["id"]):
+            for p_sid, p_cfg in iter_scene_panels(s, s["id"]):
                 all_actors.extend(p_cfg.get("actors") or [])
                 _emit_fx_events(p_cfg.get("fx"), v0, p_sid, dur_s)
                 for a0, b0, dz in camera_resets(normalize_camera(p_cfg.get("camera"), dur_s)):

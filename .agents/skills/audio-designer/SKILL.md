@@ -22,7 +22,7 @@ Turns the visual blueprint into a broadcast-clean, voice-first sound mix with pu
 | Master | **`-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`** | single two-pass `loudnorm` at the end |
 
 ## 3. Pacing, SFX & Pattern-Interrupt Rules
-- **Frame-0 Audio Punch:** Start BGM immediately (`in_fade: 0.0–0.05s`) paired with crisp impact SFX synced to the `0.25–0.50s` internal kinetic sub-beats inside the opening 0–3s hook.
+- **Frame-0 Audio Punch:** Start BGM immediately (`in_fade: 0.0–0.05s`) paired with crisp impact SFX synced to the 0.25–0.50s internal kinetic sub-beats inside the opening 0–3s hook.
 - **Expressive & Diegetic SFX:** Sync punchy SFX to physical impacts, shock gags (`paparazzi_flash`, `earthquake`, `speed_lines`), smooth transitions (including `smoke_wipe`), and v2.4 `events.json` cues (`clock_tick`, `reticle_lock`, `fire_loop`, `radiation_hum`, `stamp`) while keeping VO effortlessly intelligible.
 - **Dynamic Mood-Matched BGM Switching:** Switch BGM tracks with a `0.30–0.40s` crossfade or after a `silence_drops` beat whenever the emotional act pivots (1–2 tracks Format A, 2–3 Format B, 4–6 Format C).
 - **Mandatory Silence Drop:** Include 1–2 hard `silence_drops` (`0.3–0.8s`) before the midpoint twist or final punchline.

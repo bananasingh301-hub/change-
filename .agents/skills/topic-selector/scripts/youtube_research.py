@@ -32,8 +32,21 @@ KEY_FILENAMES = (
 )
 ISO_DUR_RE = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 ANIMATED_EXPLAINER_HINTS = (
-    "animat", "stickman", "stick figure", "cartoon", "explainer", "explained",
-    "collage", "2d", "3d", "true story", "facts", "history", "motion", "sketch", "doodle",
+    "animat",
+    "animated explainer",
+    "explainer video",
+    "motion graphics",
+    "stickman",
+    "stick figure",
+    "2d animation",
+    "3d animation",
+    "cartoon",
+    "collage",
+    "kurzgesagt",
+    "infographics",
+    "infographic show",
+    "sketch animation",
+    "doodle animation",
 )
 STOPWORDS = {
     "the", "and", "for", "with", "that", "this", "from", "about", "into", "over",
@@ -238,6 +251,34 @@ def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8, m
             if vid not in seen_set:
                 seen_set.add(vid)
                 seen_ids.append(vid)
+
+    # Dedicated 6-month Shorts saturation API request so recent Shorts aren't crowded out by old hits
+    published_after = (
+        datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=min(180, max(1, int(max_age_days))))
+    ).strftime("%Y-%m-%dT%H:%M:%SZ")
+    sr_recent = yt_get(
+        "search",
+        {
+            "part": "snippet",
+            "q": f"{query_list[0]} shorts",
+            "type": "video",
+            "videoDuration": "short",
+            "publishedAfter": published_after,
+            "maxResults": min(max(1, max_results), 25),
+            "order": "relevance",
+            "key": api_key,
+        },
+    )
+    recent_ids = [
+        item["id"]["videoId"]
+        for item in sr_recent.get("items", [])
+        if isinstance(item.get("id"), dict) and item["id"].get("videoId")
+    ]
+    per_query_counts[f"{query_list[0]} [recent_6m_shorts]"] = len(recent_ids)
+    for vid in recent_ids:
+        if vid not in seen_set:
+            seen_set.add(vid)
+            seen_ids.append(vid)
 
     if not seen_ids:
         return {

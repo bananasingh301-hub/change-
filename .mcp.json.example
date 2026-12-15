@@ -1,0 +1,29 @@
+{
+  "mcpServers": {
+    "text_to_speech": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-tts"],
+      "env": {
+        "GEMINI_API_KEY": "${GEMINI_API_KEY}",
+        "TTS_MODEL": "gemini-2.5-flash-preview-tts"
+      },
+      "description": "Multi-voice TTS generator for Stage 3 (Puck narrator + Charon/Fenrir/Kore/Aoede character voices)"
+    },
+    "google_flow": {
+      "command": "node",
+      "args": ["path/to/google-flow-mcp/index.js"],
+      "env": {
+        "GOOGLE_FLOW_SESSION": "${GOOGLE_FLOW_SESSION}"
+      },
+      "description": "Google Flow image & sprite-sheet generator for Stage 6 (Batch 1 independent plates/sheets + Batch 2 reference-chained SPRITE_SHEETs)"
+    },
+    "youtube": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-youtube"],
+      "env": {
+        "YOUTUBE_API_KEY": "${YOUTUBE_API_KEY}"
+      },
+      "description": "Optional fallback search MCP for Stage 1 saturation research when youtube_research.py returns no_api_key"
+    }
+  }
+}

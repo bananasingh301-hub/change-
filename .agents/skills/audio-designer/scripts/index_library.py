@@ -17,6 +17,7 @@ import json
 import os
 import re
 import subprocess
+from pathlib import Path
 
 import soundfile as sf
 
@@ -171,8 +172,6 @@ def infer_type(root_kind, subfolder, tokens, dur, stem_low=""):
         if dur < 20.0 or is_heartbeat_sfx:
             return "sfx"
         return "music"
-    if root_kind in ("sfx", "ambience"):
-        return root_kind
     if sub == "ambience":
         return "ambience"
     if sub == "ambience_and_story":
@@ -181,6 +180,8 @@ def infer_type(root_kind, subfolder, tokens, dur, stem_low=""):
         return "sfx"
     if dur >= 15.0 and (tokens & {"cicadas", "rain", "wind", "fire", "ambient"}):
         return "ambience"
+    if root_kind in ("sfx", "ambience"):
+        return root_kind
     return "sfx"
 
 
@@ -257,25 +258,38 @@ def make_id(rel_path, used_ids):
 
 
 def collect_audio_files(lib_dir, extra_dirs):
-    """Collect (rel_path, abs_path, root_kind, subfolder) tuples sorted deterministically."""
+    """Collect (rel_path, abs_path, root_kind, subfolder) tuples sorted deterministically across all subfolders."""
     found = []
     seen_abs = set()
-    repo_root = os.path.dirname(os.path.abspath(lib_dir))
+    lib_path = Path(lib_dir).resolve()
+    repo_root = lib_path.parent
 
-    for kind in ("sfx", "music", "ambience"):
-        sub = os.path.join(lib_dir, kind)
-        if not os.path.isdir(sub):
-            continue
-        for dp, _, fns in os.walk(sub):
-            for fn in sorted(fns):
-                if os.path.splitext(fn)[1].lower() not in AUDIO_EXTS:
-                    continue
-                ap = os.path.abspath(os.path.join(dp, fn))
-                if ap in seen_abs:
-                    continue
-                seen_abs.add(ap)
-                rel = os.path.relpath(ap, repo_root).replace("\\", "/")
-                found.append((rel, ap, kind, kind))
+    def _infer_root_kind(sub_name: str):
+        s = sub_name.lower()
+        if s == "music":
+            return "music"
+        if s in ("ambience", "ambience_and_story"):
+            return "ambience"
+        if s in ("foley", "impacts", "ui", "vocals", "whooshes", "sfx"):
+            return "sfx"
+        return None
+
+    if lib_path.is_dir():
+        for p in sorted(lib_path.rglob("*"), key=lambda x: str(x).lower()):
+            if not p.is_file() or p.suffix.lower() not in AUDIO_EXTS:
+                continue
+            ap = os.path.abspath(str(p))
+            if ap in seen_abs:
+                continue
+            seen_abs.add(ap)
+            rel_to_lib = p.resolve().relative_to(lib_path)
+            subfolder = rel_to_lib.parts[0] if len(rel_to_lib.parts) > 1 else ""
+            root_kind = _infer_root_kind(subfolder)
+            try:
+                rel = os.path.relpath(ap, str(repo_root)).replace("\\", "/")
+            except ValueError:
+                rel = os.path.relpath(ap, str(lib_path)).replace("\\", "/")
+            found.append((rel, ap, root_kind, subfolder))
 
     for ed in extra_dirs:
         if not os.path.isdir(ed):
@@ -288,7 +302,10 @@ def collect_audio_files(lib_dir, extra_dirs):
                 if ap in seen_abs:
                     continue
                 seen_abs.add(ap)
-                rel = os.path.relpath(ap, repo_root).replace("\\", "/")
+                try:
+                    rel = os.path.relpath(ap, str(repo_root)).replace("\\", "/")
+                except ValueError:
+                    rel = os.path.relpath(ap, os.path.abspath(ed)).replace("\\", "/")
                 rel_to_ed = os.path.relpath(dp, ed).replace("\\", "/")
                 subfolder = rel_to_ed.split("/")[0] if rel_to_ed != "." else os.path.basename(ed)
                 found.append((rel, ap, None, subfolder))
@@ -300,8 +317,9 @@ def collect_audio_files(lib_dir, extra_dirs):
 def index_library(lib_dir="audio_library", extra_dirs=None):
     lib_abs = os.path.abspath(lib_dir)
     os.makedirs(lib_abs, exist_ok=True)
-    for kind in ("sfx", "music", "ambience"):
-        os.makedirs(os.path.join(lib_abs, kind), exist_ok=True)
+    if not any(p.is_dir() and p.name != "licenses" for p in Path(lib_abs).iterdir()):
+        for kind in ("sfx", "music", "ambience"):
+            os.makedirs(os.path.join(lib_abs, kind), exist_ok=True)
 
     if extra_dirs is None:
         default_extra = os.path.join(os.path.dirname(lib_abs), "sound_design")

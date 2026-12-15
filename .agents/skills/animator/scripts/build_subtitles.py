@@ -70,7 +70,6 @@ def build_cues(
     if not words:
         return []
     size_frac = 0.050 if portrait else 0.048
-    y_pos = 0.74 if portrait else 0.87
     windows = scene_windows or []
 
     chunks: list[list[dict]] = []
@@ -144,13 +143,12 @@ def build_cues(
             end = round(min(end, s1 - 0.01), 3)
             start = min(start, max(s0, end - 0.04))
         start = round(start, 3)
-        cues.append({
+        cue = {
             "start": start,
             "end": end,
             "text": " ".join(x["word"] for x in ch),
             "style": "normal",
             "size_frac": size_frac,
-            "y": y_pos,
             "words": [
                 {
                     "word": x["word"],
@@ -159,7 +157,11 @@ def build_cues(
                 }
                 for x in ch
             ],
-        })
+        }
+        explicit_y = next((x.get("y") for x in ch if x.get("y") is not None), None)
+        if explicit_y is not None:
+            cue["y"] = float(explicit_y)
+        cues.append(cue)
     return cues
 
 

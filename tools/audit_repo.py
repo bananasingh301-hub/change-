@@ -3,6 +3,7 @@
 from pathlib import Path
 import py_compile
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,28 @@ for pyf in sorted(ROOT.rglob("*.py")):
     except py_compile.PyCompileError as exc:
         FAILS.append(f"[SYNTAX ERROR] {pyf.relative_to(ROOT)}: {exc}")
 
+SMOKE_CLIS = [
+    ".agents/skills/animator/scripts/asset_qc.py",
+    ".agents/skills/animator/scripts/validate_blueprint.py",
+    ".agents/skills/animator/scripts/render.py",
+    ".agents/skills/animator/scripts/spatial_engine.py",
+    ".agents/skills/animator/scripts/build_subtitles.py",
+    ".agents/skills/animator/scripts/qa_sheets.py",
+    ".agents/skills/animator/scripts/animlib.py",
+    ".agents/skills/audio-designer/scripts/index_library.py",
+    ".agents/skills/audio-designer/scripts/mix_audio.py",
+    ".agents/skills/topic-selector/scripts/youtube_research.py",
+    "tools/merge_vo.py",
+    "tools/run_whisper.py",
+]
+for rel in SMOKE_CLIS:
+    p = ROOT / rel
+    if p.exists():
+        res = subprocess.run([sys.executable, str(p), "--help"], capture_output=True, text=True)
+        if res.returncode != 0:
+            lines = (res.stderr or res.stdout).strip().splitlines()
+            FAILS.append(f"[IMPORT/CLI FAIL] {rel}: {lines[-1] if lines else f'exit {res.returncode}'}")
+
 MUST_NOT_EXIST = [
     "ANTIGRAVITY_RUNNER.md",
     ".agents/skills/animator/scripts/fx_and_lint_patches.py",
@@ -74,8 +97,9 @@ for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
         FAILS.append(f"[MISSING DOC] {rel}")
         continue
     txt = p.read_text(encoding="utf-8", errors="ignore")
+    norm_txt = re.sub(r"[`*_]", "", txt)
     for s in syms:
-        if s not in txt:
+        if s not in txt and s not in norm_txt:
             FAILS.append(f"[DOC DRIFT] {rel} missing '{s}'")
 
 REQUIRED_SYMBOLS = {
@@ -114,6 +138,7 @@ REQUIRED_SYMBOLS = {
         "eval_sprite_sheet_actor",
         "resolve_camera_keys",
         "discover_head_siblings",
+        "iter_scene_panels",
         "smoke_wipe",
         '"SPRITE_SHEET"',
     ],
@@ -140,12 +165,13 @@ REQUIRED_SYMBOLS = {
         "detect_cropped_bottom",
         "_has_lipsync_variants",
         "_validate_speaking_windows",
-        "_iter_scene_panels",
+        "iter_scene_panels",
         "split_screen",
         "smoke_wipe",
         "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/qa_sheets.py": [
+        "iter_scene_panels",
         '"SPRITE_SHEET"',
     ],
 }

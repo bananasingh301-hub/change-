@@ -103,18 +103,30 @@ def solve_scene(
     neck_anchors: dict | None = None,
     canvas_w: int = 1080,
     canvas_h: int = 1920,
+    sprites_meta: dict | None = None,
+    plates_meta: dict | None = None,
+    root_portrait: bool | None = None,
+    panel_y_offset: float = 0.0,
+    panel_y_scale: float = 1.0,
+    is_split_bottom: bool = False,
 ) -> dict:
+    eff_root_portrait = portrait if root_portrait is None else bool(root_portrait)
+
     # Native 2-way split_screen panel solving
     if isinstance(scene.get("split_screen"), dict):
         ss = scene["split_screen"]
-        orient = str(ss.get("orientation", "horizontal" if portrait else "vertical")).lower()
+        orient = str(ss.get("orientation", "horizontal" if eff_root_portrait else "vertical")).lower()
         ratio = float(max(0.25, min(0.75, float(ss.get("ratio", 0.5)))))
         if orient == "vertical":
             w_a, w_b = max(16, int(round(canvas_w * ratio))), max(16, canvas_w - int(round(canvas_w * ratio)))
             h_a, h_b = canvas_h, canvas_h
+            y_off_a, y_sc_a, bot_a = 0.0, 1.0, False
+            y_off_b, y_sc_b, bot_b = 0.0, 1.0, False
         else:
             w_a, w_b = canvas_w, canvas_w
             h_a, h_b = max(16, int(round(canvas_h * ratio))), max(16, canvas_h - int(round(canvas_h * ratio)))
+            y_off_a, y_sc_a, bot_a = 0.0, ratio, False
+            y_off_b, y_sc_b, bot_b = ratio, 1.0 - ratio, True
 
         p_a = ss.get("top") or ss.get("left") or ((ss.get("panels") or [None])[0])
         p_b = ss.get("bottom") or ss.get("right") or ((ss.get("panels") or [None, None])[1] if len(ss.get("panels") or []) > 1 else None)
@@ -124,12 +136,16 @@ def solve_scene(
             pa_copy.setdefault("id", f"{scene.get('id', 's')}_panel_a")
             out_panels["top" if orient != "vertical" else "left"] = solve_scene(
                 pa_copy, assets_dir, portrait=(h_a > w_a), neck_anchors=neck_anchors, canvas_w=w_a, canvas_h=h_a,
+                sprites_meta=sprites_meta, plates_meta=plates_meta, root_portrait=eff_root_portrait,
+                panel_y_offset=y_off_a, panel_y_scale=y_sc_a, is_split_bottom=bot_a,
             )
         if isinstance(p_b, dict):
             pb_copy = dict(p_b)
             pb_copy.setdefault("id", f"{scene.get('id', 's')}_panel_b")
             out_panels["bottom" if orient != "vertical" else "right"] = solve_scene(
                 pb_copy, assets_dir, portrait=(h_b > w_b), neck_anchors=neck_anchors, canvas_w=w_b, canvas_h=h_b,
+                sprites_meta=sprites_meta, plates_meta=plates_meta, root_portrait=eff_root_portrait,
+                panel_y_offset=y_off_b, panel_y_scale=y_sc_b, is_split_bottom=bot_b,
             )
         return {
             "scene_id": scene.get("id", "split"),
@@ -138,8 +154,14 @@ def solve_scene(
 
     plate_ref = scene.get("plate", "")
     plate_id = plate_ref if isinstance(plate_ref, str) else ""
-    plate_path = os.path.join(assets_dir, "plates", f"{plate_id}.png") if plate_id else ""
-    default_gy = 0.78 if portrait else 0.82
+    plate_rel = ((plates_meta or {}).get(plate_id) or {}).get("path") if plate_id else ""
+    plate_cands = []
+    if plate_rel:
+        plate_cands.append(plate_rel if os.path.isabs(plate_rel) else os.path.join(assets_dir, plate_rel))
+    if plate_id:
+        plate_cands.append(os.path.join(assets_dir, "plates", f"{plate_id}.png"))
+    plate_path = next((p for p in plate_cands if p and os.path.exists(p)), "")
+    default_gy = 0.78 if eff_root_portrait else 0.82
     if plate_path and os.path.exists(plate_path):
         plate_rgb = read_rgb(plate_path)
         ground_y = detect_ground_y(plate_rgb, default_y=default_gy, portrait=portrait)
@@ -166,9 +188,14 @@ def solve_scene(
             or ((a.get("walk_sprites") or [""])[0])
             or ""
         )
-        spr_path = os.path.join(assets_dir, "keyed", f"{spr_name}.png")
-        if not os.path.exists(spr_path):
-            spr_path = os.path.join(assets_dir, "sprites", f"{spr_name}.png")
+        sp_meta_entry = (sprites_meta or {}).get(spr_name) or {}
+        sp_meta_rel = sp_meta_entry.get("path") or ""
+        spr_cands = []
+        if sp_meta_rel:
+            spr_cands.append(sp_meta_rel if os.path.isabs(sp_meta_rel) else os.path.join(assets_dir, sp_meta_rel))
+        spr_cands.append(os.path.join(assets_dir, "keyed", f"{spr_name}.png"))
+        spr_cands.append(os.path.join(assets_dir, "sprites", f"{spr_name}.png"))
+        spr_path = next((p for p in spr_cands if p and os.path.exists(p)), spr_cands[-1])
         smeta = measure_sprite_meta(
             spr_path,
             hinge_edge=hinge,
@@ -245,7 +272,7 @@ def solve_scene(
             else:
                 wy = interact_target["wy"]
         elif airborne:
-            wy = 0.44 if portrait else 0.42
+            wy = 0.44 if eff_root_portrait else 0.42
         elif hinge in ("left", "right"):
             wy = round(ground_y - 0.20, 3)
         else:
@@ -254,7 +281,12 @@ def solve_scene(
         if not a.get("attach_to") and "wy" not in a and interact_target is None and not is_cropped:
             ay = float(anchor[1])
             top_margin = 0.04
-            sub_safe_y = 0.68 if portrait else 0.79
+            if is_split_bottom and eff_root_portrait:
+                sub_safe_y = max(0.15, (0.74 - panel_y_offset) / max(panel_y_scale, 1e-6))
+            elif panel_y_scale < 1.0 and eff_root_portrait:
+                sub_safe_y = min(0.92, (0.68 - panel_y_offset) / max(panel_y_scale, 1e-6))
+            else:
+                sub_safe_y = 0.68 if eff_root_portrait else 0.79
             if airborne:
                 min_wy = top_margin + ay * est_wh
                 max_wy = sub_safe_y - (1.0 - ay) * est_wh
@@ -273,7 +305,7 @@ def solve_scene(
             "wy": round(wy, 3),
             "anchor": anchor,
             "airborne": airborne,
-            "layer": a.get("layer", 2 if (airborne or role == "character" or interact_target is not None) else 1),
+            "layer": a.get("layer", 2 if (airborne or role == "character_head" or interact_target is not None) else 1),
         }
         if is_cropped:
             solved_entry["framing"] = framing or "thigh_up"
@@ -371,8 +403,15 @@ def main():
         with open(neck_path, "r", encoding="utf-8") as nf:
             neck_anchors = json.load(nf)
 
+    sbp_assets = sbp.get("assets") or {}
+    sprites_meta = sbp_assets.get("sprites") or {}
+    plates_meta = sbp_assets.get("plates") or {}
+
     seeds = [
-        solve_scene(s, args.assets_dir, portrait=portrait, neck_anchors=neck_anchors, canvas_w=w, canvas_h=h)
+        solve_scene(
+            s, args.assets_dir, portrait=portrait, neck_anchors=neck_anchors, canvas_w=w, canvas_h=h,
+            sprites_meta=sprites_meta, plates_meta=plates_meta, root_portrait=portrait,
+        )
         for s in sbp.get("scenes", [])
     ]
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)

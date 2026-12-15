@@ -61,6 +61,12 @@ def _resolve_audio_path(path):
         cb, ce = os.path.splitext(c)
         if cb.endswith(" "):
             cands.append(cb.rstrip() + ce)
+    for c in list(cands) + [p]:
+        d_c, f_c = os.path.split(c)
+        if "-" in f_c:
+            cands.append(os.path.join(d_c, f_c.replace("-", "_")))
+        if "_" in f_c:
+            cands.append(os.path.join(d_c, f_c.replace("_", "-")))
     for c in cands:
         if os.path.exists(c):
             return c
@@ -93,20 +99,24 @@ def load(path):
 
 
 def active_rms_db(x):
-    """RMS (dB) over the active frames only, so silence does not drag the level down."""
+    """Stereo-power RMS (dB) over the active frames only, matching music_under_vo_db_rel_vo math."""
     if len(x) == 0:
         return -60.0
-    mono = x.mean(axis=1)
+    x64 = x.astype(np.float64)
+    if x64.ndim == 1:
+        x64 = x64[:, None]
     hop = int(0.05 * SR)
-    n = len(mono) // hop
+    n = len(x64) // hop
     if n == 0:
-        return 20 * math.log10(np.sqrt((mono ** 2).mean()) + 1e-9)
-    p = (mono[: n * hop].reshape(n, hop) ** 2).mean(axis=1) + 1e-12
-    db = 10 * np.log10(p)
-    sel = p[db > db.max() - 35]
+        rms = float(np.sqrt(np.mean(x64 ** 2)))
+        return float(20.0 * math.log10(rms + 1e-9))
+    frames = x64[: n * hop].reshape(n, hop, x64.shape[1])
+    p = np.mean(frames ** 2, axis=(1, 2)) + 1e-12
+    db = 10.0 * np.log10(p)
+    sel = p[db > db.max() - 35.0]
     if len(sel) == 0:
         return -60.0
-    return float(10 * np.log10(sel.mean()))
+    return float(10.0 * np.log10(sel.mean()))
 
 
 def hp(x, f, order=2):
@@ -361,19 +371,61 @@ def master(pre, out, tp=TARGET_TP):
     }
 
 
+def check_manifest_assets(manifest_path: str = "audio_library/manifest.json", plan_path: str | None = None) -> list[str]:
+    """Return missing audio file descriptors from audio_library/manifest.json (and optional audio_plan.json)."""
+    missing = []
+    if os.path.isfile(manifest_path):
+        with open(manifest_path, "r", encoding="utf-8-sig") as f:
+            entries = json.load(f)
+        if isinstance(entries, list):
+            for e in entries:
+                if not isinstance(e, dict):
+                    continue
+                fpath = e.get("path")
+                if not fpath or not os.path.exists(_resolve_audio_path(fpath)):
+                    missing.append(f"manifest:{e.get('id', '?')}: {fpath}")
+    else:
+        missing.append(f"manifest: missing {manifest_path}")
+
+    if plan_path and os.path.isfile(plan_path):
+        with open(plan_path, "r", encoding="utf-8") as f:
+            plan = json.load(f)
+        for grp_name in ("music", "ambience", "sfx"):
+            for it in (plan.get(grp_name) or []):
+                fpath = it.get("file") if isinstance(it, dict) else None
+                if not fpath or not os.path.exists(_resolve_audio_path(fpath)):
+                    missing.append(f"{grp_name}: {fpath}")
+    return missing
+
+
 # ---------- main ----------
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("plan")
+    ap.add_argument("plan", nargs="?", help="path to audio_plan.json")
     ap.add_argument("--vo", help="voiceover wav (overrides plan meta.vo_path)")
     ap.add_argument("--out", default="final_audio.wav")
     ap.add_argument("--premaster", default=None, help="optional path to keep premaster WAV (defaults to temporary directory)")
     ap.add_argument("--no-vo-process", action="store_true", help="skip 80 Hz high-pass + 3:1 compression")
     ap.add_argument("--allow-vo-only", action="store_true", help="allow rendering even if music or sfx lists are empty")
+    ap.add_argument("--check-assets", action="store_true", help="preflight check: list missing audio_library/ files from manifest.json and exit")
+    ap.add_argument("--manifest", default="audio_library/manifest.json", help="manifest.json path for --check-assets")
     ap.add_argument("--video")
     ap.add_argument("--out-video", default="final.mp4")
     ap.add_argument("--tp", type=float, default=TARGET_TP, help="loudnorm target true peak dBTP")
     a = ap.parse_args()
+
+    if a.check_assets:
+        missing = check_manifest_assets(a.manifest, a.plan)
+        if missing:
+            print("MISSING AUDIO ASSETS:")
+            for m in missing:
+                print(" -", m)
+            sys.exit(1)
+        print(f"All audio assets verified present ({a.manifest}).")
+        return
+
+    if not a.plan:
+        ap.error("the following arguments are required: plan (unless --check-assets is passed)")
 
     with open(a.plan, "r", encoding="utf-8") as f:
         plan = json.load(f)
@@ -420,6 +472,12 @@ def main():
 
     vo_rms_db = active_rms_db(vo)
     vo_peak = float(np.abs(vo).max())
+    vo_thresh = 10.0 ** (-45.0 / 20.0)
+    active_samples = np.flatnonzero(np.abs(vo).max(axis=1) > vo_thresh)
+    if len(active_samples) > 0:
+        vo_trailing_silence_s = max(0.0, (len(vo) - int(active_samples[-1]) - 1) / float(SR))
+    else:
+        vo_trailing_silence_s = len(vo) / float(SR)
     ends = [m["end"] for m in plan.get("music", [])] + [x["end"] for x in plan.get("ambience", [])]
     runtime = max([len(vo) / SR, meta.get("runtime_s", 0) + meta.get("tail_s", 0)] + ends)
     n = max(1, int(round(runtime * SR)))
@@ -451,19 +509,23 @@ def main():
     music_items = plan.get("music") or []
     first_m = music_items[0] if music_items else {}
     tail_s = round(float(meta.get("tail_s", 0.20 if meta.get("format") == "A" else 0.0)), 3)
+    vo_tail_ok = vo_trailing_silence_s <= 0.25 + 1e-6
     result.update({
         "open_db": float(first_m.get("open_db", -8.0)) if music_items else None,
         "bed_db": float(first_m.get("bed_db", -11.5)) if music_items else None,
         "eq_dip_db": float(first_m.get("eq_dip_db", -2.8)) if music_items else None,
         "tail_s": tail_s,
-        "tail_ok": (tail_s <= 0.25 + 1e-6) if meta.get("format") == "A" else True,
+        "vo_trailing_silence_s": round(vo_trailing_silence_s, 3),
+        "tail_ok": (tail_s <= 0.25 + 1e-6 and vo_tail_ok) if meta.get("format") == "A" else True,
         "sfx_count": len(plan.get("sfx", [])),
         "silence_drops": len(plan.get("silence_drops", [])),
         "premaster_peak": round(peak, 3),
         "duration_s": round(runtime, 2),
     })
-    if meta.get("format") == "A" and tail_s > 0.25 + 1e-6:
-        raise ValueError(f"Format A outro tail_s={tail_s:.2f}s exceeds hard 0.25s cap")
+    if meta.get("format") == "A" and (tail_s > 0.25 + 1e-6 or not vo_tail_ok):
+        raise ValueError(
+            f"Format A outro tail exceeds hard 0.25s cap (tail_s={tail_s:.2f}s, vo_trailing_silence_s={vo_trailing_silence_s:.2f}s)"
+        )
 
     creds = []
     for grp in ("music", "sfx", "ambience"):
@@ -481,7 +543,7 @@ def main():
 
     if a.video:
         r = run(["ffmpeg", "-y", "-v", "error", "-i", a.video, "-i", a.out, "-map", "0:v", "-map", "1:a",
-                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", a.out_video])
+                 "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", a.out_video])
         if r.returncode:
             sys.exit(r.stderr)
         print("muxed ->", a.out_video)

@@ -42,7 +42,12 @@ def _alpha_blend_rgba(
     a = (patch[:, :, 3:4].astype(np.float32) / 255.0) * float(alpha_mul)
     dst = canvas_rgb[dy0:dy0 + (sy1 - sy0), dx0:dx0 + (sx1 - sx0)].astype(np.float32)
     src = patch[:, :, :3].astype(np.float32)
-    if premultiplied:
+    if dst.shape[2] == 4:
+        dst_a = dst[:, :, 3:4] / 255.0
+        out_rgb = (src * float(alpha_mul) if premultiplied else src * a) + dst[:, :, :3] * (1.0 - a)
+        out_a = (a + dst_a * (1.0 - a)) * 255.0
+        out = np.concatenate([out_rgb, out_a], axis=-1)
+    elif premultiplied:
         out = src * float(alpha_mul) + dst * (1.0 - a)
     else:
         out = src * a + dst * (1.0 - a)
@@ -128,6 +133,8 @@ def composite_directional_shadow(
     cast = cv2.warpPerspective(alpha, M, (W, H))
     cast = cv2.GaussianBlur(cast, (0, 0), 7.0) * float(opacity)
 
+    if canvas_rgb.ndim < 3 or canvas_rgb.shape[2] != 3:
+        return canvas_rgb
     total_shadow = np.clip(np.maximum(ao_mask, cast), 0.0, 0.55)[:, :, None]
     canvas_rgb[:] = np.clip(canvas_rgb.astype(np.float32) * (1.0 - total_shadow), 0, 255).astype(np.uint8)
     return canvas_rgb
@@ -438,6 +445,7 @@ def render_articulated_fullbody(
     stride_hz: float = 2.6,
     hip_frac: float = 0.56,
     flip: bool = False,
+    draw_shadow: bool = True,
 ) -> tuple[int, int, int, int]:
     """
     Renders a grounded premultiplied full-body character and returns its rendered screen rect (x0, y0, w, h)
@@ -452,7 +460,8 @@ def render_articulated_fullbody(
         spr = cv2.flip(spr, 1)
     h, w = spr.shape[:2]
 
-    composite_directional_shadow(canvas_rgb, spr, cx, cy_feet)
+    if draw_shadow:
+        composite_directional_shadow(canvas_rgb, spr, cx, cy_feet)
 
     if mode == "standing_alive":
         _, sx, sy = eval_grounded_breathing(t)

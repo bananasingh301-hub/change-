@@ -162,7 +162,11 @@ def draw_target_reticle(canvas, spec, local_t, actors_map, sprites_meta, cam_lay
     lock_u = ease_out_back(c01(tau / 0.22))
     fade = c01((t1 - local_t) / 0.12) if (t1 - local_t) < 0.12 else 1.0
 
-    aid = spec.get("actor_id")
+    aid = (
+        spec.get("actor_id")
+        or spec.get("target")
+        or (spec.get("attach_to", {}).get("id") if isinstance(spec.get("attach_to"), dict) else None)
+    )
     if aid and aid in actors_map:
         a = actors_map[aid]
         st = eval_actor(a, local_t, actors_map, sprites_meta, H, W=W)

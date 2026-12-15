@@ -50,6 +50,7 @@ from animlib import (
     draw_trail,
     eval_actor,
     hex2rgb,
+    iter_scene_panels,
     iter_subtitles,
     normalize_camera,
     premult,
@@ -169,14 +170,13 @@ def _resolve_lipsync_sprite(
     if not is_speaking:
         return base_sname
 
-    if any(base_sname.endswith("_" + g) for g in _LOCKED_GAG_SUFFIXES):
-        return base_sname
-
     explicit_mouths = [m for m in (actor.get("mouth_sprites") or []) if m in sprites]
     if explicit_mouths:
         cycle = explicit_mouths
         closed_sp = siblings.get("neutral") or explicit_mouths[0]
     else:
+        if any(base_sname.endswith("_" + g) for g in _LOCKED_GAG_SUFFIXES):
+            return base_sname
         cycle = [s for s in (siblings.get("mid"), siblings.get("wide"), siblings.get("mid"), siblings.get("neutral")) if s]
         closed_sp = siblings.get("neutral") or base_sname
 
@@ -331,22 +331,33 @@ def load_assets(bp, assets_dir):
 def resolve_disint_sprites(bp):
     formed, resolved = {}, {}
     for s in bp.get("scenes", []):
-        smap = {}
-        for a in s.get("actors", []):
-            cls = a.get("class")
-            if cls in ("FORMATION_ENTER", "FORMATION_DROP", "PROP_REACT") and a.get("sprite"):
-                formed[a["id"]] = a["sprite"]
-            elif cls == "POSE_SEQUENCE":
-                psname = a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite"))
-                if psname:
-                    formed.setdefault(a["id"], psname)
-            elif cls == "STATIC_WORLD" and a.get("sprite"):
-                formed.setdefault(a["id"], a["sprite"])
-            elif cls == "DISINTEGRATE":
-                sname = a.get("sprite") or formed.get(a["id"])
-                if sname:
-                    smap[a["id"]] = sname
-        resolved[s["id"]] = smap
+        sid = s["id"]
+        scene_smap = {}
+        is_split = isinstance(s.get("split_screen"), dict)
+        for p_idx, (p_sid, panel) in enumerate(iter_scene_panels(s, sid)):
+            p_smap = {}
+            for a in (panel.get("actors") or []):
+                cls = a.get("class")
+                if cls in ("FORMATION_ENTER", "FORMATION_DROP", "PROP_REACT") and a.get("sprite"):
+                    formed[a["id"]] = a["sprite"]
+                elif cls == "POSE_SEQUENCE":
+                    psname = a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite"))
+                    if psname:
+                        formed.setdefault(a["id"], psname)
+                elif cls == "STATIC_WORLD" and a.get("sprite"):
+                    formed.setdefault(a["id"], a["sprite"])
+                elif cls == "DISINTEGRATE":
+                    sname = a.get("sprite") or formed.get(a["id"])
+                    if sname:
+                        p_smap[a["id"]] = sname
+                        scene_smap[a["id"]] = sname
+            if is_split:
+                resolved[p_sid] = p_smap
+                if panel.get("id"):
+                    resolved[panel["id"]] = p_smap
+                if p_idx < 2:
+                    resolved[f"{sid}_panel_{'a' if p_idx == 0 else 'b'}"] = p_smap
+        resolved[sid] = scene_smap
     return resolved
 
 
@@ -411,7 +422,9 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
         simg = sub_cache[cache_key]
         sh, sw = simg.shape[:2]
         out_img, ax, ay = xform(simg, sw * sc, sh * sc, [0.5, 0.5])
-        cx, cy = sub.get("pos") or [0.5, sub.get("y", default_y)]
+        cue_y = sub.get("y")
+        y_pos = float(cue_y) if cue_y is not None else default_y
+        cx, cy = sub.get("pos") or [0.5, y_pos]
         blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
 
@@ -496,7 +509,19 @@ def _dispatch_post_fx(canvas, fx_list, local_t, global_t, dur, eff_font, sprites
         elif kind == "spinning_clock":
             draw_spinning_clock(canvas, f, local_t, W, H)
         elif kind == "target_reticle":
-            draw_target_reticle(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H)
+            tgt_id = (
+                f.get("actor_id")
+                or f.get("target")
+                or (f.get("attach_to", {}).get("id") if isinstance(f.get("attach_to"), dict) else None)
+            )
+            tgt_actor = actors_map.get(tgt_id) if tgt_id else None
+            tgt_att = (tgt_actor or {}).get("attach_to")
+            if isinstance(tgt_att, dict) and tgt_att.get("id") in actors_map and tgt_att.get("lock_camera", True):
+                tgt_layer = int(actors_map[tgt_att["id"]].get("layer", 1))
+            else:
+                tgt_layer = int((tgt_actor or {}).get("layer", 1))
+            reticle_cam = cam1 if tgt_layer == 1 else cam2
+            draw_target_reticle(canvas, f, local_t, actors_map, sprites_meta, reticle_cam, W, H)
         elif kind == "fire_aura":
             draw_fire_aura(canvas, f, local_t, W, H, seed=seed + idx)
         elif kind == "rain":
@@ -561,22 +586,58 @@ def render_split_screen_frame(
             canvas[y0 : min(H, y0 + div_px), :] = div_col
         off_b = (0.0, float(h1))
 
-    # Merge both panels' live rendered rects into full-frame coordinates & synthesize screen-space actors_map
-    merged_rects = dict(rect_a)
+    # Merge both panels' live rendered rects into full-frame coordinates & preserve actor metadata without ID clobbering
+    pk_a = "left" if orient == "vertical" else "top"
+    pk_b = "right" if orient == "vertical" else "bottom"
+    panel_rects: dict[tuple[str, str], tuple] = {}
+    for aid_a, r_a in rect_a.items():
+        panel_rects[(pk_a, aid_a)] = r_a
     for aid_b, (rx, ry, rw, rh, sm) in rect_b.items():
-        merged_rects[aid_b] = (rx + off_b[0], ry + off_b[1], rw, rh, sm)
+        panel_rects[(pk_b, aid_b)] = (rx + off_b[0], ry + off_b[1], rw, rh, sm)
 
+    panel_actor_lookup = {
+        (pk_a, a.get("id")): a for a in (p_a.get("actors") or []) if isinstance(a, dict) and a.get("id")
+    }
+    panel_actor_lookup.update({
+        (pk_b, a.get("id")): a for a in (p_b.get("actors") or []) if isinstance(a, dict) and a.get("id")
+    })
+    dup_aids = set(rect_a.keys()).intersection(rect_b.keys())
+
+    merged_rects = {}
     merged_actors_map = {}
-    for aid_m, (rx, ry, rw, rh, sm) in merged_rects.items():
-        merged_actors_map[aid_m] = {
+    for (pkey, aid_m), (rx, ry, rw, rh, sm) in panel_rects.items():
+        orig_a = panel_actor_lookup.get((pkey, aid_m)) or {}
+        orig_role = orig_a.get("role", "")
+        orig_sprite = orig_a.get("sprite") or ((orig_a.get("poses") or [{}])[0].get("sprite") if orig_a.get("poses") else None)
+        orig_anc = list(
+            orig_a.get("anchor")
+            or sm.get("chin_anchor")
+            or sm.get("anchor")
+            or ([0.5, 0.96] if orig_role == "character_head" else [0.5, 1.0])
+        )
+        orig_layer = int(orig_a.get("layer", 2 if orig_role == "character_head" else 1))
+        entry_actor = {
             "id": aid_m,
             "class": "STATIC_WORLD",
-            "wx": (rx + rw * 0.5) / max(float(W), 1.0),
-            "wy": (ry + rh) / max(float(H), 1.0),
+            "wx": (rx + rw * float(orig_anc[0])) / max(float(W), 1.0),
+            "wy": (ry + rh * float(orig_anc[1])) / max(float(H), 1.0),
             "world_h": rh / max(float(H), 1.0),
             "scale": 1.0,
-            "anchor": [0.5, 1.0],
+            "anchor": orig_anc,
+            "layer": orig_layer,
         }
+        if orig_role:
+            entry_actor["role"] = orig_role
+        if orig_sprite:
+            entry_actor["sprite"] = orig_sprite
+
+        if aid_m in dup_aids:
+            pref_id = f"{pkey}:{aid_m}"
+            merged_rects[pref_id] = (rx, ry, rw, rh, sm)
+            merged_actors_map[pref_id] = {**entry_actor, "id": pref_id}
+        else:
+            merged_rects[aid_m] = (rx, ry, rw, rh, sm)
+            merged_actors_map[aid_m] = entry_actor
 
     local_t = max(0.0, global_t - win["vstart"])
     dur = max(win["vend"] - win["vstart"], 1e-3)
@@ -700,7 +761,9 @@ def render_scene_frame(
             role_live = a.get("role", "")
             att_live = a.get("attach_to")
             is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
-            has_speaking_cfg = bool(a.get("speaking_windows")) or (bool(a.get("speaking", False)) and not is_head_live)
+            is_sprite_sheet = (a.get("class") == "SPRITE_SHEET")
+            wants_speak = bool(a.get("speaking", False)) or bool(a.get("is_speaking", False))
+            has_speaking_cfg = bool(a.get("speaking_windows")) or (wants_speak and not is_head_live)
             ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
 
             # Strict speaking_windows enforcement on character_head actors (never leak narrator audio onto lips)
@@ -709,13 +772,13 @@ def render_scene_frame(
             elif is_head_live:
                 is_speaking = False
             else:
-                is_speaking = bool(a.get("speaking", False))
+                is_speaking = wants_speak
 
             sname = st.get("sprite_override") or a.get("sprite") or resolved_disint.get(scene["id"], {}).get(a["id"])
             if not sname or sname not in sprites:
                 continue
 
-            if (is_head_live or has_speaking_cfg) and not a.get("static", False):
+            if (is_head_live or (has_speaking_cfg and not is_sprite_sheet)) and not a.get("static", False):
                 sname = _resolve_lipsync_sprite(
                     sname, a, is_speaking, local_t, global_t, ph_id, sprites, word_intervals or [],
                 )
@@ -736,10 +799,43 @@ def render_scene_frame(
                 _rmode = _rig.get("mode", "standing_alive") if isinstance(_rig, dict) else "standing_alive"
                 _shz = float(_rig.get("stride_hz", 2.6)) if isinstance(_rig, dict) else 2.6
                 _hfrac = float(_rig.get("hip_frac", 0.56)) if isinstance(_rig, dict) else 0.56
-                rect = render_articulated_fullbody(canvas, src, local_t, int(bx), int(by_ground), int(th), mode=_rmode, stride_hz=_shz, hip_frac=_hfrac, flip=bool(st["flip"]))
+                clip_rect_rig = _resolve_clip_rect(a, st)
+                by_rig = by_ground + st["yoff"] + st.get("rise_frac", 0.0) * th
+                est_w = max(32, int(round(tw * 1.6)))
+                est_h = max(32, int(round(th * 1.4)))
+                bx_loc = est_w // 2
+                by_loc = int(round(est_h * 0.85))
+                rig_buf = np.zeros((est_h, est_w, 4), dtype=np.uint8)
+                rx0_l, ry0_l, rw_r, rh_r = render_articulated_fullbody(
+                    rig_buf, src, local_t, bx_loc, by_loc, int(round(th)),
+                    mode=_rmode, stride_hz=_shz, hip_frac=_hfrac, flip=bool(st["flip"]), draw_shadow=False,
+                )
+                if a.get("shadow", True) and not st.get("clip_ground") and st["alpha"] > 0.01:
+                    spr_sh = cv2.resize(src, (max(16, int(round(tw))), max(16, int(round(th)))), interpolation=cv2.INTER_AREA)
+                    if st["flip"]:
+                        spr_sh = cv2.flip(spr_sh, 1)
+                    composite_directional_shadow(canvas, spr_sh, int(round(bx)), int(round(by_ground)), opacity=0.34 * st["alpha"] * st["shadow_k"])
+                ys_r, xs_r = np.where(rig_buf[..., 3] > 0)
+                if len(xs_r) > 0:
+                    cx0_r, cy0_r = int(xs_r.min()), int(ys_r.min())
+                    cx1_r, cy1_r = int(xs_r.max()) + 1, int(ys_r.max()) + 1
+                    crop_pm = rig_buf[cy0_r:cy1_r, cx0_r:cx1_r]
+                    cw_r, ch_r = crop_pm.shape[1], crop_pm.shape[0]
+                    rig_anc = [(bx_loc - cx0_r) / max(float(cw_r), 1.0), (by_loc - cy0_r) / max(float(ch_r), 1.0)]
+                    img_rig, ax_r, ay_r = xform(crop_pm, cw_r, ch_r, rig_anc, angle=float(st["angle"]), flip=False, sx=float(st["sx"]), sy=float(st["sy"]))
+                    if st.get("tint"):
+                        img_rig = apply_tint_pm(img_rig, st["tint"])
+                    blit(canvas, img_rig, bx - ax_r, by_rig - ay_r, alpha=st["alpha"], clip_rect=clip_rect_rig)
+                    new_w = rw_r * float(st["sx"])
+                    new_h = rh_r * float(st["sy"])
+                    new_x0 = bx - (bx_loc - rx0_l) * float(st["sx"])
+                    new_y0 = by_rig - (by_loc - ry0_l) * float(st["sy"])
+                    final_rect = (new_x0, new_y0, new_w, new_h)
+                else:
+                    final_rect = (bx - (bx_loc - rx0_l), by_rig - (by_loc - ry0_l), float(rw_r), float(rh_r))
                 if a.get("role") == "character" and "neck_uv" in sp_meta:
-                    collar_cache[a["id"]] = (rect, tuple(sp_meta["neck_uv"]), bool(st["flip"]))
-                actor_rect_cache[a["id"]] = (rect[0], rect[1], rect[2], rect[3], sp_meta)
+                    collar_cache[a["id"]] = (final_rect, tuple(sp_meta["neck_uv"]), bool(st["flip"]))
+                actor_rect_cache[a["id"]] = (final_rect[0], final_rect[1], final_rect[2], final_rect[3], sp_meta)
                 continue
 
             if is_head_live and isinstance(att_live, dict) and att_live.get("id") in collar_cache:
@@ -764,11 +860,11 @@ def render_scene_frame(
             live_sx, live_sy = float(st["sx"]), float(st["sy"])
 
             if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
-                if is_head_live or has_speaking_cfg:
+                if is_head_live and not is_sprite_sheet:
                     tilt_amp = 2.6 if is_speaking else 1.2
                     tilt_hz = 2.2 if is_speaking else 0.70
                     live_angle += tilt_amp * math.sin(2.0 * math.pi * tilt_hz * global_t + ph_id)
-                elif role_live == "character" and a.get("class") != "SPRITE_SHEET":
+                elif role_live == "character" and not is_sprite_sheet:
                     _, b_sx, b_sy = eval_grounded_breathing(global_t, phase=ph_id)
                     live_sx *= b_sx
                     live_sy *= b_sy
@@ -887,6 +983,38 @@ def render_scene_frame(
     return canvas
 
 
+def compute_effective_windows(bp: dict) -> tuple[list[dict], float]:
+    """Compute scene windows with single-source-of-truth tail_s (never double-adding tail_s)."""
+    meta = bp.get("meta") or {}
+    wins = scene_windows(bp)
+    if wins:
+        raw_tail = float(meta.get("tail_s", 0.20 if meta.get("format") == "A" else 0.0))
+        eff_tail = min(max(0.0, raw_tail), 0.25)
+        if "runtime_s" in meta and abs(float(meta["runtime_s"]) - wins[-1]["vend"]) <= 1e-3:
+            eff_tail = 0.0
+        if eff_tail > 0.0:
+            wins[-1]["trans_start"] += eff_tail
+            wins[-1]["vend"] += eff_tail
+        total_runtime = wins[-1]["vend"]
+    else:
+        total_runtime = float(meta.get("runtime_s", 0.0))
+    return wins, total_runtime
+
+
+def select_active_scenes(scenes: list[dict], wins: list[dict], global_t: float) -> list[tuple[dict, dict]]:
+    """Select active scene(s) at global_t using half-open intervals on non-final scenes (zero cut double-render)."""
+    active = []
+    for idx_w, (sc, w) in enumerate(zip(scenes, wins)):
+        is_last = (idx_w == len(wins) - 1)
+        if w["vstart"] - 1e-6 <= global_t and (global_t < w["vend"] - 1e-6 or (is_last and global_t <= w["vend"] + 1e-6)):
+            active.append((sc, w))
+    if not active:
+        active = [(scenes[-1], wins[-1])]
+    if len(active) >= 2 and (active[-2][1].get("type") == "cut" or float(active[-2][1].get("trans_dur", 0.0)) <= 1e-6):
+        active = [active[-1]]
+    return active
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("blueprint", help="path to animation_blueprint.json")
@@ -927,18 +1055,8 @@ def main():
     if _prop_errs and not a.force:
         sys.exit(f"Aborting render: {len(_prop_errs)} proportion/pose error(s). Fix them or pass --force.")
 
-    wins = scene_windows(bp)
     scenes = bp["scenes"]
-    tail_s = float(meta.get("tail_s", 0.20 if meta.get("format") == "A" else 0.0))
-    if meta.get("format") == "A":
-        tail_s = min(tail_s, 0.25)
-    if wins and tail_s > 0:
-        last_dur = wins[-1]["vend"] - wins[-1]["vstart"]
-        eff_tail = min(tail_s, max(0.0, 3.5 - last_dur))
-        wins[-1]["trans_start"] += eff_tail
-        wins[-1]["vend"] += eff_tail
-
-    total_runtime = wins[-1]["vend"] if wins else float(meta["runtime_s"])
+    wins, total_runtime = compute_effective_windows(bp)
     grid_cache = {}
     custom_fx = load_custom_fx_module(a.blueprint, bp)
     fx_state = {}
@@ -982,9 +1100,7 @@ def main():
                 if match_single is not None:
                     active = [match_single]
                 else:
-                    active = [(s, w) for s, w in zip(scenes, wins) if w["vstart"] - 1e-6 <= global_t <= w["vend"] + 1e-6]
-                    if not active:
-                        active = [(scenes[-1], wins[-1])]
+                    active = select_active_scenes(scenes, wins, global_t)
                 if len(active) == 1:
                     s0, w0 = active[0]
                     frame = render_scene_frame(

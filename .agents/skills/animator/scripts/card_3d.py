@@ -113,12 +113,18 @@ def apply_3d_card_effect_rgba(
         np.array([[0, 0], [W, 0], [W, H], [0, H]], dtype=np.float32),
         np.array(dst_pts, dtype=np.float32),
     )
-    warped = cv2.warpPerspective(
-        block_u8, M, (W, H),
+    block_pm = block_u8.astype(np.float32)
+    block_pm[:, :, :3] *= block_pm[:, :, 3:4] / 255.0
+    warped_pm = cv2.warpPerspective(
+        np.clip(block_pm, 0, 255).astype(np.uint8), M, (W, H),
         flags=cv2.INTER_LINEAR,
         borderMode=cv2.BORDER_CONSTANT,
         borderValue=(0, 0, 0, 0),
     )
+    warped_f = warped_pm.astype(np.float32)
+    wa_u = warped_f[:, :, 3:4] / 255.0
+    warped_f[:, :, :3] = np.where(wa_u > 1e-6, np.clip(warped_f[:, :, :3] / np.maximum(wa_u, 1e-6), 0, 255), 0.0)
+    warped = np.clip(warped_f, 0, 255).astype(np.uint8)
 
     sh_alpha = (warped[:, :, 3].astype(np.float32) * shadow_alpha).astype(np.uint8)
     sx, sy = shadow_offset

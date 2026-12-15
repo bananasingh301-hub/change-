@@ -56,29 +56,41 @@ def _load_font(px: int = 18):
                 return ImageFont.truetype(cand, px)
             except OSError:
                 pass
-    return ImageFont.load_default()
+    try:
+        return ImageFont.load_default(size=max(8, int(px)))
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def despill_magenta_rgba(bgr: np.ndarray, key_thresh: float = 42.0) -> np.ndarray:
-    """Unified #FF00FF magenta chroma-keyer with clean edge despill (returns BGRA uint8, zero pink halo)."""
+    """Unified #FF00FF magenta chroma-keyer with border-connected flood-fill & clean edge despill."""
     b = bgr[:, :, 0].astype(np.float32)
     g = bgr[:, :, 1].astype(np.float32)
     r = bgr[:, :, 2].astype(np.float32)
 
     magenta_score = np.minimum(r, b) - g
-    alpha = np.clip(1.0 - (magenta_score - key_thresh) / 55.0, 0.0, 1.0)
+    bg_cand = ((magenta_score > 20.0) & (r > 160.0) & (b > 160.0) & (g < 195.0)).astype(np.uint8)
+    _, labels = cv2.connectedComponents(bg_cand, connectivity=4)
+    border_lbls = np.unique(np.concatenate([labels[0, :], labels[-1, :], labels[:, 0], labels[:, -1]]))
+    border_lbls = border_lbls[border_lbls > 0]
+    bg_mask = np.isin(labels, border_lbls)
+    edge_mask = cv2.dilate(bg_mask.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
 
-    is_sparkle = (magenta_score > 20.0) & (r > 160.0) & (b > 160.0) & (g < 195.0)
-    alpha[is_sparkle] = 0.0
+    alpha = np.ones_like(magenta_score, dtype=np.float32)
+    alpha[bg_mask] = 0.0
+    feather_zone = edge_mask & ~bg_mask
+    if feather_zone.any():
+        alpha[feather_zone] = np.clip(1.0 - (magenta_score[feather_zone] - key_thresh) / 55.0, 0.0, 1.0)
 
     alpha_u8 = (alpha * 255.0).astype(np.uint8)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
     alpha_u8 = cv2.morphologyEx(alpha_u8, cv2.MORPH_OPEN, kernel)
     alpha_u8 = cv2.GaussianBlur(alpha_u8, (3, 3), 0.6)
+    alpha_u8[~(bg_mask | edge_mask)] = 255
 
     avg_rb = 0.5 * (r + b)
     spill = np.maximum(0.0, avg_rb - g)
-    fringe = (alpha_u8 < 245).astype(np.float32)
+    fringe = ((alpha_u8 < 245) & edge_mask).astype(np.float32)
     r_clean = np.clip(r - spill * 0.88 * fringe, 0, 255)
     b_clean = np.clip(b - spill * 0.94 * fringe, 0, 255)
 
