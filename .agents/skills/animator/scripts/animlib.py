@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-animlib.py - motion, subject-targeted camera choreography, FX, compositing,
-script-word alignment, and event-derivation primitives.
+animlib.py - motion, subject-targeted camera choreography, lip-sync sibling discovery,
+FX, compositing, script-word alignment, and event-derivation primitives.
 """
 import bisect
 import difflib
@@ -45,6 +45,64 @@ ENTER_STYLES = {"rise_up", "paper_unfold", "slide_in", "pop_scale", "drop_in"}
 DISINT_STYLES = {"shatter_fall", "collapse_fold", "scatter_out"}
 SURFACES_REFLECTIVE = {"water", "ice", "marble"}
 DISINT_SPREAD, DISINT_FALL = 0.8, 1.4
+
+EXPRESSION_SUFFIXES_16 = (
+    "neutral_listen",
+    "talk_open_mid",
+    "talk_open_wide",
+    "cute_sparkly",
+    "bloodshot_unhinged",
+    "tired_exhausted",
+    "angry_yell",
+    "side_eye_left",
+    "side_eye_right",
+    "shock_bug_eyed",
+    "smug_scheme",
+    "nervous_sweat",
+    "crying_devastated",
+    "confused_squint",
+    "greedy_starry",
+    "eyes_closed_blink",
+)
+
+
+def extract_char_prefix(sprite_id: str) -> str:
+    """Single source of truth for stripping expression suffixes from a character head sprite ID."""
+    if not sprite_id:
+        return ""
+    for st in sorted(EXPRESSION_SUFFIXES_16, key=len, reverse=True):
+        suf = "_" + st
+        if sprite_id.endswith(suf):
+            return sprite_id[:-len(suf)]
+    for suf in ("_open", "_wide", "_mid", "_closed", "_neutral", "_talk", "_blink", "_eyes_closed", "_shock", "_angry", "_smug", "_nervous", "_happy", "_sad"):
+        if sprite_id.endswith(suf):
+            return sprite_id[:-len(suf)]
+    return sprite_id.rsplit("_", 1)[0] if "_" in sprite_id else sprite_id
+
+
+def discover_head_siblings(sprite_id: str, all_sprites: dict) -> dict:
+    """Single source of truth for discovering neutral, mid, wide, and drawn blink head siblings."""
+    prefix = extract_char_prefix(sprite_id)
+    if not prefix:
+        return {}
+    out = {}
+    for cand in (f"{prefix}_neutral_listen", f"{prefix}_neutral", f"{prefix}_closed"):
+        if cand in all_sprites:
+            out["neutral"] = cand
+            break
+    for cand in (f"{prefix}_talk_open_mid", f"{prefix}_talk_mid", f"{prefix}_open", f"{prefix}_talk"):
+        if cand in all_sprites:
+            out["mid"] = cand
+            break
+    for cand in (f"{prefix}_talk_open_wide", f"{prefix}_talk_wide", f"{prefix}_wide"):
+        if cand in all_sprites:
+            out["wide"] = cand
+            break
+    for cand in (f"{prefix}_eyes_closed_blink", f"{prefix}_blink", f"{prefix}_eyes_closed"):
+        if cand in all_sprites:
+            out["blink"] = cand
+            break
+    return out
 
 
 def snap(t, fps):
@@ -139,9 +197,8 @@ def normalize_camera(cam, dur):
 def resolve_camera_keys(keys, actors_map, sprites_meta, H, W=None):
     """
     Story-Driven Subject-Targeted Camera Choreography:
-    Resolves optional `focus_target` on any camera keyframe (e.g. "tourist_head:mouth",
-    "cop_head:eyes", "gum_prop:center", "cop_body:side") into exact normalized `pan: [x, y]`
-    so the camera can zoom tight onto a mouth/prop, pull out wide (1.0x), and snap to a side subject.
+    Resolves optional `focus_target` on any camera keyframe (e.g. "<actor_id>:mouth",
+    "<actor_id>:eyes", "<prop_id>:center", "<actor_id>:side") into exact normalized `pan: [x, y]`.
     """
     resolved = []
     for k in keys:
@@ -434,11 +491,10 @@ def get_font(path, px):
     if key not in _font_cache:
         candidates = [
             path,
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
             r"C:\Windows\Fonts\arialbd.ttf",
             r"C:\Windows\Fonts\seguisb.ttf",
-            r"C:\Windows\Fonts\calibrib.ttf",
-            r"C:\Windows\Fonts\impact.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         ]
         loaded = None
         for cand in candidates:
@@ -1418,15 +1474,6 @@ def align_words_to_script(words, script_text, brief_text=None):
     return aligned
 
 
-def blink_times(seed, dur):
-    rng = np.random.default_rng(seed)
-    t, out = rng.uniform(0.8, 2.0), []
-    while t < dur:
-        out.append(t)
-        t += rng.uniform(2.5, 4.5)
-    return out
-
-
 def scene_windows(bp):
     fps = bp["meta"]["fps"]
     sc = bp["scenes"]
@@ -1475,16 +1522,42 @@ def derive_events(bp):
     def add(t, typ, ref, **kw):
         ev.append(dict(t=round(snap(t, fps), 4), type=typ, ref=ref, **kw))
 
+    def _emit_fx_events(fx_list, v0, sid, dur_s):
+        for f in (fx_list or []):
+            fk = f.get("kind")
+            t_fx = v0 + float(f.get("start", 0.0))
+            d_fx = round(max(0.1, float(f.get("end", dur_s)) - float(f.get("start", 0.0))), 3)
+            if fk == "pointer_label":
+                add(t_fx, "stamp", f.get("text") or sid, intensity=1, duration=d_fx, note="pointer_label")
+            elif fk == "spinning_clock":
+                add(t_fx, "clock_tick", sid, intensity=1, duration=d_fx, note="spinning_clock")
+            elif fk == "target_reticle":
+                add(t_fx, "reticle_lock", f.get("actor_id") or sid, intensity=2, duration=d_fx, note="target_reticle")
+            elif fk == "fire_aura":
+                st_f = str(f.get("style", "fire")).lower()
+                add(t_fx, "radiation_hum" if st_f == "radiation" else "fire_loop", sid, intensity=2, duration=d_fx, note=st_f)
+
     for s, w in zip(bp["scenes"], W):
         v0 = w["vstart"]
+        dur_s = w["vend"] - v0
         if s.get("chapter_break"):
             add(v0, "chapter_break", s["id"], intensity=2)
-        for a0, b0, dz in camera_resets(normalize_camera(s.get("camera"), w["vend"] - v0)):
+        for a0, b0, dz in camera_resets(normalize_camera(s.get("camera"), dur_s)):
             if dz > 0:
                 add(v0 + a0, "punch_in", s["id"], intensity=2, duration=round(b0 - a0, 3))
 
+        _emit_fx_events(s.get("fx"), v0, s["id"], dur_s)
+
+        all_actors = list(s.get("actors") or [])
+        if isinstance(s.get("split_screen"), dict):
+            ss = s["split_screen"]
+            for p_k in ("top", "bottom", "left", "right"):
+                if isinstance(ss.get(p_k), dict):
+                    all_actors.extend(ss[p_k].get("actors") or [])
+                    _emit_fx_events(ss[p_k].get("fx"), v0, f"{s['id']}_{p_k}", dur_s)
+
         drops, dis = [], []
-        for a in s.get("actors", []):
+        for a in all_actors:
             cls = a["class"]
             sname = a.get("sprite") or (((a.get("poses") or [{}])[0].get("sprite")) if cls == "POSE_SEQUENCE" else (formed.get(a["id"]) if cls == "DISINTEGRATE" else None))
             wh = sprites.get(sname, {}).get("world_h", 0.2)
@@ -1505,7 +1578,7 @@ def derive_events(bp):
                     add(v0 + float(a.get("trigger_at", a.get("enter_at", 0.0))), "prop_react", a["id"],
                         wx=a.get("wx", 0.5), wy=a.get("wy", 0.5), intensity=2, note=a.get("react_style"))
             elif cls in ("PATH_MOVE", "STEP_WALK", "SPRITE_SHEET") and a.get("p0") and a.get("p1"):
-                t0_m, t1_m = float(a.get("t0", 0.0)), float(a.get("t1", max(0.5, w["vend"] - v0)))
+                t0_m, t1_m = float(a.get("t0", 0.0)), float(a.get("t1", max(0.5, dur_s)))
                 add(v0 + t0_m, "prop_move", a["id"], wx=a["p0"][0], wy=a["p0"][1],
                     scale=round(a.get("s0", a.get("scale", 1)) * wh, 3), wx1=a["p1"][0], wy1=a["p1"][1],
                     scale1=round(a.get("s1", a.get("scale", 1)) * wh, 3),
@@ -1513,7 +1586,7 @@ def derive_events(bp):
                     duration=round(t1_m - t0_m, 3), note=cls)
             elif cls == "SPRITE_SHEET" and (abs(float(a.get("vx", 0.0))) > 1e-4 or abs(float(a.get("vy", 0.0))) > 1e-4):
                 add(v0, "prop_move", a["id"], wx=a.get("wx", 0.5), wy=a.get("wy", 0.8),
-                    scale=round(a.get("scale", 1) * wh, 3), intensity=1, duration=round(w["vend"] - v0, 3), note="SPRITE_SHEET")
+                    scale=round(a.get("scale", 1) * wh, 3), intensity=1, duration=round(dur_s, 3), note="SPRITE_SHEET")
             elif cls == "DISINTEGRATE":
                 s_at = float(a.get("start_at", 0.0))
                 dis.append((v0 + s_at, v0 + disint_end(a)))
@@ -1534,7 +1607,7 @@ def derive_events(bp):
             kind = {
                 "wipe": "wipe", "crossfade": "crossfade", "pan": "wipe", "whip_pan": "wipe",
                 "blur_cut": "wipe", "whip_blur": "wipe", "zoom_in": "wipe", "zoom_out": "wipe",
-                "flash_cut": "flash_cut", "paper_rip": "paper_rip",
+                "smoke_wipe": "wipe", "flash_cut": "flash_cut", "paper_rip": "paper_rip",
             }.get(w["type"], "cut")
             add(tc, kind, s["id"], intensity=2 if w["type"] != "cut" else 1, duration=round(w["trans_dur"], 3),
                 note=w["type"] if w["type"] != "cut" else None)

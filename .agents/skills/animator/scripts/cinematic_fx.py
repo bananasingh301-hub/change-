@@ -1,9 +1,9 @@
 """cinematic_fx.py - High-impact diegetic VFX & transitions for Mixed-Media Photorealistic DSLR videos.
 
 Provides:
-  - draw_pointer_label : Crisp white curved pointer arrow + bold label ("SOFA", "FRIDGE" style)
+  - draw_pointer_label : Crisp white curved pointer arrow + bold label pointing at a world item
   - draw_spinning_clock: Translucent analog clock face with spinning hands for passing hours/days
-  - draw_target_reticle: Red sniper/target lock-on crosshair + subtle scope vignette
+  - draw_target_reticle: Red sniper/target lock-on crosshair + cached scope vignette
   - draw_fire_aura     : Procedural flame/ember or radioactive green aura glow
   - tr_smoke_wipe      : Volumetric billowing smoke-cloud wipe transition between scenes
 """
@@ -23,6 +23,16 @@ from animlib import (
     render_text,
     world_to_screen,
 )
+
+_GRID_CACHE: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
+
+
+def _get_coord_grid(H: int, W: int) -> tuple[np.ndarray, np.ndarray]:
+    key = (H, W)
+    if key not in _GRID_CACHE:
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        _GRID_CACHE[key] = (xx, yy)
+    return _GRID_CACHE[key]
 
 
 def _quad_bez(p0, ctrl, p1, u):
@@ -143,7 +153,7 @@ def draw_spinning_clock(canvas, spec, local_t, W, H):
 
 
 def draw_target_reticle(canvas, spec, local_t, actors_map, sprites_meta, cam_layer, W, H):
-    """Red sniper/target lock-on crosshair + subtle scope vignette (tracks optional actor_id)."""
+    """Red sniper/target lock-on crosshair + cached scope vignette (tracks optional actor_id)."""
     t0 = float(spec.get("start", 0.0))
     t1 = float(spec.get("end", t0 + 1.5))
     if not (t0 <= local_t <= t1):
@@ -164,7 +174,6 @@ def draw_target_reticle(canvas, spec, local_t, actors_map, sprites_meta, cam_lay
         pos = spec.get("pos") or [0.5, 0.45]
         tx, ty = float(pos[0]) * W, float(pos[1]) * H
 
-    # Subtle sniper drift before locking
     drift = max(0.0, 1.0 - tau / 0.45)
     tx += math.sin(tau * 19.0) * 14.0 * drift
     ty += math.cos(tau * 15.0) * 10.0 * drift
@@ -173,6 +182,12 @@ def draw_target_reticle(canvas, spec, local_t, actors_map, sprites_meta, cam_lay
     r = max(20, int(round(r_base * (1.35 - 0.35 * lock_u))))
     col = hex2rgb(spec.get("color", "#E53935"))
     cx, cy = int(round(tx)), int(round(ty))
+
+    if spec.get("scope_vignette", True):
+        xx, yy = _get_coord_grid(H, W)
+        dist = np.hypot(xx - cx, yy - cy) / max(float(min(W, H)) * 0.55, 1.0)
+        vig = np.clip(1.0 - 0.38 * fade * np.clip(dist - 0.55, 0.0, 1.0) ** 1.5, 0.48, 1.0)[..., None]
+        canvas[:] = np.clip(canvas.astype(np.float32) * vig, 0, 255).astype(np.uint8)
 
     overlay = canvas.copy()
     thick = max(2, int(round(min(W, H) * 0.004)))
@@ -186,13 +201,6 @@ def draw_target_reticle(canvas, spec, local_t, actors_map, sprites_meta, cam_lay
     cv2.line(overlay, (cx + gap, cy), (cx + ext, cy), col, thick, cv2.LINE_AA)
     cv2.line(overlay, (cx, cy - ext), (cx, cy - gap), col, thick, cv2.LINE_AA)
     cv2.line(overlay, (cx, cy + gap), (cx, cy + ext), col, thick, cv2.LINE_AA)
-
-    if spec.get("scope_vignette", True):
-        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-        dist = np.hypot(xx - cx, yy - cy) / max(float(min(W, H)) * 0.55, 1.0)
-        vig = np.clip(1.0 - 0.42 * np.clip(dist - 0.55, 0.0, 1.0) ** 1.5, 0.45, 1.0)[..., None]
-        overlay = np.clip(overlay.astype(np.float32) * vig, 0, 255).astype(np.uint8)
-
     cv2.addWeighted(overlay, fade * 0.90, canvas, 1.0 - fade * 0.90, 0.0, dst=canvas)
 
 
@@ -230,14 +238,12 @@ def draw_fire_aura(canvas, spec, local_t, W, H, seed=1):
             fw = max(18, int(W / (n_tongues * 0.75)))
             cv2.ellipse(glow, (fx, H - fh // 4), (fw, fh), 0, 0, 360, (255.0, 110.0, 20.0), -1)
             cv2.ellipse(glow, (fx, H), (int(fw * 0.65), int(fh * 0.6)), 0, 0, 360, (255.0, 220.0, 70.0), -1)
-        # Rising embers
         for i in range(18):
             ex = int((rng.random() * W + math.sin(local_t * 4.0 + i) * 24.0) % W)
             ey = int(H - ((local_t * 190.0 + rng.random() * H * 0.55) % (H * 0.55)))
             cv2.circle(glow, (ex, ey), max(2, int(W * 0.004)), (255.0, 235.0, 120.0), -1)
         glow = cv2.GaussianBlur(glow, (45, 45), 0)
 
-    # Additive screen-like blend
     dst = canvas.astype(np.float32)
     blended = np.clip(dst + glow * (alpha * flicker), 0, 255)
     canvas[:] = blended.astype(np.uint8)
@@ -251,7 +257,6 @@ def tr_smoke_wipe(a, b, u):
     xs = np.arange(W, dtype=np.float32)[None, :]
     ys = np.arange(H, dtype=np.float32)[:, None]
 
-    # Organic billowing front sweeping left-to-right
     wave = (
         np.sin(ys * 0.018 + 0.5) * (W * 0.07)
         + np.cos(ys * 0.041 + 1.9) * (W * 0.04)
@@ -263,7 +268,6 @@ def tr_smoke_wipe(a, b, u):
 
     out = a.astype(np.float32) * (1.0 - mask_b) + b.astype(np.float32) * mask_b
 
-    # Thick volumetric smoke bank riding the transition seam
     seam_dist = np.abs(xs - front_x) / max(W * 0.18, 1.0)
     puff = np.exp(-seam_dist * seam_dist * 1.8) * math.sin(math.pi * u)
     puff_3 = np.clip(puff * 0.92, 0.0, 0.92)[..., None]
