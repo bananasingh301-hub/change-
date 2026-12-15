@@ -8,7 +8,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 FAILS: list[str] = []
 
-FORBIDDEN_PATTERNS = [
+FORBIDDEN_PATTERNS_ALL = [
     r"NEVER photorealistic",
     r"paper-textured editorial collage",
     r"Mixed-Media Kinetic Collage",
@@ -20,6 +20,10 @@ FORBIDDEN_PATTERNS = [
     r"def\s+blink_times\s*\(",
     r'stype\s*==\s*["\']sheet4["\']',
     r"tourist_head:mouth",
+]
+
+# sound_design/ is banned in all Markdown docs/skills; mix_audio.py & index_library.py keep the legacy shim until audio_library/manifest.json is migrated.
+FORBIDDEN_PATTERNS_MD = [
     r"sound_design/",
 ]
 
@@ -27,9 +31,22 @@ for f in list(ROOT.rglob("*.md")) + list(ROOT.rglob("*.py")):
     if f.name == "audit_repo.py" or ".git" in f.parts:
         continue
     txt = f.read_text(encoding="utf-8", errors="ignore")
-    for pat in FORBIDDEN_PATTERNS:
+    for pat in FORBIDDEN_PATTERNS_ALL:
         if re.search(pat, txt, re.IGNORECASE):
             FAILS.append(f"[CONTRADICTION/BLOAT] {f.relative_to(ROOT)}: matched '{pat}'")
+    if f.suffix == ".md":
+        for pat in FORBIDDEN_PATTERNS_MD:
+            if re.search(pat, txt, re.IGNORECASE):
+                FAILS.append(f"[LEGACY PATH IN DOC] {f.relative_to(ROOT)}: matched '{pat}'")
+
+# Syntax-check EVERY Python file in the repository (eliminates blind spots)
+for pyf in sorted(ROOT.rglob("*.py")):
+    if ".git" in pyf.parts:
+        continue
+    try:
+        py_compile.compile(str(pyf), doraise=True)
+    except py_compile.PyCompileError as exc:
+        FAILS.append(f"[SYNTAX ERROR] {pyf.relative_to(ROOT)}: {exc}")
 
 MUST_NOT_EXIST = [
     "ANTIGRAVITY_RUNNER.md",
@@ -49,7 +66,7 @@ REQUIRED_DOCS_SYMBOLS = {
     ".agents/skills/audio-designer/SKILL.md": ["Mixed-Media Photorealistic DSLR", "audio_library/", "smoke_wipe", "0.25–0.50s internal kinetic sub-beats"],
     ".agents/skills/topic-selector/SKILL.md": ["Mixed-Media Photorealistic DSLR", "Science Rule", ">= 5"],
     ".agents/plugins/honey-badger-qa/agents/asset-qc-director.md": ["eyes_closed_blink", "CROPPED: PIN wy>=1.0", "detect_phone_screen_box"],
-    ".agents/plugins/honey-badger-qa/agents/visual-qa-director.md": ["speaking_windows", "split_screen", "wy >= 1.00"],
+    ".agents/plugins/honey-badger-qa/agents/visual-qa-director.md": ["speaking_windows", "split_screen", "wy >= 1.00", "camera_choreo_signature"],
 }
 for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
     p = ROOT / rel
@@ -122,6 +139,7 @@ REQUIRED_SYMBOLS = {
         "check_proportions_and_poses",
         "detect_cropped_bottom",
         "_has_lipsync_variants",
+        "_validate_speaking_windows",
         "_iter_scene_panels",
         "split_screen",
         "smoke_wipe",
@@ -137,10 +155,6 @@ for rel, syms in REQUIRED_SYMBOLS.items():
     if not p.exists():
         FAILS.append(f"[MISSING FILE] {rel}")
         continue
-    try:
-        py_compile.compile(str(p), doraise=True)
-    except py_compile.PyCompileError as exc:
-        FAILS.append(f"[SYNTAX ERROR] {rel}: {exc}")
     txt = p.read_text(encoding="utf-8", errors="ignore")
     for s in syms:
         if s not in txt:
@@ -152,4 +166,4 @@ if FAILS:
         print(" -", item)
     sys.exit(1)
 
-print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors, all v2.4.2 engine, script & doc invariants verified.")
+print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors across all *.py files, all v2.4.3 invariants verified.")

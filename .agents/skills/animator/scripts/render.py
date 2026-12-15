@@ -5,10 +5,10 @@ render.py - 2.5D programmatic video renderer for the Mixed-Media Photorealistic 
 Features:
   - Auto subject-focused shallow-DoF background blur (plate_blur: "auto")
   - Story-driven subject-targeted camera choreography (focus_target: "actor:mouth|eyes|prop|side")
-  - Native 2-way split_screen compositing with full scene-level FX & cards[] dispatch
-  - Strict speaking-window word-synced lip-sync + opt-in drawn-sprite blinking (blink_times[])
+  - Native 2-way split_screen compositing with full scene-level phone_ui bezel-fit, FX, charts & custom_hooks
+  - Strict speaking_windows word-synced lip-sync + opt-in drawn-sprite blinking (blink_times[])
   - Diegetic cinematic FX: pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe
-  - Auto-fitted phone_ui compositing strictly inside W2H smartphone screen bezels (zero overhang)
+  - Auto-fitted phone_ui compositing strictly inside W2H smartphone screen bezels (zero overhang, zero hijacking)
   - Permanent screen-space collar-welded Layer 2 heads with true chin-locked anchors & zero magic padding
   - Zero flag-sway grounded character breathing + unified N-frame full-body SPRITE_SHEET human actors
 """
@@ -233,10 +233,10 @@ def _collect_sprite_roles(bp: dict) -> tuple[set[str], set[str], set[str]]:
     """Collect sprite IDs used as character bodies, character heads, or phone-UI targets across all scenes & split panels."""
     body_ids, head_ids, phone_ids = set(), set(), set()
 
-    def _scan_panel(p: dict):
+    def _scan_panel(p: dict, scene_cards: list | None = None):
         actors = p.get("actors") or []
         by_id = {a.get("id"): a for a in actors if isinstance(a, dict) and a.get("id")}
-        for c in (p.get("cards") or []):
+        for c in list(p.get("cards") or []) + list(scene_cards or []):
             if isinstance(c, dict) and c.get("kind") == "phone_ui":
                 tid = c.get("fit_to_actor") or ((c.get("attach_to") or {}).get("id") if isinstance(c.get("attach_to"), dict) else None)
                 if tid and tid in by_id and by_id[tid].get("sprite"):
@@ -257,12 +257,13 @@ def _collect_sprite_roles(bp: dict) -> tuple[set[str], set[str], set[str]]:
         _scan_panel(s)
         if isinstance(s.get("split_screen"), dict):
             ss = s["split_screen"]
+            sc_cards = s.get("cards") or []
             for k in ("top", "bottom", "left", "right"):
                 if isinstance(ss.get(k), dict):
-                    _scan_panel(ss[k])
+                    _scan_panel(ss[k], scene_cards=sc_cards)
             for p_item in (ss.get("panels") or []):
                 if isinstance(p_item, dict):
-                    _scan_panel(p_item)
+                    _scan_panel(p_item, scene_cards=sc_cards)
     return body_ids, head_ids, phone_ids
 
 
@@ -317,7 +318,8 @@ def load_assets(bp, assets_dir):
                     chin_info = detect_head_chin_anchor(raw_first)
                     sp["chin_anchor"] = chin_info["chin_anchor"]
                     sp.setdefault("face_w_frac", chin_info["face_w_frac"])
-                if "screen_box" not in sp and (sid in phone_ids or sp.get("is_phone_hand") or "phone" in sid.lower()):
+                # Strictly scoped to explicit phone_ui targets or is_phone_hand=true (no substring false positives)
+                if "screen_box" not in sp and (sid in phone_ids or bool(sp.get("is_phone_hand"))):
                     sb = detect_phone_screen_box(raw_first)
                     if sb is not None:
                         sp["screen_box"] = sb
@@ -428,10 +430,13 @@ def _blit_cutout_shadow(canvas, img_pm, x, y, alpha=0.26, ox=10, oy=14, blur_k=1
 
 
 def _draw_bezel_fitted_phone_ui(canvas, card, local_t, eff_font, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers, actor_rect_cache):
+    """Composite phone_ui strictly inside its target W2H bezel without hijacking unrelated actors."""
     target_id = card.get("fit_to_actor") or ((card.get("attach_to") or {}).get("id") if isinstance(card.get("attach_to"), dict) else None)
     hit = None
-    if target_id and target_id in actor_rect_cache and actor_rect_cache[target_id][4].get("screen_box"):
-        hit = actor_rect_cache[target_id]
+    if target_id:
+        # Strict match: if fit_to_actor was named, never hijack a different actor
+        if target_id in actor_rect_cache and actor_rect_cache[target_id][4].get("screen_box"):
+            hit = actor_rect_cache[target_id]
     else:
         for _, entry in actor_rect_cache.items():
             if entry[4].get("screen_box"):
@@ -509,7 +514,7 @@ def render_split_screen_frame(
     scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
     font_path=None, custom_fx=None, fx_state=None, word_intervals=None,
 ):
-    """Native 2-way split-screen compositor with full scene-level cards[] and fx[] dispatch."""
+    """Native 2-way split-screen compositor with full bezel-fitted phone_ui, actor-tracked FX, and custom_hooks."""
     ss = scene["split_screen"]
     orient = str(ss.get("orientation", "horizontal" if H >= W else "vertical")).lower()
     ratio = float(np.clip(float(ss.get("ratio", 0.5)), 0.25, 0.75))
@@ -523,31 +528,55 @@ def render_split_screen_frame(
     p_a.setdefault("plate_blur", scene.get("plate_blur", "auto"))
     p_b.setdefault("plate_blur", scene.get("plate_blur", "auto"))
 
+    rect_a, rect_b = {}, {}
     canvas = np.zeros((H, W, 3), dtype=np.uint8)
     if orient == "vertical":
         w1 = max(16, int(round(W * ratio)))
         w2 = max(16, W - w1)
         fa = render_scene_frame(p_a, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, w1, H,
-                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals)
+                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals,
+                                out_rect_cache=rect_a)
         fb = render_scene_frame(p_b, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, w2, H,
-                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals)
+                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals,
+                                out_rect_cache=rect_b)
         canvas[:, :w1] = fa
         canvas[:, w1:] = fb
         if div_px > 0:
             x0 = max(0, w1 - div_px // 2)
             canvas[:, x0 : min(W, x0 + div_px)] = div_col
+        off_b = (float(w1), 0.0)
     else:
         h1 = max(16, int(round(H * ratio)))
         h2 = max(16, H - h1)
         fa = render_scene_frame(p_a, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, h1,
-                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals)
+                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals,
+                                out_rect_cache=rect_a)
         fb = render_scene_frame(p_b, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, h2,
-                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals)
+                                font_path=font_path, custom_fx=custom_fx, fx_state=fx_state, word_intervals=word_intervals,
+                                out_rect_cache=rect_b)
         canvas[:h1, :] = fa
         canvas[h1:, :] = fb
         if div_px > 0:
             y0 = max(0, h1 - div_px // 2)
             canvas[y0 : min(H, y0 + div_px), :] = div_col
+        off_b = (0.0, float(h1))
+
+    # Merge both panels' live rendered rects into full-frame coordinates & synthesize screen-space actors_map
+    merged_rects = dict(rect_a)
+    for aid_b, (rx, ry, rw, rh, sm) in rect_b.items():
+        merged_rects[aid_b] = (rx + off_b[0], ry + off_b[1], rw, rh, sm)
+
+    merged_actors_map = {}
+    for aid_m, (rx, ry, rw, rh, sm) in merged_rects.items():
+        merged_actors_map[aid_m] = {
+            "id": aid_m,
+            "class": "STATIC_WORLD",
+            "wx": (rx + rw * 0.5) / max(float(W), 1.0),
+            "wy": (ry + rh) / max(float(H), 1.0),
+            "world_h": rh / max(float(H), 1.0),
+            "scale": 1.0,
+            "anchor": [0.5, 1.0],
+        }
 
     local_t = max(0.0, global_t - win["vstart"])
     dur = max(win["vend"] - win["vstart"], 1e-3)
@@ -556,17 +585,33 @@ def render_split_screen_frame(
     cam_id = cam_state(1.0, 0.5, 0.5, 1.0)
     seed = bp["meta"].get("seed", 1)
 
+    def _run_hook(hook_name):
+        if custom_fx is not None and hook_name and hasattr(custom_fx, hook_name):
+            getattr(custom_fx, hook_name)(canvas, local_t, dur, cam_id, sprites, merged_actors_map, scene, W, H, fx_state if fx_state is not None else {})
+
+    chooks = scene.get("custom_hooks") or {}
+    if scene.get("custom_hook"):
+        _run_hook(scene["custom_hook"])
+    if isinstance(chooks, dict) and chooks.get("post_actors"):
+        _run_hook(chooks["post_actors"])
+
     for ch in scene.get("charts", []):
         draw_bars(canvas, ch, local_t)
     for card in scene.get("cards", []):
-        draw_motion_card(canvas, card, local_t, eff_font, sprites, {}, sprites_meta, cam_id, W, H, cam_layers=(cam_id, cam_id))
-    _dispatch_post_fx(canvas, scene.get("fx"), local_t, global_t, dur, eff_font, sprites, {}, sprites_meta, cam_id, cam_id, W, H, seed)
+        if card.get("kind") == "phone_ui":
+            _draw_bezel_fitted_phone_ui(canvas, card, local_t, eff_font, sprites, merged_actors_map, sprites_meta, cam_id, W, H, (cam_id, cam_id), merged_rects)
+        else:
+            draw_motion_card(canvas, card, local_t, eff_font, sprites, merged_actors_map, sprites_meta, cam_id, W, H, cam_layers=(cam_id, cam_id))
+    _dispatch_post_fx(canvas, scene.get("fx"), local_t, global_t, dur, eff_font, sprites, merged_actors_map, sprites_meta, cam_id, cam_id, W, H, seed)
+
+    if isinstance(chooks, dict) and chooks.get("post_cards"):
+        _run_hook(chooks["post_cards"])
     return canvas
 
 
 def render_scene_frame(
     scene, win, global_t, bp, plates, sprites, grid_cache, resolved_disint, W, H,
-    font_path=None, custom_fx=None, fx_state=None, word_intervals=None,
+    font_path=None, custom_fx=None, fx_state=None, word_intervals=None, out_rect_cache=None,
 ):
     if isinstance(scene.get("split_screen"), dict):
         return render_split_screen_frame(
@@ -655,11 +700,14 @@ def render_scene_frame(
             role_live = a.get("role", "")
             att_live = a.get("attach_to")
             is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
-            has_speaking_cfg = bool(a.get("speaking", False)) or bool(a.get("speaking_windows"))
+            has_speaking_cfg = bool(a.get("speaking_windows")) or (bool(a.get("speaking", False)) and not is_head_live)
             ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
 
+            # Strict speaking_windows enforcement on character_head actors (never leak narrator audio onto lips)
             if a.get("speaking_windows"):
                 is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
+            elif is_head_live:
+                is_speaking = False
             else:
                 is_speaking = bool(a.get("speaking", False))
 
@@ -702,10 +750,14 @@ def render_scene_frame(
             by = by_ground + st["yoff"] + st.get("rise_frac", 0.0) * th
             is_center = (a["class"] == "ROTATE_CENTER") or bool(a.get("orient_to_path"))
             if is_head_live:
-                default_anchor = sp_meta.get("chin_anchor") or [0.5, 0.96]
+                # Defensive guard: ignore legacy spatial_engine.py hardcoded [0.5, 0.92] so true chin_anchor always wins
+                raw_anc = st.get("anchor_override") or a.get("anchor")
+                if raw_anc is not None and list(raw_anc) == [0.5, 0.92] and sp_meta.get("chin_anchor"):
+                    raw_anc = None
+                anchor = raw_anc or sp_meta.get("chin_anchor") or sp_meta.get("anchor") or [0.5, 0.96]
             else:
                 default_anchor = [0.5, 0.5] if is_center else [0.5, 1.0]
-            anchor = st.get("anchor_override") or a.get("anchor") or sp_meta.get("anchor") or default_anchor
+                anchor = st.get("anchor_override") or a.get("anchor") or sp_meta.get("anchor") or default_anchor
             clip_rect = _resolve_clip_rect(a, st)
 
             live_angle = float(st["angle"])
@@ -817,6 +869,9 @@ def render_scene_frame(
         _run_hook(chooks["post_actors"])
 
     draw_actor_list(l3_actors, cam2)
+    if out_rect_cache is not None:
+        out_rect_cache.update(actor_rect_cache)
+
     for ch in scene.get("charts", []):
         draw_bars(canvas, ch, local_t)
     for card in scene.get("cards", []):

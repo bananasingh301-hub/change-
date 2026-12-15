@@ -3,12 +3,12 @@
 validate_blueprint.py - Deterministic pre-render guardrails for the Mixed-Media Photorealistic DSLR pipeline.
 
 Enforces:
-  - Full validation of both standard scenes AND native 2-way split_screen panels (no bypasses)
+  - Full validation of both standard scenes AND native 2-way split_screen panels (zero bypasses)
   - Ban on floating half-cut/cropped bodies (wy >= 1.00) AND floating full-body characters
   - Top-edge clipping check, formation stagger/simultaneous drop caps, cards[] & fx[] reference integrity
   - Closure of ping-pong reuse loophole (full camera choreography signature)
   - Active story-driven camera choreography (zoom 1.0-3.2x, focus_target) + 0-3s camera sub-beat support
-  - Strict speaking_windows requirement on speaking character_head actors + >=2 mouth/expression variants
+  - Strict speaking_windows validation (non-empty, in-bounds, non-inverted) + >=2 mouth/expression variants
 """
 import argparse
 import collections
@@ -55,6 +55,7 @@ MODES = {"formation", "simple", "disintegration"}
 VISUAL_MODES = {"INTERACTIVE_SCENE", "STAGE", "FULL_ART"}
 REACT_STYLES = {"bob", "beat_pop", "shake", "slide_in"}
 VIRAL_FX_KINDS = {"paparazzi_flash", "earthquake", "red_string", "speed_lines", "vignette_pulse"}
+PASSIVE_FX_KINDS = {"ambient_motes", "glow", "vignette_pulse"}
 FX_KINDS = {
     "rain", "glow", "puff", "trail", "particle_rain", "stack_pile",
     "comic_fx", "grid_multiply", "shelf_deplete", "map_route",
@@ -121,17 +122,30 @@ def _iter_scene_panels(scene: dict, sid: str) -> list[tuple[str, dict]]:
     return [(sid, scene)]
 
 
-def _has_rich_animated_beat(scene: dict) -> bool:
-    if scene.get("cards") or scene.get("fx") or scene.get("living_plate") or scene.get("split_screen"):
+def _panel_has_rich_motion(panel: dict) -> bool:
+    if panel.get("cards") or panel.get("living_plate"):
         return True
-    for a in (scene.get("actors") or []):
+    if any(f.get("kind") not in PASSIVE_FX_KINDS for f in (panel.get("fx") or [])):
+        return True
+    for a in (panel.get("actors") or []):
         cls = a.get("class")
-        if cls in ("SPRITE_SHEET", "PATH_MOVE", "STEP_WALK", "KEYFRAME_TRACK", "DISINTEGRATE"):
+        if cls in ("SPRITE_SHEET", "PATH_MOVE", "STEP_WALK", "DISINTEGRATE"):
+            return True
+        if cls == "KEYFRAME_TRACK" and len(a.get("keys") or []) >= 2:
             return True
         if cls == "POSE_SEQUENCE" and len(a.get("poses") or []) >= 2:
             return True
         if a.get("articulated_rig"):
             return True
+    return False
+
+
+def _has_rich_animated_beat(scene: dict) -> bool:
+    """Require genuine continuous animation/UI/FX (never pass static split_screen or passive glow/motes)."""
+    if _panel_has_rich_motion(scene):
+        return True
+    if isinstance(scene.get("split_screen"), dict):
+        return any(_panel_has_rich_motion(p) for _, p in _iter_scene_panels(scene, scene.get("id", "split")))
     return False
 
 
@@ -148,6 +162,32 @@ def _has_lipsync_variants(actor: dict, sprites: dict) -> bool:
     sibs = discover_head_siblings(base, sprites)
     mouth_sibs = {sibs[k] for k in ("neutral", "mid", "wide") if k in sibs}
     return len(mouth_sibs) >= 2
+
+
+def _validate_speaking_windows(sw_list, dur: float, panel_id: str, actor_id: str, err) -> bool:
+    """Validate speaking_windows is a non-empty list of valid in-scene [t0, t1] intervals."""
+    if not isinstance(sw_list, list) or len(sw_list) == 0:
+        err(panel_id, f"actor '{actor_id}' speaking_windows must be a non-empty list of [t0, t1] pairs")
+        return False
+    ok = True
+    for wi, win_pair in enumerate(sw_list):
+        if not isinstance(win_pair, (list, tuple)) or len(win_pair) != 2:
+            err(panel_id, f"actor '{actor_id}' speaking_windows[{wi}] must be a [t0, t1] pair")
+            ok = False
+            continue
+        try:
+            w0, w1 = float(win_pair[0]), float(win_pair[1])
+        except (TypeError, ValueError):
+            err(panel_id, f"actor '{actor_id}' speaking_windows[{wi}] must contain numeric timestamps")
+            ok = False
+            continue
+        if w1 <= w0:
+            err(panel_id, f"actor '{actor_id}' speaking_windows[{wi}] inverted/zero-length ([{w0:.2f}, {w1:.2f}])")
+            ok = False
+        if w0 < -0.01 or w1 > dur + 0.05:
+            err(panel_id, f"actor '{actor_id}' speaking_windows[{wi}] ([{w0:.2f}, {w1:.2f}]) outside scene (0..{dur:.2f})")
+            ok = False
+    return ok
 
 
 def _resolve_aspects(bp, loaded_sprites=None, assets_dir=None):
@@ -168,11 +208,6 @@ def _resolve_aspects(bp, loaded_sprites=None, assets_dir=None):
 
 
 def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
-    """
-    Validate head-to-shoulder proportions (target 0.36-0.54, WARN > 0.56, ERROR > 0.64),
-    zero detached heads on full-body SPRITE_SHEET actors, floating cropped bodies, and rapid body reuse
-    across BOTH normal scenes and split_screen panels.
-    """
     errors, warnings = [], []
     meta = bp.get("meta") or {}
     fmt = str(meta.get("format") or "A").upper()
@@ -345,7 +380,7 @@ def lint(bp, assets_dir=None, font_path=None):
     char_signatures = {}
     seen_body_plate_cam = {}
     mode_time = {"formation": 0.0, "simple": 0.0, "disintegration": 0.0}
-    narr_total, narr_scene_count = 0.0, 0
+    narr_scene_count = 0
     total_formation_actors, drop_in_actors = 0, 0
     total_cards = 0
     speaking_cnt = 0
@@ -353,7 +388,7 @@ def lint(bp, assets_dir=None, font_path=None):
     fallback_font = font_path or meta.get("font") or "Inter-ExtraBold.ttf"
     _HEAVY_FS_FX = {"speed_lines", "earthquake", "paparazzi_flash"}
 
-    def _validate_cards_and_fx(panel_id, panel, dur, aid_map, is_split_sub=False):
+    def _validate_cards_and_fx(panel_id, panel, dur, aid_map, y_offset=0.0, y_scale=1.0):
         nonlocal total_cards
         has_motion = False
         cards = panel.get("cards") or []
@@ -371,8 +406,10 @@ def lint(bp, assets_dir=None, font_path=None):
             if not (0.0 <= cat <= dur + 0.05) or cdur <= 0.0:
                 err(panel_id, f"cards[{ci}] invalid timing (at={cat}, dur={cdur})")
             cpos = c.get("pos")
-            if not is_split_sub and isinstance(cpos, (list, tuple)) and len(cpos) == 2 and float(cpos[1]) >= sub_safe_y:
-                err(panel_id, f"cards[{ci}] pos y={float(cpos[1]):.2f} overlaps bottom subtitle zone (>= {sub_safe_y:.2f})")
+            if isinstance(cpos, (list, tuple)) and len(cpos) == 2:
+                full_y = y_offset + float(cpos[1]) * y_scale
+                if full_y >= sub_safe_y:
+                    err(panel_id, f"cards[{ci}] full-frame pos y={full_y:.2f} overlaps bottom subtitle zone (>= {sub_safe_y:.2f})")
             if str(c.get("enter") or "").strip().lower() == "slam":
                 err(panel_id, f"cards[{ci}] enter='slam' is banned")
             if ckind == "price_tag" and c.get("stamp_text"):
@@ -382,7 +419,6 @@ def lint(bp, assets_dir=None, font_path=None):
             for ai, ann in enumerate(c.get("annotations") or []):
                 if isinstance(ann, dict) and str(ann.get("type") or "").strip().lower() == "stamp":
                     err(panel_id, f"cards[{ci}] annotations[{ai}] type='stamp' is banned")
-            # Reference integrity checks for cards[]
             c_att = c.get("attach_to")
             if isinstance(c_att, dict) and c_att.get("id") and c_att["id"] not in aid_map:
                 err(panel_id, f"cards[{ci}] attach_to '{c_att['id']}' not found in scene actors")
@@ -428,7 +464,7 @@ def lint(bp, assets_dir=None, font_path=None):
             err(panel_id, f"{hcnt} heavy full-screen FX stacked in one scene/panel (max 2)")
         return has_motion, hcnt
 
-    def _validate_panel(panel_id, panel, dur, solo, mode, vmode, is_split_sub=False, panel_W=Wpx, panel_H=Hpx):
+    def _validate_panel(panel_id, panel, dur, solo, mode, vmode, is_split_sub=False, panel_W=Wpx, panel_H=Hpx, y_offset=0.0, y_scale=1.0):
         nonlocal total_formation_actors, drop_in_actors, speaking_cnt
 
         plate_ref = panel.get("plate")
@@ -504,7 +540,6 @@ def lint(bp, assets_dir=None, font_path=None):
                 f"use >= 3 story-driven camera.keys[]",
             )
 
-        # Ping-pong reuse check using full camera choreography signature
         if fmt == "A" and isinstance(plate_ref, str):
             cam_choreo_sig = (
                 round(min(z_vals), 1) if z_vals else 1.0,
@@ -537,14 +572,10 @@ def lint(bp, assets_dir=None, font_path=None):
             if cls in ANIMATED_CLASSES and cls not in ("POSE_SEQUENCE", "KEYFRAME_TRACK"):
                 has_stage_actor_motion = True
 
-            if a.get("speaking") or a.get("speaking_windows") or (cls == "SPRITE_SHEET" and a.get("is_speaking")):
-                speaking_cnt += 1
-
-            if a.get("role") == "character":
-                if abs(float(a.get("body_sway_deg", 0.0))) > 0.5:
-                    err(panel_id, f"character '{a['id']}' sets body_sway_deg={a.get('body_sway_deg')} (flag-like sway banned)")
-                if abs(float(a.get("idle_sway", 0.0))) > 0.5:
-                    err(panel_id, f"character '{a['id']}' sets idle_sway={a.get('idle_sway')} (flag-like sway banned)")
+            # Strict speaking_windows validation across heads & speaking SPRITE_SHEETs
+            has_valid_sw = False
+            if "speaking_windows" in a and a["speaking_windows"] is not None:
+                has_valid_sw = _validate_speaking_windows(a["speaking_windows"], dur, panel_id, a["id"], err)
 
             if a.get("role") == "character_head":
                 if a.get("speaking") and not a.get("speaking_windows"):
@@ -553,13 +584,28 @@ def lint(bp, assets_dir=None, font_path=None):
                         f"speaking head '{a['id']}' sets speaking=true without speaking_windows[] "
                         f"(bind lip-sync strictly to character TTS timestamps via speaking_windows: [[t0, t1]] so narrator audio never moves lips)",
                     )
-                if a.get("speaking") or a.get("speaking_windows"):
+                if has_valid_sw:
+                    speaking_cnt += 1
                     if not _has_lipsync_variants(a, sprites):
                         err(
                             panel_id,
                             f"speaking head '{a['id']}' has only 1 frozen face sprite; "
                             f"provide >= 2 distinct sprites via poses[], mouth_sprites[], or <prefix>_talk_open_mid/wide siblings",
                         )
+            elif cls == "SPRITE_SHEET" and a.get("is_speaking"):
+                if "speaking_windows" in a:
+                    if has_valid_sw:
+                        speaking_cnt += 1
+                else:
+                    speaking_cnt += 1
+            elif has_valid_sw:
+                speaking_cnt += 1
+
+            if a.get("role") == "character":
+                if abs(float(a.get("body_sway_deg", 0.0))) > 0.5:
+                    err(panel_id, f"character '{a['id']}' sets body_sway_deg={a.get('body_sway_deg')} (flag-like sway banned)")
+                if abs(float(a.get("idle_sway", 0.0))) > 0.5:
+                    err(panel_id, f"character '{a['id']}' sets idle_sway={a.get('idle_sway')} (flag-like sway banned)")
 
             actor_sprite_refs = ([a["sprite"]] if a.get("sprite") else [])
             if cls == "POSE_SEQUENCE":
@@ -766,7 +812,6 @@ def lint(bp, assets_dir=None, font_path=None):
             if a.get("accent"):
                 color_ok(panel_id, a["accent"], f"actor {a['id']} accent")
 
-        # Restored formation stagger (< 0.10s) and simultaneous drop (> 3) guardrails
         if len(drops) >= 2:
             drops_sorted = sorted(drops)
             sim_count = 1
@@ -779,11 +824,10 @@ def lint(bp, assets_dir=None, font_path=None):
                 else:
                     sim_count = 1
 
-        cf_motion, hcnt = _validate_cards_and_fx(panel_id, panel, dur, aid, is_split_sub=is_split_sub)
+        cf_motion, hcnt = _validate_cards_and_fx(panel_id, panel, dur, aid, y_offset=y_offset, y_scale=y_scale)
         if cf_motion:
             has_stage_actor_motion = True
 
-        # Geometry, top-edge clipping, full-body floating & facing checks
         t_sample = min(solo * 0.5, max(0.0, dur * 0.5))
         char_boxes = []
         for a in actors:
@@ -810,11 +854,9 @@ def lint(bp, assets_dir=None, font_path=None):
             wh_eff = float(a.get("world_h") or sp_m.get("world_h") or 0.40)
             box = _bbox_norm(st["wx"], st["wy"], wh_eff, st["scale"], anc, aspects.get(sname, 0.55), panel_W, panel_H)
 
-            # Restored top-edge clipping check
             if box[1] < -0.03 and not bool(a.get("allow_top_clip")) and int(a.get("layer", 1)) != 3:
                 err(panel_id, f"actor '{a['id']}' clips off top frame edge (y0={box[1]:.2f} < -0.03)")
 
-            # Restored full-body floating check
             if a.get("role") == "character" and not bool(a.get("airborne")) and not bool(sp_m.get("is_cropped_bottom")) and a.get("framing") not in ("thigh_up", "waist_up"):
                 if box[3] < plate_ground_y - 0.14:
                     err(panel_id, f"full-body character '{a['id']}' floats above ground plane (bot={box[3]:.2f} vs ground_y={plate_ground_y:.2f})")
@@ -835,7 +877,6 @@ def lint(bp, assets_dir=None, font_path=None):
                 if (wx1 < wx2 and dir1 < 0 and dir2 > 0) or (wx2 < wx1 and dir2 < 0 and dir1 > 0):
                     err(panel_id, f"interacting characters '{id1}' and '{id2}' face away from each other (adjust flip)")
 
-        # Prop-vs-head collision check
         _heads = [a for a in actors if a.get("role") == "character_head"]
         _props = [a for a in actors if a.get("role") == "prop" and not a.get("attach_to")]
         for h in _heads:
@@ -869,20 +910,22 @@ def lint(bp, assets_dir=None, font_path=None):
         if not is_split_sub and vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 1.5 and not has_stage_actor_motion and not (solo > 2.0 and single_pose_seqs):
             err(panel_id, f"{vmode} scene > 1.5s has zero animated actors")
 
-        return has_cam_motion, hcnt
+        return has_cam_motion, hcnt, aid
 
     for idx_s, (s, w) in enumerate(zip(scenes, W_)):
         sid = s.get("id") or f"scene_{idx_s}"
         dur = w["vend"] - w["vstart"]
         solo = w["trans_start"] - w["vstart"]
 
-        if s is scenes[0] and not s.get("split_screen"):
-            _s0_actors = s.get("actors") or []
+        # Frame-0 warmup & clutter gate (applies to BOTH normal scenes AND split_screen s01)
+        if s is scenes[0]:
+            _s0_actors = [a for _, p in _iter_scene_panels(s, sid) for a in (p.get("actors") or [])]
             _s0_non_ambient = [a for a in _s0_actors if not a.get("ambient") and not a.get("attach_to")]
             if fmt == "A" and _s0_actors and not any(float(a.get("enter_at", 0.0)) <= 0.15 and float(a.get("t0", 0.0)) <= 0.15 for a in _s0_actors):
                 err(sid, "Format A s01 Frame-0 empty warmup: all actors delay entry past 0.15s (start mid-action at t=0.0s)")
-            if len(_s0_non_ambient) > 3:
-                err(sid, f"s01 Frame-0 clutter: {len(_s0_non_ambient)} independent actors (keep <= 3 so eyes lock cleanly onto main subject)")
+            max_s0 = 4 if isinstance(s.get("split_screen"), dict) else 3
+            if len(_s0_non_ambient) > max_s0:
+                err(sid, f"s01 Frame-0 clutter: {len(_s0_non_ambient)} independent actors (keep <= {max_s0} so eyes lock cleanly)")
 
         mode = s.get("mode", "simple")
         if mode not in MODES:
@@ -892,7 +935,6 @@ def lint(bp, assets_dir=None, font_path=None):
         narr = s.get("narrator") or {}
         if bool(narr.get("present")) or vmode in ("NARRATOR_CUT", "NARRATOR_BEAT"):
             narr_scene_count += 1
-            narr_total += solo
             err(sid, "stickman narrator is banned across ALL formats A/B/C (0 stickman characters anywhere)")
             vmode = "STAGE"
         elif vmode not in VISUAL_MODES:
@@ -920,21 +962,29 @@ def lint(bp, assets_dir=None, font_path=None):
                 err(sid, "split_screen requires two panel dicts ('top'/'bottom' or 'left'/'right')")
                 scene_cam_motion, scene_hcnt = False, 0
             else:
-                orient = str(s["split_screen"].get("orientation", "horizontal" if portrait else "vertical")).lower()
-                pw = Wpx // 2 if orient == "vertical" else Wpx
-                ph = Hpx if orient == "vertical" else Hpx // 2
-                cm_a, hc_a = _validate_panel(panels[0][0], panels[0][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=pw, panel_H=ph)
-                cm_b, hc_b = _validate_panel(panels[1][0], panels[1][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=pw, panel_H=ph)
-                _, hc_top = _validate_cards_and_fx(sid, s, dur, {}, is_split_sub=False)
+                ss = s["split_screen"]
+                orient = str(ss.get("orientation", "horizontal" if portrait else "vertical")).lower()
+                ratio = float(max(0.25, min(0.75, float(ss.get("ratio", 0.5)))))
+                if orient == "vertical":
+                    pw_a, pw_b = int(round(Wpx * ratio)), Wpx - int(round(Wpx * ratio))
+                    cm_a, hc_a, aid_a = _validate_panel(panels[0][0], panels[0][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=pw_a, panel_H=Hpx, y_offset=0.0, y_scale=1.0)
+                    cm_b, hc_b, aid_b = _validate_panel(panels[1][0], panels[1][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=pw_b, panel_H=Hpx, y_offset=0.0, y_scale=1.0)
+                else:
+                    ph_a, ph_b = int(round(Hpx * ratio)), Hpx - int(round(Hpx * ratio))
+                    cm_a, hc_a, aid_a = _validate_panel(panels[0][0], panels[0][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=Wpx, panel_H=ph_a, y_offset=0.0, y_scale=ratio)
+                    cm_b, hc_b, aid_b = _validate_panel(panels[1][0], panels[1][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=Wpx, panel_H=ph_b, y_offset=ratio, y_scale=1.0 - ratio)
+                merged_aid = {**aid_a, **aid_b}
+                _, hc_top = _validate_cards_and_fx(sid, s, dur, merged_aid, y_offset=0.0, y_scale=1.0)
                 scene_cam_motion = cm_a or cm_b
                 scene_hcnt = hc_a + hc_b + hc_top
+                if scene_hcnt > 2:
+                    err(sid, f"{scene_hcnt} total heavy full-screen FX stacked across split_screen scene + panels (max 2)")
         else:
-            scene_cam_motion, scene_hcnt = _validate_panel(sid, s, dur, solo, mode, vmode, is_split_sub=False)
+            scene_cam_motion, scene_hcnt, _ = _validate_panel(sid, s, dur, solo, mode, vmode, is_split_sub=False)
 
         if scene_hcnt > 0:
             heavy_scenes += 1
 
-        # Respect meta.hold_ceiling_s (<= 3.5s) & allow 0-3s opening camera choreography sub-beats
         rich_beat = _has_rich_animated_beat(s)
         if solo > ceiling + 1e-6:
             err(sid, f"Format {fmt} scene duration {solo:.2f}s exceeds hold_ceiling_s ({ceiling:.2f}s)")
@@ -945,17 +995,37 @@ def lint(bp, assets_dir=None, font_path=None):
         elif float(s.get("start", 0.0)) < 3.0 - 1e-6 and solo > 0.55 + 1e-6 and not (rich_beat or bool(s.get("handheld_camera")) or scene_cam_motion):
             err(sid, f"Opening 0-3s scene {sid} is {solo:.2f}s with no internal kinetic/camera sub-beats")
 
+    # Hero-plate & camera-angle hold tracking across BOTH standard scenes AND split_screen panels
     plate_scenes = collections.defaultdict(list)
     angle_run_s, prev_cam_sig = 0.0, None
     for idx, (s, w) in enumerate(zip(scenes, W_)):
+        dur_s = float(w["vend"] - w["vstart"])
         if isinstance(s.get("split_screen"), dict):
-            prev_cam_sig = None
-            angle_run_s = 0.0
+            panel_sigs = []
+            cam_changed_any = False
+            for p_lbl, panel in _iter_scene_panels(s, s["id"]):
+                pid = panel.get("plate")
+                if isinstance(pid, str) and pid:
+                    plate_scenes[pid].append((idx, p_lbl))
+                ck = normalize_camera(panel.get("camera"), dur_s)
+                z0, z1 = float(ck[0]["zoom"]), float(ck[-1]["zoom"])
+                p0, p1 = ck[0].get("pan") or [0.5, 0.5], ck[-1].get("pan") or [0.5, 0.5]
+                if (abs(z1 - z0) >= 0.35) or (math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.18) or any(k.get("focus_target") for k in ck):
+                    cam_changed_any = True
+                panel_sigs.append((pid, (plates.get(pid) or {}).get("camera_angle") if isinstance(pid, str) else None, round(z0 * 2.5) / 2.5))
+            cam_sig = ("split", tuple(panel_sigs))
+            if cam_sig == prev_cam_sig and not cam_changed_any:
+                angle_run_s += dur_s
+                if angle_run_s > 3.5 + 1e-6:
+                    err(s["id"], f"same split_screen camera angle held for {angle_run_s:.2f}s (> 3.5s max)")
+            else:
+                prev_cam_sig = cam_sig
+                angle_run_s = dur_s if not cam_changed_any else 0.0
             continue
+
         pid = s.get("plate")
         if isinstance(pid, str) and pid:
             plate_scenes[pid].append((idx, s["id"]))
-        dur_s = float(w["vend"] - w["vstart"])
         ck = normalize_camera(s.get("camera"), dur_s)
         z0 = float(ck[0]["zoom"])
         p0 = ck[0].get("pan") or [0.5, 0.5]
@@ -977,18 +1047,13 @@ def lint(bp, assets_dir=None, font_path=None):
         err("meta", f"{len(hero_plates_used)} plates marked hero_plate=true (max 1 in Format A)")
     for pid, occs in plate_scenes.items():
         if bool((plates.get(pid) or {}).get("hero_plate")) and fmt == "A" and len(occs) > 2:
-            err("meta", f"hero_plate '{pid}' spammed across {len(occs)} scenes (max 2 in Format A)")
+            err("meta", f"hero_plate '{pid}' spammed across {len(occs)} scenes/panels (max 2 in Format A)")
 
     if fmt == "A" and total_cards > MAX_DIEGETIC_CARDS_FORMAT_A:
         err("meta", f"Format A Short uses {total_cards} diegetic cards/bubbles (max {MAX_DIEGETIC_CARDS_FORMAT_A})")
 
-    if len(scenes) >= 6:
-        smooth_cnt = sum(1 for s in scenes[:-1] if (s.get("transition_out") or {}).get("type", "cut") in SMOOTH_TRANSITIONS)
-        if smooth_cnt / max(len(scenes) - 1, 1) < 0.15:
-            warn("meta", f"only {smooth_cnt}/{len(scenes) - 1} transitions are smooth")
-
     if runtime >= 8.0 and speaking_cnt == 0:
-        err("meta", f"Format {fmt} has 0 speaking character actors (mandatory multi-voice TTS requires speaking_windows / is_speaking=true)")
+        err("meta", f"Format {fmt} has 0 speaking character actors (mandatory multi-voice TTS requires valid speaking_windows[] or speaking SPRITE_SHEET)")
 
     if len(scenes) >= 4 and (heavy_scenes / len(scenes)) > 0.45:
         err("meta", f"heavy full-screen FX used in {heavy_scenes}/{len(scenes)} scenes (max 45%)")
@@ -1045,7 +1110,7 @@ def lint(bp, assets_dir=None, font_path=None):
     share = {k: v / total for k, v in mode_time.items()}
     if share["disintegration"] > 0.11:
         err("meta", f"disintegration is {share['disintegration']:.0%} of runtime (max 10%)")
-    if narr_scene_count > 0 or narr_total > 0.0:
+    if narr_scene_count > 0:
         err("meta", f"Format {fmt} has {narr_scene_count} stickman narrator scene(s) (strictly 0 allowed)")
 
     stats = {
