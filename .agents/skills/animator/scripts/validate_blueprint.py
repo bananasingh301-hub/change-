@@ -48,7 +48,7 @@ MAX_DIEGETIC_CARDS_FORMAT_A = 5
 VALID_MOTION_AXES = {"X_LATERAL", "Z_PERSPECTIVE"}
 STATIC_FORBIDDEN = (
     "enter_at", "p0", "p1", "t0", "t1", "deg_per_sec", "amp_deg",
-    "start_at", "fps", "sprite_fps", "vx", "vy", "parent", "orient_to_path",
+    "start_at", "fps", "sprite_fps", "motion_tempo", "continuous_action", "allow_reuse", "vx", "vy", "parent", "orient_to_path",
 )
 TRANSITIONS = {"cut", "smoke_wipe"} | set(ANIM_TRANSITIONS.keys())
 SMOOTH_TRANSITIONS = {"smoke_wipe"} | set(ANIM_TRANSITIONS.keys())
@@ -289,6 +289,8 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
     _fmt_u = str((bp.get("meta") or {}).get("format") or "A").upper()
     _char_sprite_scenes = collections.defaultdict(set)
     _prop_sprite_scenes = collections.defaultdict(set)
+    _sheet_sprite_uses = collections.defaultdict(list)
+    _sheet_tempo_map = {}
     for _si, _sc in enumerate(bp.get("scenes") or []):
         _sid = _sc.get("id", f"s{_si + 1}")
         for _pid, _pan in iter_scene_panels(_sc, _sid):
@@ -308,6 +310,9 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                 for _sn in set(_snames):
                     _smeta = sprites.get(_sn, {})
                     if _smeta.get("type") == "sprite_sheet":
+                        _sheet_sprite_uses[_sn].append((_si, _sid, bool(_a.get("continuous_action")), bool(_a.get("allow_reuse"))))
+                        if _a.get("motion_tempo"):
+                            _sheet_tempo_map[_sn] = str(_a["motion_tempo"]).lower()
                         continue
                     if _role == "character":
                         _char_sprite_scenes[_sn].add(_sid)
@@ -367,6 +372,34 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
         for _sn, _scset in _prop_sprite_scenes.items():
             if len(_scset) > 4:
                 errors.append(f"global: static inanimate prop '{_sn}' reused in {len(_scset)} scenes (>4 Format A cap)")
+    # Action SPRITE_SHEET reuse caps & back-to-back anti-spam guard
+    for _sn, _uses in _sheet_sprite_uses.items():
+        if any(u[3] for u in _uses):
+            continue
+        _uniq_sids = {u[1] for u in _uses}
+        _tempo = _sheet_tempo_map.get(_sn, "")
+        _cap = (3 if _tempo == "slow_idle" else 2) if _fmt_u == "A" else 3
+        if len(_uniq_sids) > _cap:
+            errors.append(f"global: SPRITE_SHEET '{_sn}' reused in {len(_uniq_sids)} scenes (>{_cap} Format {_fmt_u} cap; avoid spamming one action sheet across the video)")
+        _by_idx = sorted({u[0]: (u[1], u[2]) for u in _uses}.items())
+        for (_i1, (_s1, _)), (_i2, (_s2, _cont)) in zip(_by_idx, _by_idx[1:]):
+            if (_i2 - _i1) == 1 and not _cont:
+                errors.append(f"[{_s2}] SPRITE_SHEET '{_sn}' reused back-to-back ({_s1} -> {_s2}) without continuous_action=true")
+    # Kinetic Cold Open check on s01 (first scene)
+    _scenes_all = bp.get("scenes") or []
+    if _scenes_all:
+        _sc0 = _scenes_all[0]
+        _s0id = _sc0.get("id", "s01")
+        _has_kinetic_0 = False
+        for _pid0, _pan0 in iter_scene_panels(_sc0, _s0id):
+            for _a0 in (_pan0.get("actors") or []):
+                if str(_a0.get("class") or "").upper() in ("SPRITE_SHEET", "PATH_MOVE", "STEP_WALK"):
+                    _has_kinetic_0 = True
+            _ck0 = (_pan0.get("camera") or {}).get("keys") or []
+            if len(_ck0) >= 2 and any(float(k.get("t", 99)) <= 0.6 for k in _ck0[1:]):
+                _has_kinetic_0 = True
+        if not _has_kinetic_0:
+            warnings.append(f"[{_s0id}] cold open lacks immediate kinetic motion in 0.0-0.5s (add SPRITE_SHEET, PATH_MOVE, or camera punch/reveal)")
     return errors, warnings
 
 
@@ -775,6 +808,15 @@ def lint(bp, assets_dir=None, font_path=None):
                 fps_s = float(a.get("sprite_fps", a.get("fps", 9.0)))
                 if not (1.0 <= fps_s <= 30.0):
                     warn(panel_id, f"SPRITE_SHEET '{a['id']}' sprite_fps={fps_s} outside typical 2-24 range")
+                _tempo = str(a.get("motion_tempo") or "").lower().strip()
+                if _tempo == "slow_idle" and not (2.0 <= fps_s <= 6.0):
+                    err(panel_id, f"SPRITE_SHEET '{a['id']}' motion_tempo='slow_idle' requires sprite_fps in 3-5 (got {fps_s})")
+                elif _tempo == "medium_action" and not (5.0 <= fps_s <= 10.0):
+                    err(panel_id, f"SPRITE_SHEET '{a['id']}' motion_tempo='medium_action' requires sprite_fps in 6-9 (got {fps_s})")
+                elif _tempo == "fast_kinetic" and not (10.0 <= fps_s <= 16.0):
+                    err(panel_id, f"SPRITE_SHEET '{a['id']}' motion_tempo='fast_kinetic' requires sprite_fps in 11-14 (got {fps_s})")
+                elif _tempo and _tempo not in ("slow_idle", "medium_action", "fast_kinetic"):
+                    err(panel_id, f"SPRITE_SHEET '{a['id']}' unknown motion_tempo='{_tempo}' (use slow_idle|medium_action|fast_kinetic)")
                 if a.get("p0") and a.get("p1"):
                     if "t0" not in a or "t1" not in a:
                         err(panel_id, f"SPRITE_SHEET '{a['id']}' with p0/p1 requires t0 and t1")
