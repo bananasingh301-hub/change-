@@ -1,6 +1,6 @@
 ---
 name: audio-designer
-description: Standalone 100% local-only audio engine for Mixed-Media Photorealistic DSLR videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then renders background music (-11.5 dB bed, -8.0 dB open, -2.8 dB vocal pocket), punchy/expressive SFX synced to physical beats & v2.4 cinematic FX, stereo-preserving reverb, comedic silence drops, <= 0.25s Shorts outro tail, and -14.0 LUFS master.
+description: Standalone 100% local-only audio engine for Mixed-Media Photorealistic DSLR videos. Indexes and reads audio_library/manifest.json alongside scene_blueprint.json/events.json, voiceover .wav, and word timestamps, then renders background music (-11.5 dB bed, -8.0 dB open, -2.8 dB vocal pocket), punchy/expressive SFX synced to physical beats & v2.6 cinematic FX, stereo-preserving reverb, comedic silence drops, <= 0.25s Shorts outro tail, and -14.0 LUFS master.
 ---
 # Audio Designer
 
@@ -23,7 +23,7 @@ Turns the visual blueprint into a broadcast-clean, voice-first sound mix with pu
 
 ## 3. Pacing, SFX & Pattern-Interrupt Rules
 - **Frame-0 Audio Punch:** Start BGM immediately (`in_fade: 0.0–0.05s`) paired with crisp impact SFX synced to the 0.25–0.50s internal kinetic sub-beats inside the opening 0–3s hook.
-- **Expressive & Diegetic SFX:** Sync punchy SFX to physical impacts, shock gags (`paparazzi_flash`, `earthquake`, `speed_lines`), smooth transitions (including `smoke_wipe`), and v2.4 `events.json` cues (`clock_tick`, `reticle_lock`, `fire_loop`, `radiation_hum`, `stamp`) while keeping VO effortlessly intelligible.
+- **Expressive & Diegetic SFX:** Sync punchy SFX to physical impacts, shock gags (`paparazzi_flash`, `earthquake`, `speed_lines`), smooth transitions (including `smoke_wipe`), and v2.6 `events.json` cues (`clock_tick`, `reticle_lock`, `fire_loop`, `radiation_hum`, `stamp`) while keeping VO effortlessly intelligible.
 - **Dynamic Mood-Matched BGM Switching:** Switch BGM tracks with a `0.30–0.40s` crossfade or after a `silence_drops` beat whenever the emotional act pivots (1–2 tracks Format A, 2–3 Format B, 4–6 Format C).
 - **Mandatory Silence Drop:** Include 1–2 hard `silence_drops` (`0.3–0.8s`) before the midpoint twist or final punchline.
 - **Hard Outro Tail Cap:** Format A Shorts cut cleanly within **`<= 0.25s`** (`tail_s: 0.20`, `out_fade: 0.15–0.20s`).

@@ -65,7 +65,7 @@ Programmatic 2.5D video synthesis, asset QC, spatial layout solving, subtitle ge
    python .agents/skills/animator/scripts/asset_qc.py slice-action-sheet <sheet.png> projects/<slug>/assets/sheets/<id> --cols 4 --rows 3
    python .agents/skills/animator/scripts/asset_qc.py detect-neck projects/<slug>/assets/keyed --blueprint projects/<slug>/scene_blueprint.json --out projects/<slug>/neck_anchors.json
    ```
-5. **Stage 7.5 — 5-Sheet PNG Verification Gate:**
+5. **Stage 7.5 — 6-Sheet PNG Verification Gate:**
    ```bash
    python .agents/skills/animator/scripts/asset_qc.py build-sheets projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --neck-anchors projects/<slug>/neck_anchors.json --out-dir projects/<slug>/qc_sheets
    ```

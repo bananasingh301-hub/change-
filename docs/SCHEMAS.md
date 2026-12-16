@@ -111,7 +111,7 @@ Emitted alongside `voiceover.wav` so Stage 7/8 deterministically populate `speak
         ]
       },
       "actors": [
-        {"id": "hero_body", "role": "character", "class": "STATIC_WORLD", "sprite": "hero_body", "slot": "center", "framing": "thigh_up"},
+        {"id": "hero_body", "role": "character", "class": "STATIC_WORLD", "sprite": "hero_body", "slot": "center", "framing": "full_body"},
         {"id": "hero_head", "role": "character_head", "class": "POSE_SEQUENCE", "attach_to": {"id": "hero_body", "use_neck_uv": true, "lock_camera": true, "neck_pad_frac": 0.0}, "poses": [{"at": 0.0, "sprite": "hero_neutral_listen"}], "speaking_windows": [[0.1, 1.5]]}
       ],
       "transition_out": {"type": "cut", "dur": 0.0}
@@ -157,7 +157,7 @@ Native 2-way `split_screen` scenes replace top-level `plate` / `actors` / `camer
         "anchor": [0.5, 1.0],
         "airborne": false,
         "layer": 1,
-        "framing": "thigh_up",
+        "framing": "full_body",
         "world_h": 0.44
       },
       {

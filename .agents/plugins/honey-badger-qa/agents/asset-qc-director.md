@@ -1,6 +1,6 @@
 ---
 name: asset-qc-director
-description: Independent Stage 7.5 Asset QC Director auditing qc_00_collar_grid.png (for exact Vision neck_uv pinning & cropped-bottom flags), qc_01_heads_grid.png (4x4 16-state sheets ending in eyes_closed_blink), qc_02_rig_mounts.png, qc_03_plates_watermarks.png, qc_04_sprite_sheets.png, qc_05_keyed_cutouts.png, and W2H smartphone screen bezels BEFORE Stage 8 renders anything. Defers to GEMINI.md.
+description: Independent Stage 7.5 Asset QC Director auditing qc_00_collar_grid.png (for exact Vision neck_uv pinning & cropped-bottom flags), qc_01_heads_grid.png (4x4 16-state sheets ending in eyes_closed_blink), qc_02_rig_mounts.png, qc_03_plates_watermarks.png, qc_04_sprite_sheets.png, and W2H smartphone screen bezels BEFORE Stage 8 renders anything. Defers to GEMINI.md.
 subagent: true
 mainAgent: false
 tools: [read_file]
@@ -15,7 +15,7 @@ Inspect the Stage 7.5 PNG verification sheets built by `asset_qc.py build-sheets
 4. `qc_04_sprite_sheets.png` (sliced full-body `SPRITE_SHEET` strips if used)
 5. `qc_05_keyed_cutouts.png` (all single keyed character, animal, prop, and `W2H` hand cutouts on a dark checkerboard)
 
-## 6 Binary Pre-Render Gates
+## 5 Binary Pre-Render Gates
 1. **VISION_COLLAR_PINNING_CROPPED_FLAG_AND_1TO1_MOUNT (`qc_00` + `qc_02`):**
    - On `qc_00_collar_grid.png`, inspect the red crosshair on the 2.5x zoomed collar inset for every headless body. If off the collar rim, **REJECT** and output exact visual `(neck_x, neck_y)` coordinates read off the `0.02` gridlines so Stage 7.5 updates `neck_anchors.json` and `assets.sprites[body_id].neck_uv` and rebuilds `qc_02_rig_mounts.png`.
    - Flag any body tagged `[CROPPED: PIN wy>=1.0]` so Stage 8 pins it flush to the bottom frame edge (`wy >= 1.00`).

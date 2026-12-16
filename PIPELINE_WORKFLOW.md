@@ -12,11 +12,11 @@ Canonical visual, pacing, rig, and audio rules live exclusively in `GEMINI.md`.
    - `python tools/watermark_remover.py projects/<slug>/raw_assets/ --out projects/<slug>/assets/`
    - `python .agents/skills/animator/scripts/chroma.py key <in> <out>` (single cutouts)
    - `python .agents/skills/animator/scripts/asset_qc.py slice-grid <sheet> assets/keyed --prefix <char> --cols 4 --rows 4` (16-state expression sheets + true chin anchors)
-   - `python .agents/skills/animator/scripts/asset_qc.py slice-action-sheet <sheet> assets/sheets/<id> --cols 4 --rows 3` (`3x3`/`4x3` human sprite sheets)
+   - `python .agents/skills/animator/scripts/asset_qc.py slice-action-sheet <sheet> assets/sheets/<id> --cols 4 --rows 3` (`3x3`/`4x3`/`4x4`/dense `SPRITE_SHEET`s)
    - `python .agents/skills/animator/scripts/asset_qc.py detect-neck assets/keyed --out projects/<slug>/neck_anchors.json` (collar seeds, `is_cropped_bottom`, and `screen_box`)
 8. **Stage 7.5 (Asset QC & Vision Collar Pinning Gate):**
    - `python .agents/skills/animator/scripts/asset_qc.py build-sheets scene_blueprint.json --assets-dir assets --neck-anchors neck_anchors.json --out-dir qc_sheets`
-   - Inspect `qc_00_collar_grid.png` (2.5x zoomed collar inset + `[CROPPED: PIN wy>=1.0]` tags) -> pin exact visual `(neck_x, neck_y)` into `neck_anchors.json` & `neck_uv` -> re-run `build-sheets` to confirm 1:1 weld on `qc_02_rig_mounts.png` -> `asset-qc-director` approves.
+   - Inspect `qc_00_collar_grid.png` (2.5x zoomed collar inset + `[CROPPED: PIN wy>=1.0]` tags) -> pin exact visual `(neck_x, neck_y)` into `neck_anchors.json` & `neck_uv` -> re-run `build-sheets` to confirm 1:1 weld on `qc_02_rig_mounts.png`, and clean cutouts on `qc_05_keyed_cutouts.png` -> `asset-qc-director` approves.
 9. **Stage 8 (`animator`):**
    - `python .agents/skills/animator/scripts/spatial_engine.py scene_blueprint.json --assets-dir assets --out spatial_seed.json`
    - `python .agents/skills/animator/scripts/build_subtitles.py words.json --blueprint animation_blueprint.json --format A --out subtitles_seed.json`

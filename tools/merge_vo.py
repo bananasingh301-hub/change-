@@ -72,10 +72,21 @@ def _measure_loudnorm_stream(src: Path, af_prefix: str, target_lufs: float) -> d
 
 
 def _wav_sample_count_and_dur(wav_path: Path) -> tuple[int, float]:
-    with wave.open(str(wav_path), "rb") as wf:
-        frames = wf.getnframes()
-        rate = max(wf.getframerate(), 1)
-        return frames, frames / float(rate)
+    try:
+        with wave.open(str(wav_path), "rb") as wf:
+            frames = wf.getnframes()
+            rate = max(wf.getframerate(), 1)
+            return frames, frames / float(rate)
+    except wave.Error:
+        res = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0",
+             "-show_entries", "stream=sample_rate,duration", "-of", "json", str(wav_path)],
+            capture_output=True, text=True, check=True,
+        )
+        info = (json.loads(res.stdout).get("streams") or [{}])[0]
+        rate = max(int(float(info.get("sample_rate", 48000))), 1)
+        dur = float(info.get("duration", 0.0))
+        return int(round(dur * rate)), dur
 
 
 def _wav_duration_s(wav_path: Path) -> float:
