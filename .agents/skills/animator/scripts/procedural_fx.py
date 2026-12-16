@@ -297,16 +297,36 @@ def _value_noise_2d(h: int, w: int, scale: int, seed: int) -> np.ndarray:
     return cv2.resize(grid, (w, h), interpolation=cv2.INTER_CUBIC)
 
 
-def draw_procedural_smoke_plume(canvas_rgb: np.ndarray, fx: dict, local_t: float, W: int, H: int, seed: int = 1):
+def draw_procedural_smoke_plume(
+    canvas_rgb: np.ndarray,
+    fx: dict,
+    local_t: float,
+    W: int,
+    H: int,
+    seed: int = 1,
+    screen_origin: tuple[float, float] | None = None,
+):
     t0 = float(fx.get("start", 0.0))
     t1 = float(fx.get("end", t0 + 2.0))
     if not (t0 <= local_t <= t1):
         return
     tau = local_t - t0
-    ox, oy = float(fx.get("wx", 0.5)) * W, float(fx.get("wy", 0.5)) * H
+    if screen_origin is not None:
+        ox, oy = float(screen_origin[0]), float(screen_origin[1])
+    elif isinstance(fx.get("pos"), (list, tuple)) and len(fx["pos"]) == 2:
+        ox, oy = float(fx["pos"][0]) * W, float(fx["pos"][1]) * H
+    else:
+        ox, oy = float(fx.get("wx", 0.5)) * W, float(fx.get("wy", 0.5)) * H
     wind_x, rise_y = float(fx.get("wind_x", 0.12)) * W, float(fx.get("rise_y", -0.20)) * H
     puffs, life = int(fx.get("puffs", 8)), float(fx.get("puff_life", 1.2))
-    col = np.array(fx.get("color") or [220, 218, 212], dtype=np.float32)
+    raw_col = fx.get("color")
+    if isinstance(raw_col, str) and raw_col.startswith("#") and len(raw_col) in (4, 7):
+        h_c = raw_col.lstrip("#")
+        if len(h_c) == 3:
+            h_c = "".join(c * 2 for c in h_c)
+        col = np.array([int(h_c[0:2], 16), int(h_c[2:4], 16), int(h_c[4:6], 16)], dtype=np.float32)
+    else:
+        col = np.array(raw_col or [220, 218, 212], dtype=np.float32)
     base_r = max(18, int(H * float(fx.get("size_frac", 0.045))))
     opacity = float(fx.get("opacity", 0.55))
 

@@ -518,7 +518,29 @@ def _dispatch_stage_fx(canvas, fx_list, local_t, dur, sprites, actors_map, sprit
         elif kind == "red_string":
             draw_red_string(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
         elif kind == "smoke_plume":
-            draw_procedural_smoke_plume(canvas, f, local_t, W, H, seed=seed + idx)
+            _sp_orig = None
+            _sp_att = f.get("attach_to")
+            if isinstance(_sp_att, dict) and _sp_att.get("id") in actors_map:
+                _ta = actors_map[_sp_att["id"]]
+                _st = eval_actor(_ta, local_t, actors_map, sprites_meta, H, W=W)
+                _tcam = cam2 if _ta.get("layer", 1) == 2 else cam1
+                _sx, _sy = world_to_screen(_st["wx"], _st["wy"], _tcam, W, H)
+                _sp_k = _st.get("sprite_override") or _st.get("sprite") or _ta.get("sprite") or ((_ta.get("poses") or [{}])[0].get("sprite", ""))
+                _sp_m = sprites_meta.get(_sp_k, {})
+                _sp_e = sprites.get(_sp_k, {})
+                _wh = float(_sp_m.get("world_h", 0.35)) * float(_st.get("scale", 1.0)) * float(_tcam[0] if isinstance(_tcam, (list, tuple)) else _tcam.get("zoom", 1.0)) * H
+                if _sp_e and _sp_e.get("frames"):
+                    _fh, _fw = _sp_e["frames"][0].shape[:2]
+                    _ww = _wh * (_fw / max(_fh, 1.0))
+                else:
+                    _ww = _wh
+                _anc = _ta.get("anchor") or [0.5, 1.0]
+                _ax0 = _sx - float(_anc[0]) * _ww
+                _ay0 = _sy - float(_anc[1]) * _wh
+                _uv = _sp_att.get("uv") or [0.5, 0.5]
+                _u = (1.0 - float(_uv[0])) if _st.get("flip") else float(_uv[0])
+                _sp_orig = (_ax0 + _u * _ww, _ay0 + float(_uv[1]) * _wh)
+            draw_procedural_smoke_plume(canvas, f, local_t, W, H, seed=seed + idx, screen_origin=_sp_orig)
         elif kind == "recoil_blast":
             draw_recoil_blast(canvas, f, local_t, W, H, seed=seed + idx)
         elif kind == "split_fracture":
