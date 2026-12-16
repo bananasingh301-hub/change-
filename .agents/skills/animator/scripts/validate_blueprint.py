@@ -285,6 +285,88 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                 warnings.append(
                     f"[{s2}] character body cutout '{sp_id}' reused 1 scene apart ({s1} -> {s2}) across {len(uses)} scenes"
                 )
+    # Hard Format A reuse caps + W2H/wide-character scale clash + live zoomed framing checks
+    _fmt_u = str((bp.get("meta") or {}).get("format") or "A").upper()
+    _char_sprite_scenes = collections.defaultdict(set)
+    _prop_sprite_scenes = collections.defaultdict(set)
+    for _si, _sc in enumerate(bp.get("scenes") or []):
+        _sid = _sc.get("id", f"s{_si + 1}")
+        for _pid, _pan in iter_scene_panels(_sc, _sid):
+            _pactors = _pan.get("actors") or []
+            _has_w2h = any(a.get("role") == "hand" or str(a.get("sprite", "")).startswith("w2h_") for a in _pactors)
+            _has_wide_char = any(a.get("role") == "character" and not a.get("allow_w2h_overlap") for a in _pactors)
+            if _has_w2h and _has_wide_char:
+                errors.append(f"{_pid}: macro first-person W2H hand cannot share a scene with a wide-shot full-body character (scale clash)")
+            for _a in _pactors:
+                _role = _a.get("role", "")
+                _snames = []
+                if _a.get("sprite"):
+                    _snames.append(_a["sprite"])
+                for _p in (_a.get("poses") or []):
+                    if _p.get("sprite"):
+                        _snames.append(_p["sprite"])
+                for _sn in set(_snames):
+                    _smeta = sprites.get(_sn, {})
+                    if _smeta.get("type") == "sprite_sheet":
+                        continue
+                    if _role == "character":
+                        _char_sprite_scenes[_sn].add(_sid)
+                    elif _role == "prop":
+                        _prop_sprite_scenes[_sn].add(_sid)
+    # Live zoomed side-edge slice & facial expression beat checks
+    for _si, _sc in enumerate(bp.get("scenes") or []):
+        _sid = _sc.get("id", f"s{_si + 1}")
+        _sdur = float(_sc.get("end", 0.0)) - float(_sc.get("start", 0.0))
+        for _pid, _pan in iter_scene_panels(_sc, _sid):
+            _pactors = _pan.get("actors") or []
+            _amap = {a["id"]: a for a in _pactors if "id" in a}
+            _cam_keys = (_pan.get("camera") or {}).get("keys") or []
+            _pw, _ph = (1080, 960) if _sc.get("split_screen") else (1080, 1920)
+            if _cam_keys and _amap:
+                _res_keys = resolve_camera_keys(_cam_keys, _amap, sprites, _ph, W=_pw)
+                for _rk in _res_keys:
+                    _z = float(_rk.get("zoom", 1.0))
+                    if _z <= 1.05:
+                        continue
+                    _cx, _cy = _rk.get("pan") or [0.5, 0.5]
+                    _tk = float(_rk.get("t", 0.0))
+                    for _a in _pactors:
+                        if _a.get("role") != "character":
+                            continue
+                        _st = eval_actor(_a, _tk, _amap, sprites, _ph, W=_pw)
+                        if not _st.get("visible", True):
+                            continue
+                        _sn = _st.get("sprite_override") or _a.get("sprite") or ((_a.get("poses") or [{}])[0].get("sprite"))
+                        _spm = sprites.get(_sn, {})
+                        _wh = float(_a.get("world_h") or _spm.get("world_h") or 0.45) * float(_st.get("scale", 1.0))
+                        _asp = float(aspects.get(_sn, 0.75))
+                        _ww = _wh * _asp * (_ph / float(_pw))
+                        _anc = _st.get("anchor_override") or _a.get("anchor") or _spm.get("anchor") or [0.5, 1.0]
+                        _x0_w = float(_st["wx"]) - float(_anc[0]) * _ww
+                        _x1_w = _x0_w + _ww
+                        _sx0 = (_x0_w - _cx) * _z + 0.5
+                        _sx1 = (_x1_w - _cx) * _z + 0.5
+                        _sw = max(_sx1 - _sx0, 1e-4)
+                        _clip_frac = (max(0.0, 0.0 - _sx0) + max(0.0, _sx1 - 1.0)) / _sw
+                        if _clip_frac > 0.20 and not _a.get("allow_edge_crop"):
+                            errors.append(f"{_pid}: zoomed camera key (t={_tk:.2f}s, zoom={_z:.2f}x) slices live character '{_a['id']}' horizontally ({_clip_frac*100:.0f}% width off-screen > 20%)")
+            if _sdur >= 1.5:
+                for _a in _pactors:
+                    if _a.get("role") == "character_head":
+                        _states = {p.get("sprite") for p in (_a.get("poses") or []) if p.get("sprite")}
+                        if _a.get("sprite"):
+                            _states.add(_a["sprite"])
+                        if _a.get("speaking_windows") or _a.get("blink_times"):
+                            continue
+                        if len(_states) < 2:
+                            warnings.append(f"{_pid}: character_head '{_a['id']}' holds single expression across {_sdur:.2f}s (>=1.5s); add >=2 facial beats or blink_times")
+    if _fmt_u == "A":
+        for _sn, _scset in _char_sprite_scenes.items():
+            if len(_scset) > 3:
+                errors.append(f"global: static character/animal cutout '{_sn}' reused in {len(_scset)} scenes (>3 Format A cap; generate distinct angle cutouts or multi-frame SPRITE_SHEETs)")
+        for _sn, _scset in _prop_sprite_scenes.items():
+            if len(_scset) > 4:
+                errors.append(f"global: static inanimate prop '{_sn}' reused in {len(_scset)} scenes (>4 Format A cap)")
     return errors, warnings
 
 
@@ -470,6 +552,15 @@ def lint(bp, assets_dir=None, font_path=None):
                 has_motion = True
             if f.get("color"):
                 color_ok(panel_id, f["color"], "fx")
+        pointer_cnt = sum(1 for f in (panel.get("fx") or []) if isinstance(f, dict) and f.get("kind") == "pointer_label")
+        card_cnt = len(panel.get("cards") or [])
+        if (card_cnt > 0 and pointer_cnt > 0) or pointer_cnt > 1:
+            err(panel_id, f"text overlay overload: {card_cnt} card(s) + {pointer_cnt} pointer_label(s) (max 1 text overlay per scene on top of subtitles)")
+        for fi, f in enumerate(panel.get("fx") or []):
+            if isinstance(f, dict) and f.get("kind") == "smoke_plume" and isinstance(f.get("attach_to"), dict):
+                sp_att_id = f["attach_to"].get("id")
+                if sp_att_id and sp_att_id not in aid_map:
+                    err(panel_id, f"fx[{fi}] smoke_plume attach_to '{sp_att_id}' not found in scene actors")
         if hcnt > 2:
             err(panel_id, f"{hcnt} heavy full-screen FX stacked in one scene/panel (max 2)")
         return has_motion, hcnt
@@ -717,6 +808,21 @@ def lint(bp, assets_dir=None, font_path=None):
                 if not (0.0 <= trig <= dur + 0.01):
                     err(panel_id, f"PROP_REACT '{a['id']}' trigger_at outside scene")
                 formed.setdefault(a["id"], a.get("sprite"))
+            if a.get("role") == "hand" and a.get("sprite") in sprites:
+                _h_sp = sprites[a["sprite"]]
+                _h_crop = bool(_h_sp.get("is_cropped_bottom"))
+                if not _h_crop and assets_dir and _h_sp.get("path"):
+                    _hp = _h_sp["path"] if os.path.isabs(_h_sp["path"]) else os.path.join(assets_dir, _h_sp["path"])
+                    if os.path.exists(_hp):
+                        _h_crop = detect_cropped_bottom(_hp)["is_cropped_bottom"]
+                if _h_crop:
+                    _h_wys = [float(a.get("wy", 0.5))]
+                    if isinstance(a.get("path"), list):
+                        _h_wys = [float(pt.get("wy", 0.5)) for pt in a["path"] if isinstance(pt, dict)]
+                    elif isinstance(a.get("p0"), (list, tuple)) and isinstance(a.get("p1"), (list, tuple)):
+                        _h_wys = [float(a["p0"][1]), float(a["p1"][1])]
+                    if any(w < 0.96 for w in _h_wys):
+                        err(panel_id, f"W2H hand '{a['id']}' has a cropped bottom sleeve edge but floats at wy={min(_h_wys):.2f} (< 0.96; pin flush to bottom frame edge)")
             if cls == "SWAY_BOTTOM":
                 if layer != 2:
                     err(panel_id, f"SWAY_BOTTOM '{a['id']}' must be layer 2 (foreground)")
@@ -728,6 +834,12 @@ def lint(bp, assets_dir=None, font_path=None):
                 if a.get("parent") and a["parent"]["id"] not in aid:
                     err(panel_id, f"ROTATE_CENTER '{a['id']}' parent '{a['parent']['id']}' not in this scene")
 
+            if cls == "PATH_MOVE" and a.get("role") == "character" and not a.get("allow_static_slide"):
+                err(panel_id, f"living character/animal '{a['id']}' uses single-frame PATH_MOVE slide (use SPRITE_SHEET or multi-frame STEP_WALK instead)")
+            if cls == "POSE_SEQUENCE" and a.get("role") == "character" and not a.get("allow_pose_swap"):
+                _psprites = {p.get("sprite") for p in (a.get("poses") or []) if p.get("sprite")}
+                if len(_psprites) >= 2:
+                    err(panel_id, f"living/articulated character '{a['id']}' uses POSE_SEQUENCE to swap {len(_psprites)} static full-body PNGs (use a true multi-frame SPRITE_SHEET with optional p0->p1 translation instead)")
             if cls == "PATH_MOVE" and a.get("p0") and a.get("p1"):
                 if "t0" not in a or "t1" not in a:
                     err(panel_id, f"actor '{a['id']}' PATH_MOVE requires 't0' and 't1'")
@@ -915,6 +1027,26 @@ def lint(bp, assets_dir=None, font_path=None):
                     _px, _py = float(p.get("wx", 0.5)), float(p.get("wy", 0.5))
                 if _overlap_frac((_px - _pwh * 0.45, _py - _pwh * 0.45, _px + _pwh * 0.45, _py + _pwh * 0.45), _hbox) > 0.35:
                     err(panel_id, f"prop '{p.get('id')}' collides with character head '{h.get('id')}' (>35% overlap)")
+
+        # Check inanimate props overlapping/occluding single-body characters (animals/full-body actors without detached heads)
+        _body_chars = [a for a in actors if a.get("role") == "character" and a.get("id") not in {h.get("attach_to", {}).get("id") for h in actors if isinstance(h.get("attach_to"), dict)}]
+        for bc in _body_chars:
+            _b_sp = sprites.get(bc.get("sprite", ""), {})
+            _bwh = float(_b_sp.get("world_h", 0.38)) * float(bc.get("scale", 1.0))
+            _bx, _by = float(bc.get("wx", 0.5)), float(bc.get("wy", 0.8))
+            _b_layer = int(bc.get("layer", 1))
+            _b_head_box = (_bx - _bwh * 0.42, _by - _bwh, _bx + _bwh * 0.42, _by - _bwh * 0.45)
+            for p_act in focal_props:
+                if p_act.get("occludes_character"):
+                    continue
+                _p_sp = sprites.get(p_act.get("sprite", ""), {})
+                _pwh = float(_p_sp.get("world_h", 0.25)) * float(p_act.get("scale", 1.0))
+                _px, _py = float(p_act.get("wx", 0.5)), float(p_act.get("wy", 0.8))
+                _p_layer = int(p_act.get("layer", 1))
+                _pbox = (_px - _pwh * 0.45, _py - _pwh, _px + _pwh * 0.45, _py)
+                _draws_in_front = (_p_layer > _b_layer) or (_p_layer == _b_layer and _py >= _by)
+                if _draws_in_front and _overlap_frac(_pbox, _b_head_box) > 0.25:
+                    err(panel_id, f"prop '{p_act.get('id')}' draws in front of and buries character '{bc.get('id')}' head (>25% overlap; raise character layer/wy or separate wx)")
 
         for ps_id in single_pose_seqs:
             if vmode in ("STAGE", "INTERACTIVE_SCENE") and solo > 2.0 and not has_stage_actor_motion:
