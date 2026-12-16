@@ -113,10 +113,10 @@ for rel in MUST_NOT_EXIST:
         FAILS.append(f"[DUPLICATE/OBSOLETE REMAINS] {rel} should be deleted")
 
 REQUIRED_DOCS_SYMBOLS = {
-    "GEMINI.md": ["Mixed-Media Photorealistic DSLR", "head_w / shoulder_w", "compute_welded_collar_px", "speaking_windows", "split_screen", "smoke_wipe", "Science Rule", "PROVEN DEMAND: 1M+ OUTLIER"],
-    "PIPELINE_WORKFLOW.md": ["focus_target", "split_screen", "speaking_windows", "eyes_closed_blink", "qc_00_collar_grid.png"],
-    ".agents/skills/script-writer/SKILL.md": ["Mixed-Media Photorealistic DSLR", "Contradiction / Emotion Hook", "topic-script-director", "5-Micro-Detail"],
-    ".agents/plugins/honey-badger-qa/agents/topic-script-director.md": ["UNIVERSAL_RECOGNITION_0_5S", "PRE_EXISTING_EMOTIONAL_HOOK", "BATCH_DIVERSITY_AND_PROVEN_DEMAND", "VERDICT: APPROVED"],
+    "GEMINI.md": ["Mixed-Media Photorealistic DSLR", "head_w / shoulder_w", "compute_welded_collar_px", "speaking_windows", "split_screen", "smoke_wipe", "Science Rule", "PROVEN DEMAND: 1M+ OUTLIER", "Unbroken Clause-Welded Domino Chain"],
+    "PIPELINE_WORKFLOW.md": ["focus_target", "split_screen", "speaking_windows", "eyes_closed_blink", "qc_00_collar_grid.png", "clause-welded"],
+    ".agents/skills/script-writer/SKILL.md": ["Mixed-Media Photorealistic DSLR", "Contradiction / Emotion Hook", "Unbroken Clause-Welded Domino Chain", "topic-script-director", "5-Micro-Detail"],
+    ".agents/plugins/honey-badger-qa/agents/topic-script-director.md": ["UNIVERSAL_RECOGNITION_0_5S", "PRE_EXISTING_EMOTIONAL_HOOK", "UNBROKEN_CHAIN_AND_SUSPENSE", "BATCH_DIVERSITY_AND_PROVEN_DEMAND", "VERDICT: APPROVED"],
     ".agents/skills/audio-designer/SKILL.md": ["Mixed-Media Photorealistic DSLR", "audio_library/", "smoke_wipe", "0.25–0.50s internal kinetic sub-beats"],
     ".agents/skills/topic-selector/SKILL.md": ["Mixed-Media Photorealistic DSLR", "Science Rule", ">= 5", "PROVEN DEMAND: 1M+ OUTLIER"],
     ".agents/plugins/honey-badger-qa/agents/asset-qc-director.md": ["eyes_closed_blink", "CROPPED: PIN wy>=1.0", "detect_phone_screen_box"],
@@ -224,4 +224,4 @@ if FAILS:
         print(" -", item)
     sys.exit(1)
 
-print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors across all *.py files, all v2.5 engine, topic & doc invariants verified.")
+print("AUDIT PASSED: 0 contradictions, 0 duplicates, 0 syntax errors across all *.py files, all v2.6 engine, hybrid-script & doc invariants verified.")
