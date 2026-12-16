@@ -1123,6 +1123,8 @@ def main():
 
     n_frames = max(1, int(round((t_end - t_start) * fps)))
     log_path = os.path.splitext(a.out)[0] + "_ffmpeg.log"
+    if os.path.exists(a.out):
+        os.remove(a.out)
 
     cmd = [
         "ffmpeg", "-y", "-hide_banner", "-f", "rawvideo", "-vcodec", "rawvideo",
@@ -1164,6 +1166,14 @@ def main():
                 proc.stdin.close()
             if proc.wait() != 0:
                 sys.exit(f"FFmpeg failed. Check {log_path}")
+
+    # Verify rendered container & H.264 stream integrity (catches duplicated MOOV / corrupt NAL units)
+    verify = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", a.out, "-f", "null", "-"],
+        capture_output=True, text=True,
+    )
+    if verify.returncode != 0 or verify.stderr.strip():
+        sys.exit(f"Rendered stream integrity check FAILED for {a.out}:\n{verify.stderr.strip()[:600]}")
 
     print(f"Rendered {n_frames} frames ({W}x{H} @ {fps}fps) -> {a.out}")
     if a.events:
