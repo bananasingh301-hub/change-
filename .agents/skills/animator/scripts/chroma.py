@@ -81,6 +81,15 @@ def key_magenta(rgb, lo=32, hi=185, min_area=None, crop=True, pad=1):
     for ch in (0, 2):
         band = spill_zone & (out[..., ch] > cap)
         out[..., ch][band] = cap[band]
+    # Translucent-edge despill (wings, hair, foliage) to eliminate subtle pink/magenta rim halos
+    translucent_pink = (alpha > 0.0) & (alpha < 0.85) & (s > 12.0) & (out[..., 2] >= out[..., 0] - 30.0)
+    if translucent_pink.any():
+        cap_tight = g + 6
+        for ch in (0, 2):
+            band = translucent_pink & (out[..., ch] > cap_tight)
+            out[..., ch][band] = cap_tight[band]
+        faint_halo = translucent_pink & (alpha < 0.55) & (s > 16.0)
+        alpha[faint_halo] *= 0.45
     rgba = np.dstack([np.clip(out, 0, 255), alpha * 255.0]).astype(np.uint8)
     rgba[alpha <= 0.0, :3] = 0
 
@@ -209,6 +218,18 @@ def leak_report(rgb, **kw):
             "pass": leak_solid < 0.002 and leak_edge < 0.05}
 
 
+def fringe_report(rgba):
+    """Measure surviving magenta/pink rim fringe on an already-keyed RGBA cutout."""
+    alpha = rgba[..., 3].astype(np.float32) / 255.0
+    sc = magenta_score(rgba[..., :3])
+    solid = alpha > 0.85
+    edge = (alpha > 0.08) & (alpha <= 0.85)
+    leak_solid = float(((sc > 45) & solid).sum() / max(solid.sum(), 1))
+    leak_edge = float(((sc > 20) & edge).sum() / max(edge.sum(), 1))
+    return {"solid_leak_pct": round(100 * leak_solid, 3), "edge_fringe_pct": round(100 * leak_edge, 3),
+            "pass": leak_solid < 0.002 and leak_edge < 0.05}
+
+
 def is_paper_border(rgb):
     """Detect whether an opaque sprite border is warm paper (True) vs magenta chroma (False)."""
     border = np.vstack([rgb[0, :], rgb[-1, :], rgb[:, 0], rgb[:, -1]])
@@ -262,7 +283,12 @@ def main():
         for i, f in enumerate(slice_sheet(rgb, a.frames)):
             write_rgba(os.path.join(a.outdir, f"frame_{i}.png"), f)
     else:
-        r = leak_report(rgb)
+        im_raw = read_unchanged(a.src)
+        if im_raw.ndim == 3 and im_raw.shape[2] == 4:
+            rgba = cv2.cvtColor(im_raw, cv2.COLOR_BGRA2RGBA)
+            r = fringe_report(rgba)
+        else:
+            r = leak_report(rgb)
         print(json.dumps(r, indent=2))
         sys.exit(0 if r["pass"] else 1)
 
