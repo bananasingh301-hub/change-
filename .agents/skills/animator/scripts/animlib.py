@@ -222,8 +222,21 @@ def resolve_camera_keys(keys, actors_map, sprites_meta, H, W=None):
                     anc = raw_anc or sp_m.get("chin_anchor") or sp_m.get("anchor") or [0.5, 0.96]
                 else:
                     anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
-                top_y = float(st["wy"]) - float(anc[1]) * wh
-                tx = float(st["wx"])
+                eff_wx, eff_wy = float(st["wx"]), float(st["wy"])
+                if a.get("role") == "character_head" and isinstance(a.get("attach_to"), dict):
+                    pid = a["attach_to"].get("id")
+                    if pid in actors_map:
+                        pa = actors_map[pid]
+                        pst = eval_actor(pa, t_k, actors_map, sprites_meta, H, W=W)
+                        psname = pst.get("sprite_override") or pa.get("sprite") or ((pa.get("poses") or [{}])[0].get("sprite"))
+                        psp_m = sprites_meta.get(psname, {}) if (sprites_meta and psname) else {}
+                        p_wh = float(pa.get("world_h") or psp_m.get("world_h") or 0.56) * float(pst.get("scale", 1.0))
+                        p_anc = pst.get("anchor_override") or pa.get("anchor") or psp_m.get("anchor") or [0.5, 1.0]
+                        nu, nv = psp_m.get("neck_uv") or [0.5, 0.08]
+                        eff_wx = float(pst["wx"])
+                        eff_wy = float(pst["wy"]) - float(p_anc[1]) * p_wh + float(nv) * p_wh
+                top_y = eff_wy - float(anc[1]) * wh
+                tx = eff_wx
                 if region == "mouth":
                     ty = top_y + wh * 0.76
                 elif region in ("eyes", "face"):
@@ -241,6 +254,11 @@ def resolve_camera_keys(keys, actors_map, sprites_meta, H, W=None):
                     ty = top_y + wh * 0.45
                 else:
                     ty = top_y + wh * 0.50
+                if a.get("role") == "character_head":
+                    z_k = max(1.0, float(kc.get("zoom", 1.0)))
+                    max_ty_no_chop = top_y + 0.44 / z_k
+                    if ty > max_ty_no_chop:
+                        ty = max_ty_no_chop
                 eff_layer = st.get("cam_layer_override")
                 if eff_layer is None:
                     eff_layer = int(a.get("layer", 1))
