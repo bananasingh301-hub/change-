@@ -81,14 +81,15 @@ def key_magenta(rgb, lo=32, hi=185, min_area=None, crop=True, pad=1):
     for ch in (0, 2):
         band = spill_zone & (out[..., ch] > cap)
         out[..., ch][band] = cap[band]
-    # Translucent-edge despill (wings, hair, foliage) to eliminate subtle pink/magenta rim halos
-    translucent_pink = (alpha > 0.0) & (alpha < 0.85) & (s > 12.0) & (out[..., 2] >= out[..., 0] - 30.0)
+    # Translucent-edge despill (wings, hair, foliage) using post-despill magenta score
+    s_out = np.minimum(out[..., 0], out[..., 2]) - out[..., 1]
+    translucent_pink = (alpha > 0.0) & (alpha < 0.85) & (s_out > 12.0) & (out[..., 2] >= out[..., 0] - 30.0)
     if translucent_pink.any():
         cap_tight = g + 6
         for ch in (0, 2):
             band = translucent_pink & (out[..., ch] > cap_tight)
             out[..., ch][band] = cap_tight[band]
-        faint_halo = translucent_pink & (alpha < 0.55) & (s > 16.0)
+        faint_halo = translucent_pink & (alpha < 0.55) & (s_out > 16.0)
         alpha[faint_halo] *= 0.45
     rgba = np.dstack([np.clip(out, 0, 255), alpha * 255.0]).astype(np.uint8)
     rgba[alpha <= 0.0, :3] = 0
@@ -273,14 +274,13 @@ def main():
     s = sp.add_parser("slice"); s.add_argument("src"); s.add_argument("outdir"); s.add_argument("--frames", type=int, default=4)
     c = sp.add_parser("check"); c.add_argument("src")
     a = ap.parse_args()
-    rgb = read_rgb(a.src)
     if a.cmd == "key":
-        write_rgba(a.dst, key_magenta(rgb))
+        write_rgba(a.dst, key_magenta(read_rgb(a.src)))
     elif a.cmd == "key-paper":
-        write_rgba(a.dst, key_paper(rgb))
+        write_rgba(a.dst, key_paper(read_rgb(a.src)))
     elif a.cmd == "slice":
         os.makedirs(a.outdir, exist_ok=True)
-        for i, f in enumerate(slice_sheet(rgb, a.frames)):
+        for i, f in enumerate(slice_sheet(read_rgb(a.src), a.frames)):
             write_rgba(os.path.join(a.outdir, f"frame_{i}.png"), f)
     else:
         im_raw = read_unchanged(a.src)
@@ -288,7 +288,7 @@ def main():
             rgba = cv2.cvtColor(im_raw, cv2.COLOR_BGRA2RGBA)
             r = fringe_report(rgba)
         else:
-            r = leak_report(rgb)
+            r = leak_report(read_rgb(a.src))
         print(json.dumps(r, indent=2))
         sys.exit(0 if r["pass"] else 1)
 

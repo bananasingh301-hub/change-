@@ -1,6 +1,6 @@
 ---
 name: designer
-description: Prompt templates and scene-blueprint staging for photorealistic DSLR worlds (standard, X_LATERAL, Z_PERSPECTIVE, TOP_DOWN, OTS_BACK_OF_HEAD, CUTAWAY_CROSS_SECTION), 3-plane foreground occluders (W3), auto character DoF blur, 16-state eye/mouth expression sheets (+ back_of_head/side_profile heads & eyes_closed_blink), reference-chained 3x3/4x3 human sprite sheets, foreground hand-held/pointing cutouts (W2H), native 2-way split_screen staging, optional 0-5 diegetic UI/bubbles, and strict 0-2 focal prop cap. Defers all numeric/pacing rules to GEMINI.md.
+description: Prompt templates and scene-blueprint staging for photorealistic DSLR worlds (standard, X_LATERAL, Z_PERSPECTIVE, TOP_DOWN, OTS_BACK_OF_HEAD, CUTAWAY_CROSS_SECTION), 3-plane foreground occluders (W3), auto character DoF blur, 16-state eye/mouth expression sheets (+ back_of_head/side_profile heads & eyes_closed_blink), reference-chained 3x3/4x3/4x4 human/animal sprite sheets, foreground hand-held/pointing cutouts (W2H), native 2-way split_screen staging, optional 0-5 diegetic UI/bubbles, and strict 0-2 focal prop cap. Defers all numeric/pacing rules to GEMINI.md.
 ---
 # Designer (Prompt Templates & Staging)
 
