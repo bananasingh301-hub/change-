@@ -279,7 +279,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
             if (i2 - i1) <= 1 and s1.split(":")[0] != s2.split(":")[0]:
                 errors.append(
                     f"[{s2}] character body cutout '{sp_id}' reused back-to-back ({s1} -> {s2}); "
-                    f"use distinct poses, POSE_SEQUENCE, or SPRITE_SHEET"
+                    f"use distinct poses, angle cutouts, or SPRITE_SHEET"
                 )
             elif fmt == "A" and (i2 - i1) == 2 and len(uses) >= 3:
                 warnings.append(
@@ -290,7 +290,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
     _char_sprite_scenes = collections.defaultdict(set)
     _prop_sprite_scenes = collections.defaultdict(set)
     _sheet_sprite_uses = collections.defaultdict(list)
-    _sheet_tempo_map = {}
+    _sheet_tempos = collections.defaultdict(set)
     for _si, _sc in enumerate(bp.get("scenes") or []):
         _sid = _sc.get("id", f"s{_si + 1}")
         for _pid, _pan in iter_scene_panels(_sc, _sid):
@@ -311,8 +311,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                     _smeta = sprites.get(_sn, {})
                     if _smeta.get("type") == "sprite_sheet":
                         _sheet_sprite_uses[_sn].append((_si, _sid, bool(_a.get("continuous_action")), bool(_a.get("allow_reuse"))))
-                        if _a.get("motion_tempo"):
-                            _sheet_tempo_map[_sn] = str(_a["motion_tempo"]).lower()
+                        _sheet_tempos[_sn].add(str(_a.get("motion_tempo") or "").lower().strip())
                         continue
                     if _role == "character":
                         _char_sprite_scenes[_sn].add(_sid)
@@ -326,7 +325,18 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
             _pactors = _pan.get("actors") or []
             _amap = {a["id"]: a for a in _pactors if "id" in a}
             _cam_keys = (_pan.get("camera") or {}).get("keys") or []
-            _pw, _ph = (1080, 960) if _sc.get("split_screen") else (1080, 1920)
+            _msz = (bp.get("meta") or {}).get("size") or [1080, 1920]
+            _pw, _ph = int(_msz[0]), int(_msz[1])
+            if _sc.get("split_screen"):
+                _ss = _sc["split_screen"]
+                _sori = str(_ss.get("orientation") or "horizontal").lower()
+                _srat = float(_ss.get("ratio", 0.5))
+                _is_second = _pid.endswith(":bottom") or _pid.endswith(":right")
+                _frac = (1.0 - _srat) if _is_second else _srat
+                if _sori == "vertical":
+                    _pw = max(1, int(round(_pw * _frac)))
+                else:
+                    _ph = max(1, int(round(_ph * _frac)))
             if _cam_keys and _amap:
                 _res_keys = resolve_camera_keys(_cam_keys, _amap, sprites, _ph, W=_pw)
                 for _rk in _res_keys:
@@ -374,14 +384,17 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                 errors.append(f"global: static inanimate prop '{_sn}' reused in {len(_scset)} scenes (>4 Format A cap)")
     # Action SPRITE_SHEET reuse caps & back-to-back anti-spam guard
     for _sn, _uses in _sheet_sprite_uses.items():
-        if any(u[3] for u in _uses):
-            continue
         _uniq_sids = {u[1] for u in _uses}
-        _tempo = _sheet_tempo_map.get(_sn, "")
-        _cap = (3 if _tempo == "slow_idle" else 2) if _fmt_u == "A" else 3
-        if len(_uniq_sids) > _cap:
+        _tempos = _sheet_tempos.get(_sn) or set()
+        _all_slow_idle = bool(_tempos) and _tempos == {"slow_idle"}
+        _cap = (3 if _all_slow_idle else 2) if _fmt_u == "A" else 3
+        if not any(u[3] for u in _uses) and len(_uniq_sids) > _cap:
             errors.append(f"global: SPRITE_SHEET '{_sn}' reused in {len(_uniq_sids)} scenes (>{_cap} Format {_fmt_u} cap; avoid spamming one action sheet across the video)")
-        _by_idx = sorted({u[0]: (u[1], u[2]) for u in _uses}.items())
+        _merged_idx = {}
+        for _ui, _usid, _ucont, _ in _uses:
+            prev = _merged_idx.get(_ui)
+            _merged_idx[_ui] = (_usid, bool(_ucont) or (prev[1] if prev else False))
+        _by_idx = sorted(_merged_idx.items())
         for (_i1, (_s1, _)), (_i2, (_s2, _cont)) in zip(_by_idx, _by_idx[1:]):
             if (_i2 - _i1) == 1 and not _cont:
                 errors.append(f"[{_s2}] SPRITE_SHEET '{_sn}' reused back-to-back ({_s1} -> {_s2}) without continuous_action=true")
@@ -393,13 +406,27 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
         _has_kinetic_0 = False
         for _pid0, _pan0 in iter_scene_panels(_sc0, _s0id):
             for _a0 in (_pan0.get("actors") or []):
-                if str(_a0.get("class") or "").upper() in ("SPRITE_SHEET", "PATH_MOVE", "STEP_WALK"):
-                    _has_kinetic_0 = True
+                _cls0 = str(_a0.get("class") or "").upper()
+                if _cls0 in ("SPRITE_SHEET", "PATH_MOVE", "STEP_WALK"):
+                    _t0_val = float(_a0.get("t0", _a0.get("enter_at", 0.0)))
+                    if _t0_val <= 0.15:
+                        _has_kinetic_0 = True
             _ck0 = (_pan0.get("camera") or {}).get("keys") or []
-            if len(_ck0) >= 2 and any(float(k.get("t", 99)) <= 0.6 for k in _ck0[1:]):
-                _has_kinetic_0 = True
+            if len(_ck0) >= 2:
+                _k_first = _ck0[0]
+                for _k_next in _ck0[1:]:
+                    if float(_k_next.get("t", 99)) <= 0.5:
+                        _z_diff = abs(float(_k_next.get("zoom", 1.0)) - float(_k_first.get("zoom", 1.0))) > 0.03
+                        _p_diff = (_k_next.get("pan") != _k_first.get("pan")) or (_k_next.get("focus_target") != _k_first.get("focus_target"))
+                        if _z_diff or _p_diff:
+                            _has_kinetic_0 = True
+                            break
         if not _has_kinetic_0:
-            warnings.append(f"[{_s0id}] cold open lacks immediate kinetic motion in 0.0-0.5s (add SPRITE_SHEET, PATH_MOVE, or camera punch/reveal)")
+            _msg0 = f"[{_s0id}] cold open lacks immediate kinetic motion in 0.0-0.5s (add SPRITE_SHEET/PATH_MOVE starting <=0.15s or camera punch/reveal <=0.5s)"
+            if _fmt_u == "A":
+                errors.append(_msg0)
+            else:
+                warnings.append(_msg0)
     return errors, warnings
 
 
@@ -418,13 +445,13 @@ def lint(bp, assets_dir=None, font_path=None):
     Wpx, Hpx = meta["size"]
     portrait = Hpx > Wpx
     if fmt == "A" and not portrait:
-        err("meta", f"Format A (35-45s Short) MUST be vertical 9:16 portrait (got {Wpx}x{Hpx})")
+        err("meta", f"Format A (35-58s Short) MUST be vertical 9:16 portrait (got {Wpx}x{Hpx})")
     if fmt in ("B", "C") and portrait:
         err("meta", f"Format {fmt} (16:9 Mid/Long-form) MUST be horizontal 16:9 landscape (got {Wpx}x{Hpx})")
     if fmt == "A" and runtime > 58.5:
         err("meta", f"Format A Short runtime {runtime:.1f}s exceeds 58s max (strictly 35-58s)")
     if fmt == "A" and runtime < 34.5:
-        warn("meta", f"Format A Short runtime {runtime:.1f}s is below 35s target (strictly 35-45s)")
+        warn("meta", f"Format A Short runtime {runtime:.1f}s is below 35s target (strictly 35-58s)")
     if fmt == "C" and (runtime < 540 or runtime > 660):
         warn("meta", f"Format C Long-form runtime {runtime / 60:.1f} min deviates from 10-min target (9-11 min ideal)")
     pacing_caps = {"A": (2.0, 3.5), "B": (3.5, 5.0), "C": (4.5, 6.5)}
@@ -809,11 +836,11 @@ def lint(bp, assets_dir=None, font_path=None):
                 if not (1.0 <= fps_s <= 30.0):
                     warn(panel_id, f"SPRITE_SHEET '{a['id']}' sprite_fps={fps_s} outside typical 2-24 range")
                 _tempo = str(a.get("motion_tempo") or "").lower().strip()
-                if _tempo == "slow_idle" and not (2.0 <= fps_s <= 6.0):
+                if _tempo == "slow_idle" and not (3.0 <= fps_s <= 5.0):
                     err(panel_id, f"SPRITE_SHEET '{a['id']}' motion_tempo='slow_idle' requires sprite_fps in 3-5 (got {fps_s})")
-                elif _tempo == "medium_action" and not (5.0 <= fps_s <= 10.0):
+                elif _tempo == "medium_action" and not (6.0 <= fps_s <= 9.0):
                     err(panel_id, f"SPRITE_SHEET '{a['id']}' motion_tempo='medium_action' requires sprite_fps in 6-9 (got {fps_s})")
-                elif _tempo == "fast_kinetic" and not (10.0 <= fps_s <= 16.0):
+                elif _tempo == "fast_kinetic" and not (11.0 <= fps_s <= 14.0):
                     err(panel_id, f"SPRITE_SHEET '{a['id']}' motion_tempo='fast_kinetic' requires sprite_fps in 11-14 (got {fps_s})")
                 elif _tempo and _tempo not in ("slow_idle", "medium_action", "fast_kinetic"):
                     err(panel_id, f"SPRITE_SHEET '{a['id']}' unknown motion_tempo='{_tempo}' (use slow_idle|medium_action|fast_kinetic)")
@@ -863,8 +890,8 @@ def lint(bp, assets_dir=None, font_path=None):
                         _h_wys = [float(pt.get("wy", 0.5)) for pt in a["path"] if isinstance(pt, dict)]
                     elif isinstance(a.get("p0"), (list, tuple)) and isinstance(a.get("p1"), (list, tuple)):
                         _h_wys = [float(a["p0"][1]), float(a["p1"][1])]
-                    if any(w < 0.96 for w in _h_wys):
-                        err(panel_id, f"W2H hand '{a['id']}' has a cropped bottom sleeve edge but floats at wy={min(_h_wys):.2f} (< 0.96; pin flush to bottom frame edge)")
+                    if any(w < 0.98 for w in _h_wys):
+                        err(panel_id, f"W2H hand '{a['id']}' has a cropped bottom sleeve edge but floats at wy={min(_h_wys):.2f} (< 0.98; pin flush to bottom frame edge)")
             if cls == "SWAY_BOTTOM":
                 if layer != 2:
                     err(panel_id, f"SWAY_BOTTOM '{a['id']}' must be layer 2 (foreground)")
