@@ -9,8 +9,8 @@ Fixes:
     on bright warm-paper/colored-pencil plates).
   - Orientation-aware bottom-right 'AI' badge detector (merges 'A'+'I' glyphs via morphological close
     and scales size bounds to image resolution so grey/white corner badges are reliably inpainted).
-  - Reliably overwrites corner watermarks on #FF00FF sprites and dense 3x3/4x4 sheets with solid
-    flat (255, 0, 255) + targeted Telea star inpainting when the bottom-right cell touches the ROI border.
+  - Reliably overwrites corner watermarks on #FF00FF sprites with solid flat (255, 0, 255)
+    without brittle score cutoffs.
 """
 
 import argparse
@@ -155,18 +155,19 @@ def clean_magenta_corner(roi_rgb: np.ndarray, force: bool = False) -> tuple[np.n
 
     # Even if a dense 3x3/4x4 sheet cell touches the ROI border (so connected-component clearing skipped it),
     # always run targeted star detection in the bottom-right corner so Gemini watermarks never leak onto sheet frames.
-    cx, cy, radius, score = detect_watermark(roi_rgb)
-    star_thresh = 14.0 if not force else 12.0
-    if score > star_thresh:
-        star_m = make_superstar_mask((rh, rw), cx, cy, radius * 1.15, ss=4)
-        mask = cv2.dilate((star_m > 0.05).astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1)
-        mag_bg = (mask > 0) & (mag_score >= 120)
-        fg_hit = (mask > 0) & (mag_score < 120)
-        if fg_hit.any():
-            roi_u8 = cv2.inpaint(roi_u8, (fg_hit.astype(np.uint8) * 255), 4, cv2.INPAINT_TELEA)
-        if mag_bg.any():
-            roi_u8[mag_bg] = (255, 0, 255)
-        return roi_u8, f"chroma-magenta targeted cleanup (score={score:.1f})"
+    if True:
+        cx, cy, radius, score = detect_watermark(roi_rgb)
+        star_thresh = 14.0 if not force else 12.0
+        if score > star_thresh:
+            star_m = make_superstar_mask((rh, rw), cx, cy, radius * 1.15, ss=4)
+            mask = cv2.dilate((star_m > 0.05).astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1)
+            mag_bg = (mask > 0) & (mag_score >= 120)
+            fg_hit = (mask > 0) & (mag_score < 120)
+            if fg_hit.any():
+                roi_u8 = cv2.inpaint(roi_u8, (fg_hit.astype(np.uint8) * 255), 4, cv2.INPAINT_TELEA)
+            if mag_bg.any():
+                roi_u8[mag_bg] = (255, 0, 255)
+            return roi_u8, f"chroma-magenta targeted cleanup (score={score:.1f})"
 
     return roi_u8, "chroma-magenta already clean"
 
@@ -253,9 +254,9 @@ def clean_image(
         if radius_override is not None:
             radii = np.array([radius_override])
         else:
-            min_r = max(10.0, 0.018 * min_dim)
-            max_r = max(min_r + 4.0, 0.055 * min_dim)
-            radii = np.linspace(min_r, max_r, 16)
+            min_r = 12.0
+            max_r = max(min_r + 8.0, 0.055 * min_dim)
+            radii = np.linspace(min_r, max_r, 20)
         prior_center = (0.76 * roi_w, 0.72 * roi_h) if is_portrait else (0.74 * roi_w, 0.68 * roi_h)
         cx, cy, radius, score = detect_watermark(roi, radii=radii, prior_center=prior_center)
         roi_luma = float(np.median(roi.mean(axis=2)))
@@ -263,14 +264,22 @@ def clean_image(
         tags = []
         star_inpainted = False
         if score > score_thresh or radius_override is not None:
-            star_m = make_superstar_mask((roi_h, roi_w), cx, cy, radius * 1.16, ss=4)
+            star_m = make_superstar_mask((roi_h, roi_w), cx, cy, radius * 1.45, ss=4)
             mask = (star_m > 0.05).astype(np.uint8) * 255
-            mask = cv2.dilate(mask, np.ones((7, 7), np.uint8), iterations=1)
+            mask = cv2.dilate(mask, np.ones((9, 9), np.uint8), iterations=1)
             roi_u8 = roi.astype(np.uint8)
-            final_roi = cv2.inpaint(roi_u8, mask, 5, cv2.INPAINT_TELEA)
+            final_roi = cv2.inpaint(roi_u8, mask, 6, cv2.INPAINT_TELEA)
+            # Post-clean verification loop: if residual star still scores >= 15.0, run a 2nd aggressive Telea pass
+            cx2, cy2, r2, score2 = detect_watermark(final_roi.astype(np.float32), radii=radii, prior_center=prior_center)
+            if score2 >= 15.0:
+                star_m2 = make_superstar_mask((roi_h, roi_w), cx2, cy2, r2 * 1.55, ss=4)
+                mask2 = cv2.dilate((star_m2 > 0.04).astype(np.uint8) * 255, np.ones((11, 11), np.uint8), iterations=1)
+                final_roi = cv2.inpaint(final_roi, mask2, 7, cv2.INPAINT_TELEA)
+                tags.append(f"star inpaint 2-pass score={score:.1f}->{score2:.1f}")
+            else:
+                tags.append(f"star inpaint score={score:.1f}")
             out_arr[y0:h, x0:w, :3] = final_roi
             star_inpainted = True
-            tags.append(f"star inpaint score={score:.1f}")
         else:
             tags.append(f"no star (score={score:.1f})")
 
