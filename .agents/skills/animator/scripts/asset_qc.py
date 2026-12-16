@@ -793,12 +793,60 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
         p4 = os.path.join(out_dir, "qc_04_sprite_sheets.png")
         im_s.convert("RGB").save(p4)
 
+    # 5. qc_05_keyed_cutouts.png — single keyed characters/animals/props/W2H hands on dark checkerboard
+    p5 = None
+    head_path_set = {os.path.abspath(h[1]) for h in head_files}
+    body_path_set = {os.path.abspath(b[1]) for b in unique_bodies}
+    cutout_entries = []
+    for sid, sp in (bp.get("assets", {}).get("sprites") or {}).items():
+        if sp.get("type") == "sprite_sheet":
+            continue
+        sp_path = sp.get("path")
+        if not sp_path:
+            continue
+        fp = sp_path if os.path.isabs(sp_path) else os.path.join(assets_dir, sp_path)
+        if not os.path.exists(fp):
+            continue
+        if os.path.abspath(fp) in head_path_set or os.path.abspath(fp) in body_path_set:
+            continue
+        cutout_entries.append((sid, fp))
+    if cutout_entries:
+        cols_k = min(4, len(cutout_entries))
+        rows_k = int(math.ceil(len(cutout_entries) / float(cols_k)))
+        cw_k, ch_k = 360, 380
+        im_k = Image.new("RGBA", (cols_k * cw_k, rows_k * ch_k), (32, 34, 38, 255))
+        dk = ImageDraw.Draw(im_k)
+        fk = _load_font(16)
+        # Checkerboard background so magenta holes and cropped edges pop clearly
+        sq = 24
+        for yy in range(0, rows_k * ch_k, sq):
+            for xx in range(0, cols_k * cw_k, sq):
+                if ((xx // sq) + (yy // sq)) % 2 == 0:
+                    dk.rectangle([xx, yy, xx + sq - 1, yy + sq - 1], fill=(46, 48, 54, 255))
+        for idx_k, (sid, fp) in enumerate(cutout_entries):
+            rk, ck = divmod(idx_k, cols_k)
+            x0, y0 = ck * cw_k, rk * ch_k
+            dk.rectangle([x0, y0, x0 + cw_k - 1, y0 + ch_k - 1], outline=(100, 105, 115, 255), width=2)
+            tag = sid
+            try:
+                cb = detect_cropped_bottom(fp)
+                if cb.get("is_cropped_bottom"):
+                    tag += " [CROP_BOT]"
+                _paste_fit(im_k, Image.open(fp).convert("RGBA"), (x0 + 10, y0 + 30, x0 + cw_k - 10, y0 + ch_k - 10))
+            except Exception:
+                pass
+            dk.rectangle([x0 + 2, y0 + 2, x0 + cw_k - 3, y0 + 26], fill=(18, 20, 24, 230))
+            dk.text((x0 + 8, y0 + 6), tag[:36], fill=(240, 240, 245, 255), font=fk)
+        p5 = os.path.join(out_dir, "qc_05_keyed_cutouts.png")
+        im_k.convert("RGB").save(p5)
+
     report = {
         "qc_00_collar_grid": p0,
         "qc_01_heads_grid": p1,
         "qc_02_rig_mounts": p2,
         "qc_03_plates_watermarks": p3,
         "qc_04_sprite_sheets": p4,
+        "qc_05_keyed_cutouts": p5,
         "bodies_count": len(unique_bodies),
         "heads_count": len(head_files),
         "rigs_count": len(rig_pairs),
