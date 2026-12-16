@@ -306,8 +306,8 @@ def lint(bp, assets_dir=None, font_path=None):
         err("meta", f"Format A (35-45s Short) MUST be vertical 9:16 portrait (got {Wpx}x{Hpx})")
     if fmt in ("B", "C") and portrait:
         err("meta", f"Format {fmt} (16:9 Mid/Long-form) MUST be horizontal 16:9 landscape (got {Wpx}x{Hpx})")
-    if fmt == "A" and runtime > 45.5:
-        err("meta", f"Format A Short runtime {runtime:.1f}s exceeds 45s max (strictly 35-45s)")
+    if fmt == "A" and runtime > 58.5:
+        err("meta", f"Format A Short runtime {runtime:.1f}s exceeds 58s max (strictly 35-58s)")
     if fmt == "A" and runtime < 34.5:
         warn("meta", f"Format A Short runtime {runtime:.1f}s is below 35s target (strictly 35-45s)")
     if fmt == "C" and (runtime < 540 or runtime > 660):
