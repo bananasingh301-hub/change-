@@ -9,8 +9,8 @@ Fixes:
     on bright warm-paper/colored-pencil plates).
   - Orientation-aware bottom-right 'AI' badge detector (merges 'A'+'I' glyphs via morphological close
     and scales size bounds to image resolution so grey/white corner badges are reliably inpainted).
-  - Reliably overwrites corner watermarks on #FF00FF sprites with solid flat (255, 0, 255)
-    without brittle score cutoffs.
+  - Reliably overwrites corner watermarks on #FF00FF sprites and dense 3x3/4x4 sheets with solid
+    flat (255, 0, 255) + targeted Telea star inpainting when the bottom-right cell touches the ROI border.
 """
 
 import argparse
@@ -153,18 +153,20 @@ def clean_magenta_corner(roi_rgb: np.ndarray, force: bool = False) -> tuple[np.n
     if cleared > 0:
         return roi_u8, f"chroma-magenta cleared {cleared} corner blob(s)"
 
-    if force:
-        cx, cy, radius, score = detect_watermark(roi_rgb)
-        if score > 16.0:
-            star_m = make_superstar_mask((rh, rw), cx, cy, radius * 1.15, ss=4)
-            mask = cv2.dilate((star_m > 0.05).astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1)
-            mag_bg = (mask > 0) & (mag_score >= 120)
-            fg_hit = (mask > 0) & (mag_score < 120)
-            if fg_hit.any():
-                roi_u8 = cv2.inpaint(roi_u8, (fg_hit.astype(np.uint8) * 255), 4, cv2.INPAINT_TELEA)
-            if mag_bg.any():
-                roi_u8[mag_bg] = (255, 0, 255)
-            return roi_u8, f"chroma-magenta targeted cleanup (score={score:.1f})"
+    # Even if a dense 3x3/4x4 sheet cell touches the ROI border (so connected-component clearing skipped it),
+    # always run targeted star detection in the bottom-right corner so Gemini watermarks never leak onto sheet frames.
+    cx, cy, radius, score = detect_watermark(roi_rgb)
+    star_thresh = 14.0 if not force else 12.0
+    if score > star_thresh:
+        star_m = make_superstar_mask((rh, rw), cx, cy, radius * 1.15, ss=4)
+        mask = cv2.dilate((star_m > 0.05).astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1)
+        mag_bg = (mask > 0) & (mag_score >= 120)
+        fg_hit = (mask > 0) & (mag_score < 120)
+        if fg_hit.any():
+            roi_u8 = cv2.inpaint(roi_u8, (fg_hit.astype(np.uint8) * 255), 4, cv2.INPAINT_TELEA)
+        if mag_bg.any():
+            roi_u8[mag_bg] = (255, 0, 255)
+        return roi_u8, f"chroma-magenta targeted cleanup (score={score:.1f})"
 
     return roi_u8, "chroma-magenta already clean"
 
