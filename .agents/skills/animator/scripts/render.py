@@ -528,13 +528,13 @@ def _dispatch_stage_fx(canvas, fx_list, local_t, dur, sprites, actors_map, sprit
                 _sp_k = _st.get("sprite_override") or _st.get("sprite") or _ta.get("sprite") or ((_ta.get("poses") or [{}])[0].get("sprite", ""))
                 _sp_m = sprites_meta.get(_sp_k, {})
                 _sp_e = sprites.get(_sp_k, {})
-                _wh = float(_sp_m.get("world_h", 0.35)) * float(_st.get("scale", 1.0)) * float(_tcam[0] if isinstance(_tcam, (list, tuple)) else _tcam.get("zoom", 1.0)) * H
+                _wh = float(_ta.get("world_h") or _sp_m.get("world_h") or 0.35) * float(_st.get("scale", 1.0)) * float(_tcam[0] if isinstance(_tcam, (list, tuple)) else _tcam.get("zoom", 1.0)) * H
                 if _sp_e and _sp_e.get("frames"):
                     _fh, _fw = _sp_e["frames"][0].shape[:2]
                     _ww = _wh * (_fw / max(_fh, 1.0))
                 else:
                     _ww = _wh
-                _anc = _ta.get("anchor") or [0.5, 1.0]
+                _anc = _st.get("anchor_override") or _ta.get("anchor") or _sp_m.get("anchor") or [0.5, 1.0]
                 _ax0 = _sx - float(_anc[0]) * _ww
                 _ay0 = _sy - float(_anc[1]) * _wh
                 _uv = _sp_att.get("uv") or [0.5, 0.5]
@@ -1161,10 +1161,12 @@ def main():
                     frame = TRANSITIONS.get(w_out["type"], TRANSITIONS["crossfade"])(img_a, img_b, u)
                 render_subtitles_on_frame(frame, global_t, active, wins_by_id, subtitles, sub_cache, eff_font, W, H)
                 proc.stdin.write(frame.tobytes())
+            _render_completed = True
         finally:
             if proc.stdin:
                 proc.stdin.close()
-            if proc.wait() != 0:
+            _rc = proc.wait()
+            if locals().get("_render_completed") and _rc != 0:
                 sys.exit(f"FFmpeg failed. Check {log_path}")
 
     # Verify rendered container & H.264 stream integrity (catches duplicated MOOV / corrupt NAL units)
