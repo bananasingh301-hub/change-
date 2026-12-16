@@ -2,7 +2,7 @@
 
 Canonical visual, pacing, rig, and audio rules live exclusively in `GEMINI.md`.
 
-1. **Stage 1 (`topic-selector` + `topic-script-director`):** Check `covered_topics.md` -> run `python .agents/skills/topic-selector/scripts/youtube_research.py "<q1>" "<q2>" "<q3>" --out projects/<slug>/topic_research.json` -> pass independent `topic-script-director` QA (`VERDICT: APPROVED`) -> human `TOPIC_GATE` approval -> save `topic_brief.md`.
+1. **Stage 1 (`topic-selector` + `topic-script-director`):** Check `covered_topics.md` -> invent 5 diverse candidates (4+ categories, max 1–2 What-Ifs) -> run `python .agents/skills/topic-selector/scripts/youtube_research.py "<q1>" "<q2>" "<q3>" --out projects/<slug>/topic_research.json` (prioritizing proven-demand `1M+` single-video outliers) -> pass independent `topic-script-director` QA (`VERDICT: APPROVED`) -> human `TOPIC_GATE` approval -> save `topic_brief.md`.
 2. **Stage 2 (`script-writer` + `topic-script-director`):** Write speaker-tagged `script.txt` (`[NARRATOR: Puck]` + `[CHARACTER: Charon|Fenrir|Kore|Aoede]` reaction-only secondary voices, complete emotional/contradiction hook, natural emotion-driven engagement, 5-Micro-Detail Gate, replay loop) + `pinned_comment.txt` -> pass independent `topic-script-director` QA (`VERDICT: APPROVED`) -> human `SCRIPT_GATE` approval.
 3. **Stage 3 (Multi-Voice VO):** Synthesize speaker chunks (`atempo=1.02–1.05` max) -> `python tools/merge_vo.py projects/<slug>/vo_chunks/ --out projects/<slug>/voiceover.wav`.
 4. **Stage 4 (Alignment):** Whisper -> `python .agents/skills/animator/scripts/animlib.py align-words words_raw.json script.txt --brief topic_brief.md --out words.json`.

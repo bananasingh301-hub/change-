@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-youtube_research.py - Live YouTube Data API v3 saturation & covered-topic checker for topic-selector.
+youtube_research.py - Live YouTube Data API v3 saturation, proven-demand outlier & covered-topic checker for topic-selector.
 
 Rules:
   1. Checks covered_topics.md first: if the topic was already covered, immediately returns decision="DROP" (already_covered).
@@ -8,6 +8,8 @@ Rules:
   3. Drops the topic (decision="DROP") if EITHER:
      - More than 2 (> 2) animated/explainer Shorts on that exact topic were published within the last 6 months (183 days), OR
      - 5 or more (>= 5) all-time animated/explainer videos already exist on that exact topic (all-time cliché cap).
+  4. Flags proven_demand_outlier=True ("[PROVEN DEMAND: 1M+ OUTLIER]") when a non-saturated topic has
+     1 to 2 dedicated video(s) with >= 1,000,000 views, signaling proven unconsumed demand.
 
 Loads the API key from:
   1. --api-key CLI argument
@@ -193,7 +195,7 @@ def build_three_queries(queries: list[str]) -> list[str]:
 
 
 def evaluate_videos(videos: list[dict], max_age_days: int = 183, today: datetime.date | None = None) -> dict:
-    """Apply dual saturation gate: drop if > 2 recent (<= 6 months) animated Shorts OR >= 5 all-time animated explainers."""
+    """Apply dual saturation gate and detect proven-demand 1M+ single-video outliers."""
     recent_animated_shorts = []
     for v in videos:
         recent = is_recent_date(v.get("published_at", ""), max_age_days=max_age_days, today=today)
@@ -205,20 +207,37 @@ def evaluate_videos(videos: list[dict], max_age_days: int = 183, today: datetime
 
     all_time_animated = [v for v in videos if v.get("is_animated_explainer")]
     saturated = (len(recent_animated_shorts) > 2) or (len(all_time_animated) >= 5)
+    million_view_videos = [v for v in videos if int(v.get("views", 0) or 0) >= 1_000_000]
+    proven_demand_outlier = (not saturated) and (1 <= len(million_view_videos) <= 2)
+
+    if saturated:
+        reason = (
+            f"{len(recent_animated_shorts)} recent animated Shorts (> 2 limit) or "
+            f"{len(all_time_animated)} all-time animated explainers (>= 5 cliché cap)"
+        )
+    elif proven_demand_outlier:
+        reason = (
+            f"[PROVEN DEMAND: 1M+ OUTLIER] {len(million_view_videos)} lone 1M+ view video(s) with low saturation "
+            f"({len(recent_animated_shorts)} <= 2 recent animated Shorts AND {len(all_time_animated)} < 5 all-time animated explainers)"
+        )
+    else:
+        reason = (
+            f"Within saturation threshold ({len(recent_animated_shorts)} <= 2 recent animated Shorts in last 6 months "
+            f"AND {len(all_time_animated)} < 5 all-time animated explainers)"
+        )
+
     return {
         "total_unique_videos": len(videos),
         "shorts_count": sum(1 for v in videos if v.get("format") == "Short"),
         "long_count": sum(1 for v in videos if v.get("format") == "Long"),
         "recent_animated_shorts_count": len(recent_animated_shorts),
         "all_time_animated_explainers_count": len(all_time_animated),
+        "million_view_videos_count": len(million_view_videos),
+        "proven_demand_outlier": proven_demand_outlier,
         "max_age_days": max_age_days,
         "saturated": saturated,
         "decision": "DROP" if saturated else "PASS",
-        "reason": (
-            f"{len(recent_animated_shorts)} recent animated Shorts (> 2 limit) or {len(all_time_animated)} all-time animated explainers (>= 5 cliché cap)"
-            if saturated
-            else f"Within saturation threshold ({len(recent_animated_shorts)} <= 2 recent animated Shorts in last 6 months AND {len(all_time_animated)} < 5 all-time animated explainers)"
-        ),
+        "reason": reason,
     }
 
 
@@ -290,6 +309,8 @@ def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8, m
             "long_count": 0,
             "recent_animated_shorts_count": 0,
             "all_time_animated_explainers_count": 0,
+            "million_view_videos_count": 0,
+            "proven_demand_outlier": False,
             "max_age_days": max_age_days,
             "saturated": False,
             "decision": "PASS",
@@ -383,16 +404,17 @@ def main():
             "status": "no_api_key",
             "queries": build_three_queries(args.queries),
             "max_age_days": max_age_days,
-            "fallback": "Run 3 different keyword searches via youtube_mcp:search + google:search; drop if > 2 animated/explainer Shorts were posted in the last 6 months OR >= 5 all-time animated explainers exist.",
+            "fallback": "Run 3 different keyword searches via youtube_mcp:search + google:search; drop if > 2 animated/explainer Shorts were posted in the last 6 months OR >= 5 all-time animated explainers exist; prioritize if 1-2 lone video(s) hit 1M+ views.",
         }, f"Saved YouTube fallback check (no_api_key) -> {args.out}")
         return
 
     result = search_topic_multi(args.queries, api_key, max_results=args.max, max_age_days=max_age_days)
     result["key_source"] = source
+    outlier_tag = " [PROVEN DEMAND: 1M+ OUTLIER]" if result.get("proven_demand_outlier") else ""
     _emit(
         result,
         f"Saved YouTube saturation check ({result['recent_animated_shorts_count']} recent animated Shorts, "
-        f"{result['all_time_animated_explainers_count']} all-time animated explainers -> {result['decision']}) -> {args.out}",
+        f"{result['all_time_animated_explainers_count']} all-time animated explainers -> {result['decision']}{outlier_tag}) -> {args.out}",
     )
 
 

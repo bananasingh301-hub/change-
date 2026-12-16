@@ -1,4 +1,4 @@
-# Mixed-Media Kinetic Video Pipeline — Canonical Rules (`GEMINI.md` Single Source of Truth)
+# Mixed-Media Photorealistic DSLR Video Pipeline — Canonical Rules (`GEMINI.md` Single Source of Truth)
 
 All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to this file. Never duplicate conflicting thresholds elsewhere.
 
@@ -38,15 +38,17 @@ All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to t
   - **Mandatory Multi-Voice TTS (Reaction-Only Secondary Voices):** `Puck` + **1–2 secondary character voices** (`Charon`, `Fenrir`, `Kore`, `Aoede`) in Format A (3+ in B/C). Secondary voices MUST only speak when genuinely needed for brief, in-scene character reactions or dialogue—they MUST NEVER explain facts or handle exposition (all storytelling stays with `[NARRATOR: Puck]`). Zero digits, symbols, or em/en-dashes in spoken lines; disambiguate currency homophones explicitly.
 
 ## 3. Visual Pacing, Story-Driven Camera Choreography, Split-Screen & Transitions
-- **Standard Visual Ceiling (`<= 2.0s`) + Rich Animated Beat Allowance (`2.0–3.5s`):**
-  - Standard scenes stay **`<= 2.0s`** (no static/idle hold may ever exceed 2.0s).
-  - **Rich animated beats** (rolling bank balance/phone UI, icon thought-cloud build, Z-axis car drive, `SPRITE_SHEET` walk/action, `split_screen` call/parallel action, prop stack/pile) may hold **`2.0–3.5s`** (respecting `meta.hold_ceiling_s <= 3.5`) as long as continuous motion or internal micro-beats fire throughout.
+- **Standard Visual Ceilings & Rich Animated Beat Allowances (Per Format):**
+  - **Format A (Shorts):** Standard scenes **`<= 2.0s`**; rich animated beats **`2.0–3.5s`** (`hold_ceiling_s <= 3.5`).
+  - **Format B (Mid-Form):** Standard scenes **`<= 3.5s`**; rich animated beats **`3.5–5.0s`** (`hold_ceiling_s <= 5.0`).
+  - **Format C (Long-Form):** Standard scenes **`<= 4.5s`**; rich animated beats **`4.5–6.5s`** (`hold_ceiling_s <= 6.5`).
+  - No static/idle hold may ever exceed the standard ceiling; rich holds (rolling bank balance/phone UI, icon thought-cloud build, Z-axis car drive, `SPRITE_SHEET` walk/action, `split_screen` call/parallel action, prop stack/pile) require continuous motion or internal micro-beats throughout.
 - **0:00–0:03 Hook Velocity:** Clean, uncluttered Frame 0 (`<= 3` independent actors). Hold 1 cohesive camera setup while firing physical action, expression swap, virtual camera punch/pull-back (`camera.keys[]`), or FX sub-beats every **0.25–0.50s**.
 - **Aggressive Camera-Angle Variety + Story-Driven `focus_target` (Zoom `1.0–3.2x`):**
   - Mix **`TOP_DOWN`**, **`OTS_BACK_OF_HEAD`**, **`CUTAWAY_CROSS_SECTION`**, **`low_angle`**, **`high_angle`**, **`side_profile`**, and native 2-way **`split_screen`** (horizontal/vertical panels for phone calls & parallel events).
   - Never leave a character scene dead-static at `1.0x`. Choreograph `camera.keys[]` to follow what the narration highlights using **`focus_target`** (`"<actor_id>:mouth"`, `":eyes"`, `":head"`, `":side"`, `"<prop_id>:center"`).
   - **Zero Ping-Pong Reuse:** Never repeat the exact same `(body_sprite, plate, camera_choreo_signature)` anywhere in a Format A Short; returning characters/plates MUST use a new pose / `SPRITE_SHEET` OR a genuinely distinct camera framing / `focus_target`.
-  - **Hero Plate & Angle Caps:** Max 1 `hero_plate` per Format A Short (used in `<= 2` scenes). Never hold the same camera angle/framing `> 3.5s`.
+  - **Hero Plate & Angle Caps:** Max 1 `hero_plate` per Format A Short (used in `<= 2` scenes). Never hold the same camera angle/framing beyond the format's rich ceiling (`3.5s` A / `5.0s` B / `6.5s` C).
 - **Transitions:** Clean crisp hard cuts paired with smooth transitions (`blur_cut`, `smoke_wipe`, `zoom_in`, `zoom_out`, `whip_pan`, `whip_blur`, `flash_cut`, `paper_rip`) at major beats.
 
 ## 4. Visual World, Hybrid Motion & Diegetic VFX
@@ -71,7 +73,7 @@ All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to t
 - **Grounded Bodies, Cropped-Body Bottom Pinning & Vision-Pinned Collar-Welded Heads:**
   - Bodies NEVER tilt or sway like a flag (`body_sway_deg = 0`). Standing characters use subtle vertical ribcage breathing only (`eval_grounded_breathing`), feet locked to `plate.ground_y` with directional shadows.
   - **Zero Floating Bodies or Top-Edge Clipping:** `asset_qc.py` (`detect_cropped_bottom`) + `validate_blueprint.py` hard-ERROR any cropped (`thigh_up`/`waist_up`) body placed at `wy < 1.00`, any full-body character floating above `ground_y`, and any non-occluder actor clipping off the top frame edge (`y0 < -0.03`).
-  - **Exact Vision Collar Pinning (`qc_00_collar_grid.png`) + True Chin-Locked Anchor (`detect_head_chin_anchor`):** In Stage 7.5, read each headless body's exact `(neck_x, neck_y)` off the `0.02`-precision `qc_00_collar_grid.png` zoomed collar inset into `neck_anchors.json` / `neck_uv`, verify the 1:1 mount on `qc_02_rig_mounts.png`, and render with **`neck_pad_frac = 0.0`**. Layer 2 heads (**`head_w / shoulder_w = 0.36–0.54`**, hard ERROR `> 0.64`) weld directly to the parent body's live screen collar pixel via **`compute_welded_collar_px`**. Never attach a Layer 2 head onto a full-body `SPRITE_SHEET` character.
+  - **Exact Vision Collar Pinning (`qc_00_collar_grid.png`) + 5-Sheet Stage 7.5 QC Gate (`asset_qc.py build-sheets`) + True Chin-Locked Anchor (`detect_head_chin_anchor`):** In Stage 7.5, generate and verify all 5 QC sheets: `qc_00_collar_grid.png` (read exact `(neck_x, neck_y)` off the `0.02`-precision zoomed collar inset into `neck_anchors.json` / `neck_uv`), `qc_01_heads_grid.png` (16-state expression grid + chin dots), `qc_02_rig_mounts.png` (1:1 collar-weld check with **`neck_pad_frac = 0.0`**), `qc_03_plates_watermarks.png` (DSLR plates + 4x bottom-right corner watermark check), and `qc_04_sprite_sheets.png` (sliced full-body `SPRITE_SHEET` foot-baseline check). Layer 2 heads (**`head_w / shoulder_w = 0.36–0.54`**, hard ERROR `> 0.64`) weld directly to the parent body's live screen collar pixel via **`compute_welded_collar_px`**. Never attach a Layer 2 head onto a full-body `SPRITE_SHEET` character.
 - **Subtitles, FX Cap & Zero Stickmen:**
   - Word-synced bold white subtitles + thick dark outline + **`#FFD166` active yellow spoken word** + red highlight accent (`y = 0.74` Format A).
   - Cap heavy full-screen FX (`speed_lines`, `earthquake`, `paparazzi_flash`) to `<= 45%` of scenes (`<= 2`/scene). Compact outer-temple `sweat_drops` (`0.40x` head height, never covering eyes).
