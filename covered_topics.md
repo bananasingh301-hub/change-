@@ -11,3 +11,4 @@ Permanent deduplication log checked automatically by `youtube_research.py` and `
 - `2026-12-10 | SKIPPED  | American Airlines Lifetime AAirpass (Steven Rothstein)`
 - `2026-12-10 | SKIPPED  | Phoebus Lightbulb Cartel (1,000-Hour Standard)`
 - `2026-12-10 | SKIPPED  | Kim Jong Il Ostrich Farm & Fast Food`
+- `2026-12-16 | PRODUCED | Airport Sniffer Dogs Think They're Playing a Towel Game (2026-12-16_sniffer_dogs_towel_game)`

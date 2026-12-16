@@ -1,6 +1,6 @@
 ---
 name: animator
-description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine. Supports story-driven focus_target camera choreography (1.0-3.2x), native 2-way split_screen compositing, diegetic cinematic FX (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe), strict speaking_windows lip-sync + opt-in drawn-sprite blinking (blink_times), bezel-fitted phone_ui, cropped-body bottom-pinning, auto subject DoF blur, Vision-pinned collar-welded heads (neck_pad_frac=0.0), 0-5 optional flat diegetic cards, 2.0-3.5s rich animated beats, unified N-frame SPRITE_SHEET human actors, and X_LATERAL/Z_PERSPECTIVE procedural 2D motion.
+description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine. Supports story-driven focus_target camera choreography (1.0-3.2x), native 2-way split_screen compositing, diegetic cinematic FX (pointer_label, spinning_clock, target_reticle, landmark-locked smoke_plume, fire_aura, smoke_wipe), strict speaking_windows lip-sync + opt-in drawn-sprite blinking (blink_times), bezel-fitted phone_ui, cropped-body bottom-pinning, auto subject DoF blur, Vision-pinned collar-welded heads (neck_pad_frac=0.0), 0-5 optional flat diegetic cards (max 1 text overlay/scene), 2.0-3.5s rich animated beats, unified N-frame SPRITE_SHEET living/animal actors, and X_LATERAL/Z_PERSPECTIVE procedural 2D motion.
 ---
 # Animator (Blueprint Schema & CLI)
 
@@ -18,7 +18,7 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
    ```bash
    python .agents/skills/animator/scripts/asset_qc.py build-sheets projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --neck-anchors projects/<slug>/neck_anchors.json --out-dir projects/<slug>/qc_sheets
    ```
-   Read exact `(neck_x, neck_y)` off `qc_00_collar_grid.png`, update `neck_anchors.json` & `neck_uv`, re-run `build-sheets`, and verify 1:1 weld on `qc_02_rig_mounts.png`.
+   Read exact `(neck_x, neck_y)` off `qc_00_collar_grid.png`, update `neck_anchors.json` & `neck_uv`, re-run `build-sheets`, and verify 1:1 weld on `qc_02_rig_mounts.png` and clean cutouts on `qc_05_keyed_cutouts.png`.
 3. **Spatial & Subtitle Solvers:**
    ```bash
    python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
@@ -64,10 +64,11 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
 ```
 
 ### 3. Cinematic Diegetic FX (`cinematic_fx.py`)
-- `{"kind": "pointer_label", "text": "KEY OBJECT", "label_pos": [0.25, 0.28], "target_pos": [0.52, 0.46], "start": 0.1, "end": 1.6}`
+- `{"kind": "pointer_label", "text": "KEY OBJECT", "label_pos": [0.25, 0.28], "target_pos": [0.52, 0.46], "start": 0.1, "end": 1.6}` (max 1 text overlay per scene—never combine with a card)
 - `{"kind": "spinning_clock", "pos": [0.5, 0.22], "radius_frac": 0.15, "speed_rps": 1.8, "start": 0.0, "end": 2.0}`
 - `{"kind": "target_reticle", "actor_id": "target_body", "scope_vignette": true, "start": 0.2, "end": 1.5}`
-- `{"kind": "fire_aura", "style": "fire", "intensity": 0.55, "start": 0.0, "end": 2.0}` (`"fire"` or `"radiation"`)
+- `{"kind": "fire_aura", "style": "fire", "intensity": 0.55, "start": 0.0, "end": 2.0}` (`"fire"` or `"radiation"` — strictly for literal fire/heat/explosion/radiation scenes)
+- `{"kind": "smoke_plume", "attach_to": {"id": "actor_id", "uv": [0.5, 0.3]}, "start": 0.1, "end": 2.0}` (locks smoke/scent emission directly to an actor landmark under camera zoom/motion)
 - Transition `"type": "smoke_wipe"` — volumetric billowing smoke-cloud wipe between scenes.
 
 ### 4. Strict Speaking-Window Lip-Sync & Drawn Opt-In Blinks
@@ -75,6 +76,6 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
 - **Intentional blinks ONLY:** Blinks are OFF by default. Add `"blink_times": [0.65]` ONLY on deliberate acting beats, swapping strictly to the drawn `<prefix>_eyes_closed_blink` cell.
 
 ### 5. Cropped-Body Bottom Pinning, Bezel-Fitted `phone_ui` & Auto DoF
-- **Cropped bodies (`thigh_up` / `waist_up`):** Must pin `"wy": 1.00` (or higher) so the bottom chop never floats (`validate_blueprint.py` hard-errors `wy < 0.995`).
+- **Cropped bodies (`thigh_up` / `waist_up`):** Must pin `"wy": 1.00` (or higher) so the bottom chop never floats (`validate_blueprint.py` hard-errors `wy < 0.995`). Bottom-cropped `W2H` hands must pin `wy >= 0.96`.
 - **`phone_ui` on `W2H` smartphone hands:** Add `"fit_to_actor": "<phone_hand_actor_id>"` on the `phone_ui` card; `render.py` composites strictly inside the detected `screen_box` bezel with zero overhang.
-- `plate_blur: "auto"`, `0–5` optional flat diegetic cards (`"effect_3d": true` opt-in only), `<= 2.0s` standard / `2.0–3.5s` rich animated beats, and full-body `SPRITE_SHEET` with `cast_shadow: true`.
+- `plate_blur: "auto"`, `0–5` optional flat diegetic cards (`"effect_3d": true` opt-in only), `<= 2.0s` standard / `2.0–3.5s` rich animated beats, and full-body `SPRITE_SHEET` for living/animal motion with `cast_shadow: true`.
