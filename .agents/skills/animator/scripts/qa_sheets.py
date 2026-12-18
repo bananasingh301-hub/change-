@@ -14,7 +14,7 @@ if _SCRIPT_DIR not in sys.path:
 
 from animlib import iter_scene_panels
 
-ONION_CLASSES = {"PATH_MOVE", "STEP_WALK", "SPRITE_SHEET", "DISINTEGRATE", "KEYFRAME_TRACK"}
+ONION_CLASSES = {"PATH_MOVE", "STEP_WALK", "DISINTEGRATE", "KEYFRAME_TRACK"}
 
 
 def _read_frames(video_path, n_grid=6, n_onion=12, make_onion=True, fracs=None):
