@@ -15,7 +15,7 @@
       "env": {
         "GOOGLE_FLOW_SESSION": "${GOOGLE_FLOW_SESSION}"
       },
-      "description": "Google Flow image & 2-3s hero video clip generator for Stage 6"
+      "description": "Google Flow image & 2-3s hero video clip generator (360p, 1 take only, Omni 1.2 Flash) for Stage 6"
     },
     "youtube": {
       "command": "npx",
