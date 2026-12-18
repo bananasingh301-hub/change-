@@ -26,15 +26,6 @@ This document specifies the exact JSON structures produced and consumed across S
       "aspect": "3:4",
       "prompt": "Solid flat uniform neon magenta (#FF00FF)...",
       "out": "raw_assets/sprites/hero_body_suit.png"
-    },
-    {
-      "id": "hero_walk",
-      "kind": "sprite_sheet",
-      "template": "W2C",
-      "aspect": "4:3",
-      "reference_image": "raw_assets/sprites/hero_talk_sheet.png",
-      "prompt": "Using the EXACT SAME character...",
-      "out": "raw_assets/sprites/hero_walk.png"
     }
   ]
 }
@@ -91,8 +82,7 @@ Emitted alongside `voiceover.wav` so Stage 7/8 deterministically populate `speak
     },
     "sprites": {
       "hero_body": {"path": "keyed/hero_body.png", "world_h": 0.56, "camera_angle": "eye_level", "neck_uv": [0.5, 0.04]},
-      "hero_neutral_listen": {"path": "keyed/hero_neutral_listen.png", "world_h": 0.17, "camera_angle": "eye_level"},
-      "hero_walk": {"type": "sprite_sheet", "dir": "sheets/hero_walk", "world_h": 0.58}
+      "hero_neutral_listen": {"path": "keyed/hero_neutral_listen.png", "world_h": 0.17, "camera_angle": "eye_level"}
     }
   },
   "scenes": [

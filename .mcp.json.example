@@ -15,7 +15,7 @@
       "env": {
         "GOOGLE_FLOW_SESSION": "${GOOGLE_FLOW_SESSION}"
       },
-      "description": "Google Flow image & sprite-sheet generator for Stage 6 (Batch 1 independent plates/sheets + Batch 2 reference-chained SPRITE_SHEETs)"
+      "description": "Google Flow image & 2-3s hero video clip generator for Stage 6"
     },
     "youtube": {
       "command": "npx",
