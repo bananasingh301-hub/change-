@@ -10,7 +10,7 @@ Features:
   - Diegetic cinematic FX: pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe
   - Auto-fitted phone_ui compositing strictly inside W2H smartphone screen bezels (zero overhang, zero hijacking)
   - Permanent screen-space collar-welded Layer 2 heads with true chin-locked anchors & zero magic padding
-  - Zero flag-sway grounded character breathing + unified N-frame full-body SPRITE_SHEET human actors
+  - Zero flag-sway grounded character breathing
 """
 import argparse
 import glob
@@ -248,7 +248,7 @@ def _collect_sprite_roles(bp: dict) -> tuple[set[str], set[str], set[str]]:
                 po["sprite"] for po in (a.get("poses") or []) if isinstance(po, dict) and po.get("sprite")
             ]
             role = a.get("role", "")
-            if role == "character" and a.get("class") != "SPRITE_SHEET":
+            if role == "character":
                 body_ids.update(sids)
             elif role == "character_head" or (isinstance(a.get("attach_to"), dict) and a["attach_to"].get("use_neck_uv")):
                 head_ids.update(sids)
@@ -268,7 +268,7 @@ def _collect_sprite_roles(bp: dict) -> tuple[set[str], set[str], set[str]]:
 
 
 def load_assets(bp, assets_dir):
-    """Preload and premultiply all plates, sprites, and N-frame full-body SPRITE_SHEET directories."""
+    """Preload and premultiply all plates and sprites."""
     plates = {}
     for pid, pl in bp.get("assets", {}).get("plates", {}).items():
         base_path = os.path.join(assets_dir, pl["path"]) if assets_dir else pl["path"]
@@ -281,31 +281,16 @@ def load_assets(bp, assets_dir):
     body_ids, head_ids, phone_ids = _collect_sprite_roles(bp)
     sprites = {}
     for sid, sp in bp.get("assets", {}).get("sprites", {}).items():
-        stype = str(sp.get("type") or "").lower()
         key_mode = sp.get("key", "auto")
-        raw_first = None
-        if stype == "sprite_sheet" and sp.get("dir"):
-            sdir = os.path.join(assets_dir, sp["dir"]) if (assets_dir and not os.path.isabs(sp["dir"])) else sp["dir"]
-            meta_p = os.path.join(sdir, "sheet_meta.json")
-            if os.path.isfile(meta_p):
-                smeta = json.loads(open(meta_p, "r", encoding="utf-8").read())
-                fpaths = [os.path.join(sdir, fn) for fn in smeta.get("frames", [])]
-                if "anchor" not in sp and smeta.get("anchor_uv"):
-                    sp["anchor"] = smeta["anchor_uv"]
-            else:
-                fpaths = sorted(glob.glob(os.path.join(sdir, "frame_*.png")))
-            frames = [premult(load_rgba_sprite(fp, key_mode="auto", crop=False)) for fp in fpaths if os.path.isfile(fp)]
-            sp["frame_count"] = len(frames)
-        else:
-            full_path = os.path.join(assets_dir, sp["path"]) if assets_dir else sp["path"]
-            raw_first = load_rgba_sprite(full_path, key_mode=key_mode)
-            frames = [premult(raw_first)]
-            sp["frame_count"] = len(frames)
+        full_path = os.path.join(assets_dir, sp["path"]) if assets_dir else sp["path"]
+        raw_first = load_rgba_sprite(full_path, key_mode=key_mode)
+        frames = [premult(raw_first)]
+        sp["frame_count"] = len(frames)
 
         if frames:
             fh, fw = frames[0].shape[:2]
             sp.setdefault("aspect", round(fw / max(float(fh), 1.0), 4))
-            if stype != "sprite_sheet" and raw_first is not None:
+            if raw_first is not None:
                 if sid in body_ids:
                     if "neck_uv" not in sp:
                         neck_info = detect_neck_anchor(raw_first)
@@ -824,7 +809,6 @@ def render_scene_frame(
             role_live = a.get("role", "")
             att_live = a.get("attach_to")
             is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
-            is_sprite_sheet = (a.get("class") == "SPRITE_SHEET")
             wants_speak = bool(a.get("speaking", False)) or bool(a.get("is_speaking", False))
             has_speaking_cfg = bool(a.get("speaking_windows")) or (wants_speak and not is_head_live)
             ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
@@ -841,7 +825,7 @@ def render_scene_frame(
             if not sname or sname not in sprites:
                 continue
 
-            if (is_head_live or (has_speaking_cfg and not is_sprite_sheet)) and not a.get("static", False):
+            if (is_head_live or has_speaking_cfg) and not a.get("static", False):
                 sname = _resolve_lipsync_sprite(
                     sname, a, is_speaking, local_t, global_t, ph_id, sprites, word_intervals or [],
                 )
@@ -932,11 +916,11 @@ def render_scene_frame(
             live_sx, live_sy = float(st["sx"]), float(st["sy"])
 
             if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
-                if is_head_live and not is_sprite_sheet:
+                if is_head_live:
                     tilt_amp = 2.6 if is_speaking else 1.2
                     tilt_hz = 2.2 if is_speaking else 0.70
                     live_angle += tilt_amp * math.sin(2.0 * math.pi * tilt_hz * global_t + ph_id)
-                elif role_live == "character" and not is_sprite_sheet:
+                elif role_live == "character":
                     _, b_sx, b_sy = eval_grounded_breathing(global_t, phase=ph_id)
                     live_sx *= b_sx
                     live_sy *= b_sy
@@ -948,26 +932,22 @@ def render_scene_frame(
 
             dst_x0, dst_y0 = bx - ax, by - ay
             actor_rect_cache[a["id"]] = (dst_x0, dst_y0, float(img.shape[1]), float(img.shape[0]), sp_meta)
-            if role_live == "character" and a.get("class") != "SPRITE_SHEET" and "neck_uv" in sp_meta:
+            if role_live == "character" and "neck_uv" in sp_meta:
                 collar_cache[a["id"]] = (
                     (dst_x0, dst_y0, float(img.shape[1]), float(img.shape[0])),
                     tuple(sp_meta["neck_uv"]),
                     bool(st["flip"]),
                 )
 
-            if a.get("class") == "SPRITE_SHEET" and a.get("cast_shadow", True):
-                sdir = tuple(a.get("shadow_dir") or (0.85, 0.18))
-                composite_directional_shadow(canvas, img, int(round(bx)), int(round(by_ground)), shadow_dir=sdir)
-            else:
-                plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
-                y_bot_norm = st["wy"] + (1.0 - float(anchor[1])) * float(a.get("world_h") or sp_meta.get("world_h") or 0.40) * st["scale"]
-                is_grounded = abs(y_bot_norm - plate_ground_y) <= 0.08
-                allow_shadow = is_grounded and not bool(a.get("airborne")) and not bool(sp_meta.get("has_baked_shadow")) and (a["class"] != "ROTATE_CENTER") and not bool(a.get("orient_to_path"))
-                if a.get("shadow", True) and allow_shadow and st["disint"] is None:
-                    by_shadow = by_ground + (1.0 - float(anchor[1])) * th
-                    draw_shadow(canvas, bx, by_shadow, tw * 0.34 * st["shadow_k"], max(2, th * 0.045 * st["shadow_k"]), 0.28 * st["alpha"] * st["shadow_k"])
-                if a.get("cutout_shadow", True) and role_live in ("character", "character_head", "prop") and not bool(sp_meta.get("has_baked_shadow")) and st["disint"] is None:
-                    _blit_cutout_shadow(canvas, img, dst_x0, dst_y0, alpha=0.25 * st["alpha"], ox=int(a.get("shadow_ox", 10)), oy=int(a.get("shadow_oy", 14)), blur_k=19, clip_rect=clip_rect)
+            plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
+            y_bot_norm = st["wy"] + (1.0 - float(anchor[1])) * float(a.get("world_h") or sp_meta.get("world_h") or 0.40) * st["scale"]
+            is_grounded = abs(y_bot_norm - plate_ground_y) <= 0.08
+            allow_shadow = is_grounded and not bool(a.get("airborne")) and not bool(sp_meta.get("has_baked_shadow")) and (a["class"] != "ROTATE_CENTER") and not bool(a.get("orient_to_path"))
+            if a.get("shadow", True) and allow_shadow and st["disint"] is None:
+                by_shadow = by_ground + (1.0 - float(anchor[1])) * th
+                draw_shadow(canvas, bx, by_shadow, tw * 0.34 * st["shadow_k"], max(2, th * 0.045 * st["shadow_k"]), 0.28 * st["alpha"] * st["shadow_k"])
+            if a.get("cutout_shadow", True) and role_live in ("character", "character_head", "prop") and not bool(sp_meta.get("has_baked_shadow")) and st["disint"] is None:
+                _blit_cutout_shadow(canvas, img, dst_x0, dst_y0, alpha=0.25 * st["alpha"], ox=int(a.get("shadow_ox", 10)), oy=int(a.get("shadow_oy", 14)), blur_k=19, clip_rect=clip_rect)
 
             if a.get("reflect") and st["disint"] is None and not st.get("clip_ground"):
                 blit(canvas, np.ascontiguousarray(img[::-1]), bx - ax, by_ground - (img.shape[0] - ay), alpha=0.22 * st["alpha"])

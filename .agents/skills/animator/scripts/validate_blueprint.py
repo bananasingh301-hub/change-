@@ -48,7 +48,7 @@ MAX_DIEGETIC_CARDS_FORMAT_A = 5
 VALID_MOTION_AXES = {"X_LATERAL", "Z_PERSPECTIVE"}
 STATIC_FORBIDDEN = (
     "enter_at", "p0", "p1", "t0", "t1", "deg_per_sec", "amp_deg",
-    "start_at", "fps", "sprite_fps", "motion_tempo", "continuous_action", "allow_reuse", "vx", "vy", "parent", "orient_to_path",
+    "start_at", "fps", "allow_reuse", "vx", "vy", "parent", "orient_to_path",
 )
 TRANSITIONS = {"cut", "smoke_wipe"} | set(ANIM_TRANSITIONS.keys())
 SMOOTH_TRANSITIONS = {"smoke_wipe"} | set(ANIM_TRANSITIONS.keys())
@@ -115,7 +115,7 @@ def _panel_has_rich_motion(panel: dict) -> bool:
         return True
     for a in (panel.get("actors") or []):
         cls = a.get("class")
-        if cls in ("SPRITE_SHEET", "PATH_MOVE", "STEP_WALK", "DISINTEGRATE"):
+        if cls in ("PATH_MOVE", "STEP_WALK", "DISINTEGRATE"):
             return True
         if cls == "KEYFRAME_TRACK" and len(a.get("keys") or []) >= 2:
             return True
@@ -212,7 +212,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                 cls = a.get("class")
                 sp_id = a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite") if cls == "POSE_SEQUENCE" else None)
                 sp_m = sprites.get(sp_id, {}) if sp_id else {}
-                if a.get("role") == "character" and cls != "SPRITE_SHEET":
+                if a.get("role") == "character":
                     pose_sprites = (
                         [p.get("sprite") for p in (a.get("poses") or []) if isinstance(p, dict) and p.get("sprite")]
                         if (cls == "POSE_SEQUENCE" or a.get("poses"))
@@ -245,11 +245,6 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                 att = a.get("attach_to")
                 if a.get("role") == "character_head" and isinstance(att, dict) and att.get("id") in act_by_id:
                     body_a = act_by_id[att["id"]]
-                    if body_a.get("class") == "SPRITE_SHEET":
-                        errors.append(
-                            f"[{pid_lbl}] do not attach detached Layer 2 head '{a.get('id')}' onto full-body SPRITE_SHEET '{body_a.get('id')}'"
-                        )
-                        continue
                     b_sp_id = body_a.get("sprite") or ((body_a.get("poses") or [{}])[0].get("sprite") or "")
                     b_sp = sprites.get(b_sp_id, {})
                     h_wh = float(a.get("world_h") or sp_m.get("world_h") or 0.0)
@@ -279,7 +274,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
             if (i2 - i1) <= 1 and s1.split(":")[0] != s2.split(":")[0]:
                 errors.append(
                     f"[{s2}] character body cutout '{sp_id}' reused back-to-back ({s1} -> {s2}); "
-                    f"use distinct poses, angle cutouts, or SPRITE_SHEET"
+                    f"use distinct poses, angle cutouts, or 2-3s hero video clips"
                 )
             elif fmt == "A" and (i2 - i1) == 2 and len(uses) >= 3:
                 warnings.append(
@@ -289,8 +284,6 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
     _fmt_u = str((bp.get("meta") or {}).get("format") or "A").upper()
     _char_sprite_scenes = collections.defaultdict(set)
     _prop_sprite_scenes = collections.defaultdict(set)
-    _sheet_sprite_uses = collections.defaultdict(list)
-    _sheet_tempos = collections.defaultdict(set)
     for _si, _sc in enumerate(bp.get("scenes") or []):
         _sid = _sc.get("id", f"s{_si + 1}")
         for _pid, _pan in iter_scene_panels(_sc, _sid):
@@ -308,11 +301,6 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                     if _p.get("sprite"):
                         _snames.append(_p["sprite"])
                 for _sn in set(_snames):
-                    _smeta = sprites.get(_sn, {})
-                    if _smeta.get("type") == "sprite_sheet":
-                        _sheet_sprite_uses[_sn].append((_si, _sid, bool(_a.get("continuous_action")), bool(_a.get("allow_reuse"))))
-                        _sheet_tempos[_sn].add(str(_a.get("motion_tempo") or "").lower().strip())
-                        continue
                     if _role == "character":
                         _char_sprite_scenes[_sn].add(_sid)
                     elif _role == "prop":
@@ -378,26 +366,10 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
     if _fmt_u == "A":
         for _sn, _scset in _char_sprite_scenes.items():
             if len(_scset) > 3:
-                errors.append(f"global: static character/animal cutout '{_sn}' reused in {len(_scset)} scenes (>3 Format A cap; generate distinct angle cutouts or multi-frame SPRITE_SHEETs)")
+                errors.append(f"global: static character/animal cutout '{_sn}' reused in {len(_scset)} scenes (>3 Format A cap; generate distinct angle cutouts or 2-3s hero video clips)")
         for _sn, _scset in _prop_sprite_scenes.items():
             if len(_scset) > 4:
                 errors.append(f"global: static inanimate prop '{_sn}' reused in {len(_scset)} scenes (>4 Format A cap)")
-    # Action SPRITE_SHEET reuse caps & back-to-back anti-spam guard
-    for _sn, _uses in _sheet_sprite_uses.items():
-        _uniq_sids = {u[1] for u in _uses}
-        _tempos = _sheet_tempos.get(_sn) or set()
-        _all_slow_idle = bool(_tempos) and _tempos == {"slow_idle"}
-        _cap = (3 if _all_slow_idle else 2) if _fmt_u == "A" else 3
-        if not any(u[3] for u in _uses) and len(_uniq_sids) > _cap:
-            errors.append(f"global: SPRITE_SHEET '{_sn}' reused in {len(_uniq_sids)} scenes (>{_cap} Format {_fmt_u} cap; avoid spamming one action sheet across the video)")
-        _merged_idx = {}
-        for _ui, _usid, _ucont, _ in _uses:
-            prev = _merged_idx.get(_ui)
-            _merged_idx[_ui] = (_usid, bool(_ucont) or (prev[1] if prev else False))
-        _by_idx = sorted(_merged_idx.items())
-        for (_i1, (_s1, _)), (_i2, (_s2, _cont)) in zip(_by_idx, _by_idx[1:]):
-            if (_i2 - _i1) == 1 and not _cont:
-                errors.append(f"[{_s2}] SPRITE_SHEET '{_sn}' reused back-to-back ({_s1} -> {_s2}) without continuous_action=true")
     # Kinetic Cold Open check on s01 (first scene)
     _scenes_all = bp.get("scenes") or []
     if _scenes_all:
@@ -407,7 +379,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
         for _pid0, _pan0 in iter_scene_panels(_sc0, _s0id):
             for _a0 in (_pan0.get("actors") or []):
                 _cls0 = str(_a0.get("class") or "").upper()
-                if _cls0 in ("SPRITE_SHEET", "PATH_MOVE", "STEP_WALK"):
+                if _cls0 in ("PATH_MOVE", "STEP_WALK"):
                     _t0_val = float(_a0.get("t0", _a0.get("enter_at", 0.0)))
                     if _t0_val <= 0.15:
                         _has_kinetic_0 = True
@@ -422,7 +394,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                             _has_kinetic_0 = True
                             break
         if not _has_kinetic_0:
-            _msg0 = f"[{_s0id}] cold open lacks immediate kinetic motion in 0.0-0.5s (add SPRITE_SHEET/PATH_MOVE starting <=0.15s or camera punch/reveal <=0.5s)"
+            _msg0 = f"[{_s0id}] cold open lacks immediate kinetic motion in 0.0-0.5s (add PATH_MOVE/2-3s hero video clip starting <=0.15s or camera punch/reveal <=0.5s)"
             if _fmt_u == "A":
                 errors.append(_msg0)
             else:
@@ -483,19 +455,12 @@ def lint(bp, assets_dir=None, font_path=None):
     for sid, sp in sprites.items():
         if "world_h" not in sp:
             err(f"asset:{sid}", "sprite needs world_h (fraction of frame height)")
-        if "camera_angle" not in sp and str(sp.get("type") or "").lower() != "sprite_sheet":
+        if "camera_angle" not in sp:
             warn(f"asset:{sid}", "no camera_angle: perspective match cannot be verified")
-        stype = str(sp.get("type") or "").lower()
-        if assets_dir:
-            if stype == "sprite_sheet":
-                sdir = sp.get("dir") or ""
-                cand_d = sdir if os.path.isabs(sdir) else os.path.join(assets_dir, sdir)
-                if not sdir or not os.path.isdir(cand_d):
-                    err(f"asset:{sid}", f"SPRITE_SHEET directory missing: '{sdir}'")
-            elif sp.get("path"):
-                cand_p = sp["path"] if os.path.isabs(sp["path"]) else os.path.join(assets_dir, sp["path"])
-                if not os.path.exists(cand_p):
-                    err(f"asset:{sid}", f"missing file {sp['path']}")
+        if assets_dir and sp.get("path"):
+            cand_p = sp["path"] if os.path.isabs(sp["path"]) else os.path.join(assets_dir, sp["path"])
+            if not os.path.exists(cand_p):
+                err(f"asset:{sid}", f"missing file {sp['path']}")
         aspects[sid] = _sprite_aspect(sp, assets_dir)
 
     for pid, pl in plates.items():
@@ -507,7 +472,7 @@ def lint(bp, assets_dir=None, font_path=None):
             err(f"plate:{pid}", f"invalid plate_motion_axis '{pl['plate_motion_axis']}' (expected X_LATERAL or Z_PERSPECTIVE)")
 
     if meta.get("lipsync"):
-        err("meta", "Rhubarb stickman lipsync is banned (zero stickman characters anywhere; use speaking_windows on character heads or SPRITE_SHEET)")
+        err("meta", "Rhubarb stickman lipsync is banned (zero stickman characters anywhere; use speaking_windows on character heads or 2-3s hero video clips)")
 
     W_ = scene_windows(bp)
     all_subs = sorted(iter_subtitles(bp, W_), key=lambda x: (x["start"], x["end"]))
@@ -676,7 +641,7 @@ def lint(bp, assets_dir=None, font_path=None):
                 err(panel_id, f"camera zoom {k['zoom']} outside 1.0-3.2")
 
         has_char_in_scene = any(a.get("role") in ("character", "character_head") for a in actors)
-        has_dominant_motion = any(a.get("class") in ("SPRITE_SHEET", "PATH_MOVE") for a in actors)
+        has_dominant_motion = any(a.get("class") == "PATH_MOVE" for a in actors)
         z_vals = [float(k["zoom"]) for k in keys]
         z_span = (max(z_vals) - min(z_vals)) if z_vals else 0.0
         pan_travel = sum(
@@ -709,7 +674,7 @@ def lint(bp, assets_dir=None, font_path=None):
                 round(pan_travel, 1),
             )
             for a in actors:
-                if a.get("role") == "character" and a.get("class") != "SPRITE_SHEET":
+                if a.get("role") == "character":
                     if a.get("class") == "POSE_SEQUENCE":
                         p_sps = [p.get("sprite") for p in (a.get("poses") or []) if isinstance(p, dict) and p.get("sprite")]
                         cand_sps = list(dict.fromkeys(([a["sprite"]] if a.get("sprite") else []) + p_sps))
@@ -722,7 +687,7 @@ def lint(bp, assets_dir=None, font_path=None):
                             err(
                                 panel_id,
                                 f"ping-pong reuse: '{cand_sp}' on plate '{plate_ref}' repeats identical framing/camera move as {prev_sid} "
-                                f"(use a new body pose / SPRITE_SHEET OR distinct camera focus_target / zoom framing)",
+                                f"(use a new body pose / 2-3s hero video clip OR distinct camera focus_target / zoom framing)",
                             )
                         else:
                             seen_body_plate_cam[sig_bpc] = panel_id
@@ -739,7 +704,7 @@ def lint(bp, assets_dir=None, font_path=None):
             if cls in ANIMATED_CLASSES and cls not in ("POSE_SEQUENCE", "KEYFRAME_TRACK"):
                 has_stage_actor_motion = True
 
-            # Strict speaking_windows validation across heads & speaking SPRITE_SHEETs
+            # Strict speaking_windows validation across heads & speaking actors
             has_valid_sw = False
             if "speaking_windows" in a and a["speaking_windows"] is not None:
                 has_valid_sw = _validate_speaking_windows(a["speaking_windows"], dur, panel_id, a["id"], err)
@@ -759,12 +724,6 @@ def lint(bp, assets_dir=None, font_path=None):
                             f"speaking head '{a['id']}' has only 1 frozen face sprite; "
                             f"provide >= 2 distinct sprites via poses[], mouth_sprites[], or <prefix>_talk_open_mid/wide siblings",
                         )
-            elif cls == "SPRITE_SHEET" and (a.get("is_speaking") or a.get("speaking") or a.get("speaking_windows")):
-                if "speaking_windows" in a:
-                    if has_valid_sw:
-                        speaking_cnt += 1
-                else:
-                    speaking_cnt += 1
             elif has_valid_sw:
                 speaking_cnt += 1
 
@@ -813,7 +772,7 @@ def lint(bp, assets_dir=None, font_path=None):
             elif cls == "STEP_WALK":
                 ws = a.get("walk_sprites") or []
                 if len(set(ws)) < 2:
-                    err(panel_id, f"STEP_WALK '{a['id']}' requires >= 2 distinct sprites in walk_sprites[] (or use SPRITE_SHEET)")
+                    err(panel_id, f"STEP_WALK '{a['id']}' requires >= 2 distinct sprites in walk_sprites[] (or use a 2-3s hero video clip)")
                 for wi, wsp in enumerate(ws):
                     if wsp not in sprites:
                         err(panel_id, f"STEP_WALK '{a['id']}' walk_sprites[{wi}] unknown sprite '{wsp}'")
@@ -823,33 +782,6 @@ def lint(bp, assets_dir=None, font_path=None):
                     err(panel_id, f"STEP_WALK '{a['id']}' needs p0 and p1")
                 elif "t0" in a and "t1" in a and not (0 <= float(a["t0"]) < float(a["t1"]) <= dur + 0.01):
                     err(panel_id, f"STEP_WALK '{a['id']}' t0..t1 outside scene (0..{dur:.2f})")
-            elif cls == "SPRITE_SHEET":
-                sname = a.get("sprite")
-                spr = sprites.get(sname)
-                if not spr:
-                    err(panel_id, f"SPRITE_SHEET '{a['id']}': unknown sprite '{sname}'")
-                    continue
-                used_sprites.add(sname)
-                if str(spr.get("type") or "").lower() != "sprite_sheet":
-                    err(panel_id, f"SPRITE_SHEET '{a['id']}' requires asset '{sname}' with type='sprite_sheet'")
-                fps_s = float(a.get("sprite_fps", a.get("fps", 9.0)))
-                if not (1.0 <= fps_s <= 30.0):
-                    warn(panel_id, f"SPRITE_SHEET '{a['id']}' sprite_fps={fps_s} outside typical 2-24 range")
-                _tempo = str(a.get("motion_tempo") or "").lower().strip()
-                if _tempo == "slow_idle" and not (3.0 <= fps_s <= 5.0):
-                    err(panel_id, f"SPRITE_SHEET '{a['id']}' motion_tempo='slow_idle' requires sprite_fps in 3-5 (got {fps_s})")
-                elif _tempo == "medium_action" and not (6.0 <= fps_s <= 9.0):
-                    err(panel_id, f"SPRITE_SHEET '{a['id']}' motion_tempo='medium_action' requires sprite_fps in 6-9 (got {fps_s})")
-                elif _tempo == "fast_kinetic" and not (11.0 <= fps_s <= 14.0):
-                    err(panel_id, f"SPRITE_SHEET '{a['id']}' motion_tempo='fast_kinetic' requires sprite_fps in 11-14 (got {fps_s})")
-                elif _tempo and _tempo not in ("slow_idle", "medium_action", "fast_kinetic"):
-                    err(panel_id, f"SPRITE_SHEET '{a['id']}' unknown motion_tempo='{_tempo}' (use slow_idle|medium_action|fast_kinetic)")
-                if a.get("p0") and a.get("p1"):
-                    if "t0" not in a or "t1" not in a:
-                        err(panel_id, f"SPRITE_SHEET '{a['id']}' with p0/p1 requires t0 and t1")
-                    elif not (0 <= float(a["t0"]) < float(a["t1"]) <= dur + 0.01):
-                        err(panel_id, f"SPRITE_SHEET '{a['id']}' t0..t1 outside scene (0..{dur:.2f})")
-                formed.setdefault(a["id"], sname)
             else:
                 sname = a.get("sprite") or (formed.get(a["id"]) if cls == "DISINTEGRATE" else None)
                 spr = sprites.get(sname)
@@ -904,11 +836,11 @@ def lint(bp, assets_dir=None, font_path=None):
                     err(panel_id, f"ROTATE_CENTER '{a['id']}' parent '{a['parent']['id']}' not in this scene")
 
             if cls == "PATH_MOVE" and a.get("role") == "character" and not a.get("allow_static_slide"):
-                err(panel_id, f"living character/animal '{a['id']}' uses single-frame PATH_MOVE slide (use SPRITE_SHEET or multi-frame STEP_WALK instead)")
+                err(panel_id, f"living character/animal '{a['id']}' uses single-frame PATH_MOVE slide (use a 2-3s hero video clip or multi-frame STEP_WALK instead)")
             if cls == "POSE_SEQUENCE" and a.get("role") == "character" and not a.get("allow_pose_swap"):
                 _psprites = {p.get("sprite") for p in (a.get("poses") or []) if p.get("sprite")}
                 if len(_psprites) >= 2:
-                    err(panel_id, f"living/articulated character '{a['id']}' uses POSE_SEQUENCE to swap {len(_psprites)} static full-body PNGs (use a true multi-frame SPRITE_SHEET with optional p0->p1 translation instead)")
+                    err(panel_id, f"living/articulated character '{a['id']}' uses POSE_SEQUENCE to swap {len(_psprites)} static full-body PNGs (use a 2-3s hero video clip instead)")
             if cls == "PATH_MOVE" and a.get("p0") and a.get("p1"):
                 if "t0" not in a or "t1" not in a:
                     err(panel_id, f"actor '{a['id']}' PATH_MOVE requires 't0' and 't1'")
@@ -990,9 +922,6 @@ def lint(bp, assets_dir=None, font_path=None):
                         nxt = aid[cur_att].get("attach_to")
                         cur_att = nxt.get("id") if isinstance(nxt, dict) else None
                     if a.get("role") == "character_head":
-                        parent_a = aid[att_obj["id"]]
-                        if parent_a.get("class") == "SPRITE_SHEET":
-                            err(panel_id, f"detached head '{a['id']}' cannot attach to full-body SPRITE_SHEET '{parent_a['id']}'")
                         if att_obj.get("lock_camera") is False:
                             err(panel_id, f"head '{a['id']}' must keep lock_camera=true to prevent parallax flying-head drift")
 
@@ -1274,7 +1203,7 @@ def lint(bp, assets_dir=None, font_path=None):
         err("meta", f"Format {fmt} uses {total_cards} diegetic cards/bubbles (max {max_cards})")
 
     if runtime >= 8.0 and speaking_cnt == 0:
-        err("meta", f"Format {fmt} has 0 speaking character actors (mandatory multi-voice TTS requires valid speaking_windows[] or speaking SPRITE_SHEET)")
+        err("meta", f"Format {fmt} has 0 speaking character actors (mandatory multi-voice TTS requires valid speaking_windows[] or speaking 2-3s hero video clip)")
 
     if len(scenes) >= 4 and (heavy_scenes / len(scenes)) > 0.45:
         err("meta", f"heavy full-screen FX used in {heavy_scenes}/{len(scenes)} scenes (max 45%)")

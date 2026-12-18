@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-asset_qc.py - Stage 7.5 Sheet Slicer (16-state heads + full-body SPRITE_SHEET),
+asset_qc.py - Stage 7.5 Sheet Slicer (16-state heads),
 True Chin-Locked Head Anchor Detector, Cropped-Bottom Body Detector,
 Phone Screen Bezel Detector, Normalized Collar Grid Builder & QC Sheet Generator.
 """
@@ -245,112 +245,6 @@ def detect_head_chin_anchor(rgba_or_path) -> dict:
         ],
         "face_w_frac": round(float(np.clip(face_w_px / max(w, 1), 0.35, 1.0)), 4),
     }
-
-
-def slice_action_sheet(
-    sheet_path: str,
-    out_dir: str,
-    cols: int = 4,
-    rows: int = 3,
-    skip_cells: list[int] | None = None,
-    mode: str = "full_body",
-    flip_x: bool = False,
-) -> dict:
-    """Slice a Google Flow 3x3 / 4x3 / 4x4 sprite sheet into stabilized transparent PNGs."""
-    skip = set(skip_cells or [])
-    buf = np.fromfile(sheet_path, dtype=np.uint8)
-    img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
-    if img is None:
-        raise FileNotFoundError(f"Could not read sprite sheet: {sheet_path}")
-
-    H, W = img.shape[:2]
-    cell_w, cell_h = W / float(cols), H / float(rows)
-    out_path = Path(out_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-
-    raw_frames, heights = [], []
-    idx = 0
-    for r in range(rows):
-        for c in range(cols):
-            if idx in skip:
-                idx += 1
-                continue
-            y0_c = max(2 if r == 0 else 0, int(round(r * cell_h)))
-            y1_c = min(H - 6 if r == rows - 1 else H, int(round((r + 1) * cell_h)))
-            x0_c = max(2 if c == 0 else 0, int(round(c * cell_w)))
-            x1_c = min(W - 16 if c == cols - 1 else W, int(round((c + 1) * cell_w)))
-            crop = img[y0_c:y1_c, x0_c:x1_c]
-            bgra = keep_main_subject(despill_magenta_rgba(crop))
-            ys, xs = np.where(bgra[:, :, 3] > 30)
-            if len(xs) < 160:
-                idx += 1
-                continue
-            y0, y1 = int(ys.min()), int(ys.max()) + 1
-            x0, x1 = int(xs.min()), int(xs.max()) + 1
-            sub = bgra[y0:y1, x0:x1]
-            if flip_x:
-                sub = cv2.flip(sub, 1)
-            sh, sw = sub.shape[:2]
-
-            torso = sub[int(sh * 0.14) : max(int(sh * 0.44), 2), :, 3] > 30
-            txs = np.where(torso)[1]
-            torso_cx = float(np.median(txs)) if len(txs) > 10 else sw * 0.5
-
-            raw_frames.append({"idx": idx, "bgra": sub, "h": sh, "w": sw, "torso_cx": torso_cx})
-            heights.append(sh)
-            idx += 1
-
-    if not raw_frames:
-        raise ValueError(f"No valid sprite cells extracted from {sheet_path}")
-
-    med_h = float(np.median(heights))
-    if mode == "full_body":
-        filtered = [f for f in raw_frames if f["h"] >= med_h * 0.78]
-        if filtered:
-            raw_frames = filtered
-
-    pad = max(8, int(med_h * 0.10))
-    max_half_w = max(
-        int(round(max(f["torso_cx"], f["w"] - f["torso_cx"]) * (med_h / max(f["h"], 1))))
-        for f in raw_frames
-    )
-    canvas_w = max_half_w * 2 + pad * 2
-    canvas_h = int(round(med_h * 1.06)) + pad * 2
-    foot_y = canvas_h - pad
-    center_x = canvas_w // 2
-
-    saved_files = []
-    for out_i, f in enumerate(raw_frames):
-        raw_ratio = med_h / max(float(f["h"]), 1.0)
-        scale = float(np.clip(raw_ratio, 0.96, 1.04)) if abs(1.0 - raw_ratio) < 0.08 else raw_ratio
-        nh = max(2, int(round(f["h"] * scale)))
-        nw = max(2, int(round(f["w"] * scale)))
-        resized = cv2.resize(
-            f["bgra"], (nw, nh), interpolation=cv2.INTER_AREA if scale < 1.0 else cv2.INTER_LANCZOS4
-        )
-        canvas = np.zeros((canvas_h, canvas_w, 4), dtype=np.uint8)
-        cx_scaled = int(round(f["torso_cx"] * scale))
-        px = int(np.clip(center_x - cx_scaled, 0, max(0, canvas_w - nw)))
-        py = int(np.clip(foot_y - nh if mode == "full_body" else (canvas_h - nh) // 2, 0, max(0, canvas_h - nh)))
-        canvas[py : py + nh, px : px + nw] = resized
-
-        fname = f"frame_{out_i:02d}.png"
-        ok, enc = cv2.imencode(".png", canvas)
-        if not ok:
-            raise RuntimeError(f"Failed encoding {fname}")
-        enc.tofile(str(out_path / fname))
-        saved_files.append(fname)
-
-    meta = {
-        "source": str(sheet_path),
-        "mode": mode,
-        "frame_count": len(saved_files),
-        "canvas_size": [int(canvas_w), int(canvas_h)],
-        "anchor_uv": [0.5, round(float(foot_y) / max(canvas_h, 1), 4)] if mode == "full_body" else [0.5, 0.5],
-        "frames": saved_files,
-    }
-    (out_path / "sheet_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    return meta
 
 
 def slice_grid_sheet(
@@ -771,36 +665,12 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
     p3 = os.path.join(out_dir, "qc_03_plates_watermarks.png")
     im_plates.convert("RGB").save(p3)
 
-    sheet_dirs = sorted(glob.glob(os.path.join(assets_dir, "sheets", "*")))
-    p4 = None
-    if sheet_dirs:
-        row_h, cell_w_s, max_cols_s = 220, 160, 8
-        im_s = Image.new("RGBA", (max_cols_s * cell_w_s + 20, len(sheet_dirs) * (row_h + 30) + 52), (32, 34, 40, 255))
-        ds = ImageDraw.Draw(im_s)
-        ds.text((14, 12), "QC 04: FULL-BODY SPRITE_SHEET FOOT-BASELINE & CHROMA AUDIT", font=font, fill=(140, 210, 255, 255))
-        for ri, sdir in enumerate(sheet_dirs):
-            frames = sorted(glob.glob(os.path.join(sdir, "frame_*.png")))[:max_cols_s]
-            y0 = 48 + ri * (row_h + 30)
-            ds.text((12, y0), f"{os.path.basename(sdir)} ({len(frames)} shown)", font=font_sm, fill=(240, 240, 240, 255))
-            base_line_y = y0 + row_h - 14
-            ds.line([(10, base_line_y), (max_cols_s * cell_w_s, base_line_y)], fill=(60, 220, 120, 255), width=2)
-            for ci, fp in enumerate(frames):
-                x0 = 10 + ci * cell_w_s
-                try:
-                    _paste_fit(im_s, Image.open(fp).convert("RGBA"), (x0 + 4, y0 + 20, x0 + cell_w_s - 4, base_line_y))
-                except Exception:
-                    pass
-        p4 = os.path.join(out_dir, "qc_04_sprite_sheets.png")
-        im_s.convert("RGB").save(p4)
-
     # 5. qc_05_keyed_cutouts.png — single keyed characters/animals/props/W2H hands on dark checkerboard
     p5 = None
     head_path_set = {os.path.abspath(h[1]) for h in head_files}
     body_path_set = {os.path.abspath(b[1]) for b in unique_bodies}
     cutout_entries = []
     for sid, sp in (bp.get("assets", {}).get("sprites") or {}).items():
-        if sp.get("type") == "sprite_sheet":
-            continue
         sp_path = sp.get("path")
         if not sp_path:
             continue
@@ -845,13 +715,11 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anc
         "qc_01_heads_grid": p1,
         "qc_02_rig_mounts": p2,
         "qc_03_plates_watermarks": p3,
-        "qc_04_sprite_sheets": p4,
         "qc_05_keyed_cutouts": p5,
         "bodies_count": len(unique_bodies),
         "heads_count": len(head_files),
         "rigs_count": len(rig_pairs),
         "plates_count": len(plate_files),
-        "sprite_sheets_count": len(sheet_dirs),
         "watermark_flagged_plates": flagged_plates,
     }
     with open(os.path.join(out_dir, "qc_report.json"), "w", encoding="utf-8") as rf:
@@ -873,15 +741,6 @@ def main():
     sg.add_argument("--target-w", type=int, default=512, help="Normalized output head width in pixels")
     sg.add_argument("--trim-bottom", type=float, default=0.0, help="Optional bottom fraction to trim stray collars")
 
-    sa = sub.add_parser("slice-action-sheet", help="Slice a 3x3 or 4x3 full-body Google Flow sprite sheet.")
-    sa.add_argument("input", help="Path to raw #FF00FF sprite sheet image")
-    sa.add_argument("out_dir", help="Output directory for frame_XX.png + sheet_meta.json")
-    sa.add_argument("--cols", type=int, default=4)
-    sa.add_argument("--rows", type=int, default=3)
-    sa.add_argument("--skip", default="", help="Comma-separated 0-based cell indices to skip (e.g. 11)")
-    sa.add_argument("--mode", choices=["full_body", "head_grid"], default="full_body")
-    sa.add_argument("--flip-x", action="store_true", help="Mirror sprites horizontally")
-
     dn = sub.add_parser("detect-neck", help="Role-scoped calibration of collar seeds, chin anchors, cropped-bottom & phone screen boxes.")
     dn.add_argument("keyed_dir", help="Directory containing keyed body/head/hand PNGs")
     dn.add_argument("--out", required=True, help="Output neck_anchors.json path")
@@ -902,10 +761,6 @@ def main():
     if args.cmd == "slice-grid":
         names = [n.strip() for n in args.names.split(",")] if args.names else None
         res = slice_grid_sheet(args.input, args.out_dir, args.prefix, args.cols, args.rows, names, args.target_w, args.trim_bottom)
-        print(json.dumps(res, indent=2))
-    elif args.cmd == "slice-action-sheet":
-        skip = [int(x.strip()) for x in args.skip.split(",") if x.strip()]
-        res = slice_action_sheet(args.input, args.out_dir, args.cols, args.rows, skip_cells=skip, mode=args.mode, flip_x=args.flip_x)
         print(json.dumps(res, indent=2))
     elif args.cmd == "detect-neck":
         bp_bodies, bp_heads, bp_phones = set(), set(), set()
@@ -929,7 +784,7 @@ def main():
                         sids = ([a["sprite"]] if a.get("sprite") else []) + [
                             po["sprite"] for po in (a.get("poses") or []) if isinstance(po, dict) and po.get("sprite")
                         ]
-                        if a.get("role") == "character" and a.get("class") != "SPRITE_SHEET":
+                        if a.get("role") == "character":
                             bp_bodies.update(sids)
                         elif a.get("role") == "character_head" or (isinstance(a.get("attach_to"), dict) and a["attach_to"].get("use_neck_uv")):
                             bp_heads.update(sids)

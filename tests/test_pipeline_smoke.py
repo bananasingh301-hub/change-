@@ -112,60 +112,16 @@ class TestPipelineSmoke(unittest.TestCase):
         pf = animlib.iter_scene_panels(panels_fallback, "s04")
         self.assertEqual([p[0] for p in pf], ["s04:panel_0", "s04:panel_1"])
 
-    def test_sprite_sheet_speaking_and_zero_body_sway(self):
-        import animlib
+    def test_grounded_character_zero_body_sway(self):
         import render
-        import validate_blueprint
 
-        # 1. eval_sprite_sheet_actor freezes on idle_frame outside speaking_windows (incl. empty [])
-        actor = {"id": "talker", "class": "SPRITE_SHEET", "speaking_windows": [[0.4, 1.0]], "idle_frame": 2, "sprite_fps": 12.0}
-        res_before = animlib.eval_sprite_sheet_actor(actor, 0.1, 6)
-        res_during = animlib.eval_sprite_sheet_actor(actor, 0.65, 6)
-        res_after = animlib.eval_sprite_sheet_actor(actor, 1.5, 6)
-        self.assertEqual(res_before["frame"], 2)
-        self.assertEqual(res_after["frame"], 2)
-        self.assertEqual(res_during["frame"], int(0.65 * 12.0) % 6)
-        res_empty_sw = animlib.eval_sprite_sheet_actor({"id": "talker", "speaking_windows": [], "idle_frame": 3, "sprite_fps": 12.0}, 0.5, 6)
-        self.assertEqual(res_empty_sw["frame"], 3)
-
-        # 2. validate_blueprint accepts speaking, is_speaking, and speaking_windows on SPRITE_SHEET
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)
             _write_rgb_png(td_p / "plates" / "p1.png", np.full((320, 180, 3), 210, dtype=np.uint8))
-            sheet_dir = td_p / "sheets" / "hero_talk"
-            for fi in range(4):
-                rgba = np.zeros((160, 80, 4), dtype=np.uint8)
-                rgba[20:155, 15:65] = [40 + fi * 20, 100, 180, 255]
-                _write_png(sheet_dir / f"frame_{fi:02d}.png", rgba)
+            rgba = np.zeros((160, 80, 4), dtype=np.uint8)
+            rgba[20:155, 15:65] = [60, 100, 180, 255]
+            _write_png(td_p / "keyed" / "hero_body.png", rgba)
 
-            for speak_cfg in ({"speaking": True}, {"is_speaking": True}, {"speaking_windows": [[0.1, 1.2]]}):
-                bp = {
-                    "meta": {"format": "A", "fps": 30, "size": [1080, 1920], "runtime_s": 36.0, "tail_s": 0.0, "topic_research_verified": True},
-                    "assets": {
-                        "plates": {"p1": {"path": "plates/p1.png", "camera_angle": "eye_level", "ground_y": 0.78}},
-                        "sprites": {"hero_talk": {"type": "sprite_sheet", "dir": "sheets/hero_talk", "world_h": 0.55}},
-                    },
-                    "scenes": [
-                        {
-                            "id": "s01", "start": 0.0, "end": 1.8, "mode": "simple", "plate": "p1",
-                            "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 1.8, "zoom": 1.2, "pan": [0.5, 0.45]}]},
-                            "actors": [{
-                                "id": "hero", "role": "character", "class": "SPRITE_SHEET",
-                                "sprite": "hero_talk", "wx": 0.5, "wy": 0.78, "world_h": 0.55,
-                                **speak_cfg,
-                            }],
-                            "subtitles": [{"start": 0.0, "end": 1.75, "text": "Test line", "style": "normal", "words": [{"word": "Test", "start": 0.0, "end": 0.8}, {"word": "line", "start": 0.8, "end": 1.75}]}],
-                        }
-                    ],
-                }
-                # Test speaking_cnt directly by keeping runtime=10s (passes >=8s speaking_cnt check without Format A <34.5s fail)
-                bp["meta"]["runtime_s"] = 10.0
-                bp["scenes"][0]["end"] = 2.0
-                errs, _, _ = validate_blueprint.lint(bp, assets_dir=str(td_p))
-                speak_errs = [e for e in errs if "speaking" in e.lower()]
-                self.assertEqual(speak_errs, [], f"Unexpected speaking errors for {speak_cfg}: {errs}")
-
-            # 3. Verify render.py applies zero pendulum tilt sway on speaking SPRITE_SHEET
             captured_angles = []
             orig_xform = render.xform
 
@@ -177,14 +133,13 @@ class TestPipelineSmoke(unittest.TestCase):
                 "meta": {"format": "A", "fps": 30, "size": [180, 320], "runtime_s": 2.0, "seed": 1},
                 "assets": {
                     "plates": {"p1": {"path": "plates/p1.png", "ground_y": 0.78}},
-                    "sprites": {"hero_talk": {"type": "sprite_sheet", "dir": "sheets/hero_talk", "world_h": 0.55}},
+                    "sprites": {"hero_body": {"path": "keyed/hero_body.png", "world_h": 0.55}},
                 },
                 "scenes": [{
                     "id": "s01", "start": 0.0, "end": 2.0, "mode": "simple", "plate": "p1",
                     "actors": [{
-                        "id": "hero", "role": "character", "class": "SPRITE_SHEET",
-                        "sprite": "hero_talk", "wx": 0.5, "wy": 0.78, "world_h": 0.55,
-                        "speaking_windows": [[0.1, 1.5]],
+                        "id": "hero", "role": "character", "class": "STATIC_WORLD",
+                        "sprite": "hero_body", "wx": 0.5, "wy": 0.78, "world_h": 0.55,
                     }],
                 }],
             }

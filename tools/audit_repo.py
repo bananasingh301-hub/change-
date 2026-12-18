@@ -21,6 +21,9 @@ FORBIDDEN_PATTERNS_ALL = [
     r"def\s+blink_times\s*\(",
     r'stype\s*==\s*["\']sheet4["\']',
     r"tourist_head:mouth",
+    r"SPRITE_SHEET",
+    r"slice_action_sheet",
+    r"eval_sprite_sheet_actor",
 ]
 
 # sound_design/ is banned in all Markdown docs/skills; mix_audio.py & index_library.py keep the legacy shim until audio_library/manifest.json is migrated.

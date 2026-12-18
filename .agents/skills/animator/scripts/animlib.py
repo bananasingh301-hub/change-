@@ -23,7 +23,6 @@ CLASSES = [
     "POSE_SEQUENCE",
     "STEP_WALK",
     "PROP_REACT",
-    "SPRITE_SHEET",
     "ROTATE_CENTER",
     "SWAY_BOTTOM",
     "KEYFRAME_TRACK",
@@ -36,7 +35,6 @@ ANIMATED_CLASSES = {
     "POSE_SEQUENCE",
     "STEP_WALK",
     "PROP_REACT",
-    "SPRITE_SHEET",
     "ROTATE_CENTER",
     "SWAY_BOTTOM",
     "KEYFRAME_TRACK",
@@ -834,61 +832,6 @@ def eval_z_perspective_path(a: dict, t_local: float, dur: float | None = None) -
     return {"wx": wx, "wy": wy, "scale": scale, "moving": 0.0 < u < 1.0, "u": u}
 
 
-def eval_sprite_sheet_actor(a: dict, t_local: float, n_frames: int, is_speaking: bool | None = None) -> dict:
-    """Unified N-frame SPRITE_SHEET evaluator for human walking, talking, and gesturing."""
-    n = max(1, int(n_frames))
-    fps = float(a.get("sprite_fps", a.get("fps", 9.0)))
-    loop_mode = str(a.get("loop", "cycle")).lower()
-    raw_idx = int(math.floor(max(0.0, t_local) * fps))
-
-    if loop_mode == "pingpong" and n > 1:
-        period = 2 * (n - 1)
-        m = raw_idx % period
-        frame_idx = m if m < n else period - m
-    elif loop_mode == "once":
-        frame_idx = min(raw_idx, n - 1)
-    else:
-        frame_idx = raw_idx % n
-
-    sw = a.get("speaking_windows")
-    if is_speaking is False:
-        frame_idx = int(a.get("idle_frame", 0)) % n
-    elif sw is not None:
-        active_speak = any(float(w0) <= t_local <= float(w1) for w0, w1 in sw)
-        if not active_speak:
-            frame_idx = int(a.get("idle_frame", 0)) % n
-
-    p0, p1 = a.get("p0"), a.get("p1")
-    if p0 and p1:
-        t0, t1 = float(a.get("t0", 0.0)), float(a.get("t1", 1.0))
-        u = c01((t_local - t0) / max(t1 - t0, 1e-6))
-        e = EASES.get(a.get("ease", "linear"), ease_linear)(u)
-        wx, wy = _bez(p0, a.get("ctrl"), p1, e)
-        scale = lerp(float(a.get("s0", a.get("scale", 1.0))), float(a.get("s1", a.get("scale", 1.0))), e)
-        moving = 0.0 < u < 1.0
-    else:
-        vx, vy = float(a.get("vx", 0.0)), float(a.get("vy", 0.0))
-        ramp_s = max(0.0, float(a.get("ramp_s", 0.25)))
-        if ramp_s > 0.0 and t_local < ramp_s:
-            u_r = c01(t_local / ramp_s)
-            dist_t = ramp_s * (u_r ** 3 - 0.5 * (u_r ** 4))
-        else:
-            dist_t = max(0.0, t_local - 0.5 * ramp_s)
-        wx = float(a.get("wx", 0.5)) + vx * dist_t
-        wy = float(a.get("wy", 0.84)) + vy * dist_t
-        scale = float(a.get("scale", 1.0))
-        moving = (abs(vx) > 1e-5 or abs(vy) > 1e-5 or n > 1)
-
-    return {
-        "frame": frame_idx,
-        "wx": wx,
-        "wy": wy,
-        "scale": scale,
-        "flip": bool(a.get("flip_x", a.get("flip", False))),
-        "moving": moving,
-    }
-
-
 def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
     cls = a["class"]
     px = H / 720.0
@@ -963,12 +906,6 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
                 s_pop = math.sin(math.pi * (tau / 0.10))
                 st["sx"] = 1.0 + 0.05 * s_pop
                 st["sy"] = 1.0 - 0.04 * s_pop
-    elif cls == "SPRITE_SHEET":
-        n_fr = int(spr.get("frame_count") or len(spr.get("frames") or []) or a.get("frame_count", 8))
-        ss = eval_sprite_sheet_actor(a, t, n_fr)
-        st.update(frame=ss["frame"], wx=ss["wx"], wy=ss["wy"], scale=ss["scale"], flip=ss["flip"], moving=ss["moving"])
-        if a.get("exit_after") and a.get("t1") is not None and t >= float(a["t1"]):
-            st["visible"] = False
     elif cls == "STEP_WALK":
         p0, p1 = a.get("p0"), a.get("p1")
         walk_sprites = a.get("walk_sprites") or ([a["sprite"]] if a.get("sprite") else [])
@@ -1647,16 +1584,13 @@ def derive_events(bp):
                 if cls == "PROP_REACT" and a.get("react_style") in ("beat_pop", "shake", "slide_in"):
                     add(v0 + float(a.get("trigger_at", a.get("enter_at", 0.0))), "prop_react", a["id"],
                         wx=a.get("wx", 0.5), wy=a.get("wy", 0.5), intensity=2, note=a.get("react_style"))
-            elif cls in ("PATH_MOVE", "STEP_WALK", "SPRITE_SHEET") and a.get("p0") and a.get("p1"):
+            elif cls in ("PATH_MOVE", "STEP_WALK") and a.get("p0") and a.get("p1"):
                 t0_m, t1_m = float(a.get("t0", 0.0)), float(a.get("t1", max(0.5, dur_s)))
                 add(v0 + t0_m, "prop_move", a["id"], wx=a["p0"][0], wy=a["p0"][1],
                     scale=round(a.get("s0", a.get("scale", 1)) * wh, 3), wx1=a["p1"][0], wy1=a["p1"][1],
                     scale1=round(a.get("s1", a.get("scale", 1)) * wh, 3),
-                    intensity=1 if cls in ("SPRITE_SHEET", "STEP_WALK") else 2,
+                    intensity=1 if cls == "STEP_WALK" else 2,
                     duration=round(t1_m - t0_m, 3), note=cls)
-            elif cls == "SPRITE_SHEET" and (abs(float(a.get("vx", 0.0))) > 1e-4 or abs(float(a.get("vy", 0.0))) > 1e-4):
-                add(v0, "prop_move", a["id"], wx=a.get("wx", 0.5), wy=a.get("wy", 0.8),
-                    scale=round(a.get("scale", 1) * wh, 3), intensity=1, duration=round(dur_s, 3), note="SPRITE_SHEET")
             elif cls == "DISINTEGRATE":
                 s_at = float(a.get("start_at", 0.0))
                 dis.append((v0 + s_at, v0 + disint_end(a)))

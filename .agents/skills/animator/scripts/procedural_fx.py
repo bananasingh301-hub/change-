@@ -76,7 +76,6 @@ def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: li
     if blur_cfg == "auto":
         has_character = any(
             a.get("role") in ("character", "character_head")
-            or (a.get("class") == "SPRITE_SHEET" and a.get("is_human", True))
             for a in (active_actors or [])
         )
         sigma = 4.8 if has_character else 0.0
@@ -471,7 +470,7 @@ def render_articulated_fullbody(
     Renders a grounded premultiplied full-body character and returns its rendered screen rect (x0, y0, w, h)
     so Layer 2 heads weld directly onto the exact live collar pixel.
     - standing_alive: ZERO flag sway (grounded ribcage breathing only + directional shadow).
-    - frontal_run: hip-pivot sealed legs (strictly for symmetric front-facing poses; use SPRITE_SHEET for side walks).
+    - frontal_run: hip-pivot sealed legs (strictly for symmetric front-facing poses; use 2-3s hero video clips for side walks).
     """
     sh, sw = body_rgba.shape[:2]
     tw = max(16, int(round(target_h * (sw / max(1.0, float(sh))))))
