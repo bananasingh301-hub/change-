@@ -1,6 +1,6 @@
 ---
 name: animator
-description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine. Supports story-driven focus_target camera choreography (1.0-3.2x), native 2-way split_screen compositing, diegetic cinematic FX (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe), strict speaking_windows lip-sync + opt-in drawn-sprite blinking (blink_times), bezel-fitted phone_ui, cropped-body bottom-pinning, auto subject DoF blur, Vision-pinned collar-welded heads (neck_pad_frac=0.0), 0-5 optional flat diegetic cards, 2.0-3.5s rich animated beats, and X_LATERAL/Z_PERSPECTIVE procedural 2D motion.
+description: Blueprint schema, CLI commands, and rendering workflow for the OpenCV/NumPy/PIL/FFmpeg engine. Supports baked-head full-character cutouts (PATH_MOVE slides + Pose-0-locked POSE_SEQUENCE expression/talking/action swaps, zero headless bodies or detached 4x4 head sheets), story-driven focus_target camera choreography (1.0-3.2x), native 2-way split_screen compositing, diegetic cinematic FX (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe), strict speaking_windows lip-sync, bezel-fitted phone_ui, cropped-body bottom-pinning, auto subject DoF blur, 2-sheet Stage 7.5 QC (qc_plates.png & qc_cutouts.png), 0-5 optional flat diegetic cards, 2.0-3.5s rich animated beats, and X_LATERAL/Z_PERSPECTIVE procedural 2D motion.
 ---
 # Animator (Blueprint Schema & CLI)
 
@@ -10,14 +10,14 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
 1. **Stage 7 Asset Prep:**
    ```
    python tools/watermark_remover.py projects/<slug>/raw_assets/ --out projects/<slug>/assets/
-   python .agents/skills/animator/scripts/asset_qc.py slice-grid raw_assets/sprites/<char>_heads.png assets/keyed --prefix <char> --cols 4 --rows 4
-   python .agents/skills/animator/scripts/asset_qc.py detect-neck assets/keyed --out projects/<slug>/neck_anchors.json
+   python .agents/skills/animator/scripts/chroma.py key projects/<slug>/assets/sprites/<name>.png projects/<slug>/assets/keyed/<name>.png
+   python .agents/skills/animator/scripts/chroma.py check projects/<slug>/assets/keyed/<name>.png
    ```
-2. **Stage 7.5 Asset QC & Vision Collar Pinning:**
+2. **Stage 7.5 2-Sheet Asset QC:**
    ```
-   python .agents/skills/animator/scripts/asset_qc.py build-sheets projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --neck-anchors projects/<slug>/neck_anchors.json --out-dir projects/<slug>/qc_sheets
+   python .agents/skills/animator/scripts/asset_qc.py build-sheets projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out-dir projects/<slug>/qc_sheets
    ```
-   Read exact `(neck_x, neck_y)` off `qc_00_collar_grid.png`, update `neck_anchors.json` & `neck_uv`, re-run `build-sheets`, and verify 1:1 weld on `qc_02_rig_mounts.png`.
+   Inspect `qc_plates.png` (DSLR plates + 4x bottom-right corner watermark check) and `qc_cutouts.png` (all keyed baked-head characters, props, and `W2H` hands on dark checkerboard + `[CROP_BOT]` flags).
 3. **Spatial & Subtitle Solvers:**
    ```
    python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
@@ -33,13 +33,13 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
    python .agents/skills/animator/scripts/qa_sheets.py projects/<slug>/final.mp4 --full-video --blueprint projects/<slug>/animation_blueprint.json --out-prefix projects/<slug>/qa_sheets
    ```
 
-## Blueprint Schema Reference (v2.6 Engine)
+## Blueprint Schema Reference (v3.0 Baked-Head Engine)
 
 ### 1. Story-Driven Subject-Targeted Camera Choreography (`focus_target`, zoom `1.0–3.2x`)
 ```json
 "camera": {
   "keys": [
-    {"t": 0.0,  "zoom": 2.4, "focus_target": "hero_head:mouth"},
+    {"t": 0.0,  "zoom": 2.0, "focus_target": "hero:head"},
     {"t": 0.65, "zoom": 1.0, "pan": [0.5, 0.5], "ease": "ease_out_cubic"},
     {"t": 1.35, "zoom": 1.75, "focus_target": "key_prop:center", "ease": "ease_in_out_cubic"}
   ]
@@ -65,17 +65,14 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
 ### 3. Cinematic Diegetic FX (`cinematic_fx.py`)
 - `{"kind": "pointer_label", "text": "KEY OBJECT", "label_pos": [0.25, 0.28], "target_pos": [0.52, 0.46], "start": 0.1, "end": 1.6}`
 - `{"kind": "spinning_clock", "pos": [0.5, 0.22], "radius_frac": 0.15, "speed_rps": 1.8, "start": 0.0, "end": 2.0}`
-- `{"kind": "target_reticle", "actor_id": "target_body", "scope_vignette": true, "start": 0.2, "end": 1.5}`
+- `{"kind": "target_reticle", "actor_id": "hero", "scope_vignette": true, "start": 0.2, "end": 1.5}`
 - `{"kind": "fire_aura", "style": "fire", "intensity": 0.55, "start": 0.0, "end": 2.0}` (`"fire"` or `"radiation"` — strictly for literal fire/heat/explosion/radiation scenes)
-- `{"kind": "smoke_plume", "attach_to": {"id": "actor_id", "uv": [0.5, 0.3]}, "start": 0.1, "end": 2.0}` (locks smoke/scent emission directly to an actor landmark under camera zoom/motion)
+- `{"kind": "smoke_plume", "attach_to": {"id": "actor_id", "uv": [0.5, 0.3]}, "start": 0.1, "end": 2.0}`
 - Transition `"type": "smoke_wipe"` — volumetric billowing smoke-cloud wipe between scenes.
 
-### 4. Strict Speaking-Window Lip-Sync & Drawn Opt-In Blinks
-- **Speaking scenes ONLY:** Every speaking `character_head` MUST use `"speaking_windows": [[t0, t1]]` (local scene seconds matched strictly to that character's TTS voice block — bare `"speaking": true` without `speaking_windows` is rejected by `validate_blueprint.py` so narrator audio never moves character lips).
-- **Intentional blinks ONLY:** Blinks are OFF by default. Add `"blink_times": [0.65]` ONLY on deliberate acting beats, swapping strictly to the drawn `<prefix>_eyes_closed_blink` cell.
-
-### 5. Cropped-Body Bottom Pinning, Bezel-Fitted `phone_ui` & Auto DoF
+### 4. Baked-Head Whole-Character `POSE_SEQUENCE`, `PATH_MOVE` & `speaking_windows`
+- **Zero headless bodies / zero detached `character_head` layers:** Every character is a single `role: "character"` actor on `layer: 1` using complete baked-head full-body cutouts.
+- **Speaking scenes:** Use `"speaking_windows": [[t0, t1]]` (local scene seconds matched strictly to that character's TTS voice block) with Pose-0-locked whole-character `POSE_SEQUENCE` or `mouth_sprites` swaps.
 - **Cropped bodies (`thigh_up` / `waist_up`):** Must pin `"wy": 1.00` (or higher) so the bottom chop never floats (`validate_blueprint.py` hard-errors `wy < 0.995`).
 - **`phone_ui` on `W2H` smartphone hands:** Add `"fit_to_actor": "<phone_hand_actor_id>"` on the `phone_ui` card; `render.py` composites strictly inside the detected `screen_box` bezel with zero overhang.
-- `plate_blur: "auto"`, `0–5` optional flat diegetic cards (`"effect_3d": true` opt-in only), and `<= 2.0s` standard / `2.0–3.5s` rich animated beats.
-- **Rigid Motion & 2–3s Hero Video Clips:** Use `PATH_MOVE` only for rigid objects (cars, boats, planes, props). Use dedicated **2–3 second video clips (`360p`, `1 take` only, `Omni 1.2 Flash`)** for hero kinetic actions and multi-actor physical contact—ban single-frame `PATH_MOVE` slides and static `POSE_SEQUENCE` full-body slideshows on characters. Never mix macro `W2H` hands with wide-shot characters, and respect Format A reuse caps (max 3 scenes/static character cutout, max 4/prop). `render.py` automatically deletes stale outputs and runs an `ffmpeg -v error -f null -` stream-integrity check before finishing.
+- `plate_blur: "auto"`, `0–5` optional flat diegetic cards (`"effect_3d": true` opt-in only), and `<= 2.0s` standard / `2.0–3.5s` rich animated beats. `render.py` automatically deletes stale outputs and runs an `ffmpeg -v error -f null -` stream-integrity check before finishing.
