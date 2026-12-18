@@ -26,6 +26,9 @@ FORBIDDEN_PATTERNS_ALL = [
 # sound_design/ is banned in all Markdown docs/skills; mix_audio.py & index_library.py keep the legacy shim until audio_library/manifest.json is migrated.
 FORBIDDEN_PATTERNS_MD = [
     r"sound_design/",
+    r"SPRITE_SHEET",
+    r"slice-action-sheet",
+    r"motion_tempo",
 ]
 
 scan_files = (
@@ -144,7 +147,6 @@ REQUIRED_SYMBOLS = {
         "EXPRESSION_STATES_16",
         "eyes_closed_blink",
         "despill_magenta_rgba",
-        "slice_action_sheet",
         "detect_neck_anchor",
         "detect_head_chin_anchor",
         "detect_cropped_bottom",
@@ -167,12 +169,10 @@ REQUIRED_SYMBOLS = {
     ],
     ".agents/skills/animator/scripts/animlib.py": [
         "eval_z_perspective_path",
-        "eval_sprite_sheet_actor",
         "resolve_camera_keys",
         "discover_head_siblings",
         "iter_scene_panels",
         "smoke_wipe",
-        '"SPRITE_SHEET"',
     ],
     ".agents/skills/animator/scripts/render.py": [
         "apply_subject_dof_blur",
@@ -187,7 +187,6 @@ REQUIRED_SYMBOLS = {
         "resolve_camera_keys",
         "blink_times",
         "smoke_wipe",
-        "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/validate_blueprint.py": [
         "MAX_FOCAL_PROPS_PER_SCENE",
@@ -200,11 +199,9 @@ REQUIRED_SYMBOLS = {
         "iter_scene_panels",
         "split_screen",
         "smoke_wipe",
-        "SPRITE_SHEET",
     ],
     ".agents/skills/animator/scripts/qa_sheets.py": [
         "iter_scene_panels",
-        '"SPRITE_SHEET"',
     ],
 }
 
