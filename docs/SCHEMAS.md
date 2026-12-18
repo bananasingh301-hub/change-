@@ -20,12 +20,12 @@ This document specifies the exact JSON structures produced and consumed across S
       "out": "raw_assets/plates/city_street_plate.png"
     },
     {
-      "id": "hero_body_suit",
+      "id": "hero_pose0",
       "kind": "sprite",
-      "template": "W2A",
+      "template": "W2C",
       "aspect": "3:4",
       "prompt": "Solid flat uniform neon magenta (#FF00FF)...",
-      "out": "raw_assets/sprites/hero_body_suit.png"
+      "out": "raw_assets/sprites/hero_pose0.png"
     }
   ]
 }
@@ -81,8 +81,8 @@ Emitted alongside `voiceover.wav` so Stage 7/8 deterministically populate `speak
       "city_street": {"path": "plates/city_street.png", "camera_angle": "eye_level", "plate_motion_axis": "X_LATERAL"}
     },
     "sprites": {
-      "hero_body": {"path": "keyed/hero_body.png", "world_h": 0.56, "camera_angle": "eye_level", "neck_uv": [0.5, 0.04]},
-      "hero_neutral_listen": {"path": "keyed/hero_neutral_listen.png", "world_h": 0.17, "camera_angle": "eye_level"}
+      "hero_pose0": {"path": "keyed/hero_pose0.png", "world_h": 0.68, "camera_angle": "eye_level"},
+      "hero_talk": {"path": "keyed/hero_talk.png", "world_h": 0.68, "camera_angle": "eye_level"}
     }
   },
   "scenes": [
@@ -96,13 +96,12 @@ Emitted alongside `voiceover.wav` so Stage 7/8 deterministically populate `speak
       "plate_blur": "auto",
       "camera": {
         "keys": [
-          {"t": 0.0, "zoom": 1.8, "focus_target": "hero_head:mouth"},
+          {"t": 0.0, "zoom": 1.8, "focus_target": "hero:head"},
           {"t": 0.8, "zoom": 1.0, "pan": [0.5, 0.5], "ease": "ease_out_cubic"}
         ]
       },
       "actors": [
-        {"id": "hero_body", "role": "character", "class": "STATIC_WORLD", "sprite": "hero_body", "slot": "center", "framing": "full_body"},
-        {"id": "hero_head", "role": "character_head", "class": "POSE_SEQUENCE", "attach_to": {"id": "hero_body", "use_neck_uv": true, "lock_camera": true, "neck_pad_frac": 0.0}, "poses": [{"at": 0.0, "sprite": "hero_neutral_listen"}], "speaking_windows": [[0.1, 1.5]]}
+        {"id": "hero", "role": "character", "class": "POSE_SEQUENCE", "poses": [{"at": 0.0, "sprite": "hero_pose0"}, {"at": 0.6, "sprite": "hero_talk"}], "slot": "center", "framing": "full_body", "speaking_windows": [[0.1, 1.5]]}
       ],
       "transition_out": {"type": "cut", "dur": 0.0}
     }
@@ -141,29 +140,14 @@ Native 2-way `split_screen` scenes replace top-level `plate` / `actors` / `camer
     "ground_y": 0.78,
     "actors": [
       {
-        "id": "hero_body",
+        "id": "hero",
         "wx": 0.5,
-        "wy": 1.01,
+        "wy": 0.78,
         "anchor": [0.5, 1.0],
         "airborne": false,
         "layer": 1,
         "framing": "full_body",
-        "world_h": 0.44
-      },
-      {
-        "id": "hero_head",
-        "wx": 0.5,
-        "wy": 0.59,
-        "anchor": [0.5, 0.96],
-        "airborne": false,
-        "layer": 2,
-        "attach_to": {
-          "id": "hero_body",
-          "use_neck_uv": true,
-          "lock_camera": true,
-          "neck_pad_frac": 0.0,
-          "offset": [0.0, -0.42]
-        }
+        "world_h": 0.68
       }
     ],
     "safe_overlay_pos": [0.5, 0.2]
@@ -202,7 +186,7 @@ For `split_screen` scenes, `spatial_seed.json` emits `{"scene_id": ..., "split_s
 1. Start from `scene_blueprint.json` as the base document.
 2. **Plates (`assets.plates`):** Merge detected `ground_y` from `spatial_seed.json` into each referenced plate unless explicitly overridden.
 3. **Actors (`scenes[i].actors` or `split_screen.{top,bottom,left,right}.actors`):**
-   - For each actor, apply `wx`, `wy`, `layer`, `anchor` (preserving `neck_anchors.json` `chin_anchor` on `character_head` actors), and `attach_to` (`neck_pad_frac: 0.0`) from `spatial_seed.json` whenever the scene actor did not manually lock coordinates.
+   - For each actor, apply `wx`, `wy`, `layer`, and `anchor` from `spatial_seed.json` whenever the scene actor did not manually lock coordinates.
    - Ensure cropped (`thigh_up` / `waist_up`) bodies have `wy >= 1.00`.
    - Ensure every speaking actor populates `speaking_windows: [[t0, t1], ...]` in local scene seconds from `vo_manifest.json` / `words.json`.
    - Ensure actor IDs across `split_screen` panels are globally unique within the scene.
