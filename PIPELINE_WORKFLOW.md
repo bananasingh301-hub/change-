@@ -22,8 +22,7 @@ Canonical visual, pacing, rig, and audio rules live exclusively in `GEMINI.md` (
 9. **Stage 8 (`animator`):**
    - `python .agents/skills/animator/scripts/spatial_engine.py scene_blueprint.json --assets-dir assets --out spatial_seed.json`
    - `python .agents/skills/animator/scripts/build_subtitles.py words.json --blueprint animation_blueprint.json --format A --out subtitles_seed.json` *(use `--format C` for Format C 16:9)*
-   - `python .agents/skills/animator/scripts/validate_blueprint.py animation_blueprint.json --assets-dir assets` (`0 error(s)`)
-   - *(Format C)* `python tools/validate_format_c.py projects/<slug>/animation_blueprint.json` (`0 error(s)` — enforces 8–10m runtime, `4.0s/4.5s` ceilings, max 3 DSLR plate uses, and 1 hero clip/min cadence)
+   - `python .agents/skills/animator/scripts/validate_blueprint.py animation_blueprint.json --assets-dir assets` (`0 error(s)` — enforces `speaking_windows`, Format B retirement, and Format C 8–10m runtime, `4.0s/4.5s` ceilings, max 3 DSLR plate uses, and 1 hero clip/min cadence; pass `--allow-short-runtime` for short smoke tests)
    - `python .agents/skills/animator/scripts/render.py animation_blueprint.json --assets-dir assets --out silent.mp4 --events events.json`
 10. **Stage 9 (`audio-designer`):** `python .agents/skills/audio-designer/scripts/mix_audio.py audio_plan.json --vo voiceover.wav --out final_audio.wav --video silent.mp4 --out-video final.mp4` (`1–2` BGM tracks Format A, `4–6` tracks Format C) -> verify `final_audio_report.json` (`-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`).
 11. **Stage 9.5 (Full-Video Visual QA):** `python .agents/skills/animator/scripts/qa_sheets.py final.mp4 --full-video --blueprint animation_blueprint.json --out-prefix qa_sheets` -> `visual-qa-director` approves -> upload to Drive `Video_Pipeline/outbox/`, upload Unlisted for Copyright Check, pin `pinned_comment.txt`, log in `covered_topics.md`.

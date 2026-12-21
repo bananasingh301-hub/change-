@@ -71,9 +71,8 @@ Programmatic 2.5D video synthesis, 2-sheet asset QC, spatial layout solving, sub
    ```bash
    python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
    python .agents/skills/animator/scripts/build_subtitles.py projects/<slug>/words.json --blueprint projects/<slug>/animation_blueprint.json --format A --out projects/<slug>/subtitles_seed.json
+   # Validates both Format A and Format C (enforcing 8-10m runtime, 4.0s/4.5s ceilings, max 3 DSLR plate uses, 1 hero clip/min, and Format B retirement):
    python .agents/skills/animator/scripts/validate_blueprint.py projects/<slug>/animation_blueprint.json --assets-dir projects/<slug>/assets
-   # For Format C (8-10m Long-Form), also run the v3.0 Format C validator:
-   python tools/validate_format_c.py projects/<slug>/animation_blueprint.json
    python .agents/skills/animator/scripts/render.py projects/<slug>/animation_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/silent.mp4 --events projects/<slug>/events.json
    ```
 7. **Stage 9 — Audio Mix & Loudness Mastering (`-14.0 LUFS / -1.0 dBTP`):**

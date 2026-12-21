@@ -77,7 +77,6 @@ SMOKE_CLIS = [
     "tools/merge_vo.py",
     "tools/run_whisper.py",
     "tools/watermark_remover.py",
-    "tools/validate_format_c.py",
 ]
 for rel in SMOKE_CLIS:
     p = ROOT / rel
@@ -93,6 +92,7 @@ MUST_NOT_EXIST = [
     "honey_badger_brand/style_lock.md",
     "honey_badger_brand/animation_pipeline.md",
     "honey_badger_brand/SCENE_DIRECTOR_CHECKLIST.md",
+    "tools/validate_format_c.py",
 ]
 for rel in MUST_NOT_EXIST:
     if (ROOT / rel).exists():
@@ -124,13 +124,13 @@ REQUIRED_DOCS_SYMBOLS = {
         "speaking_windows",
         "qc_plates.png",
         "qc_cutouts.png",
-        "validate_format_c.py",
+        "validate_blueprint.py",
         "clause-welded",
     ],
     "README.md": [
         "qc_plates.png",
         "qc_cutouts.png",
-        "validate_format_c.py",
+        "validate_blueprint.py",
         "Format B (Mid-Form) is retired",
     ],
     ".agents/skills/script-writer/SKILL.md": [
@@ -216,6 +216,8 @@ REQUIRED_SYMBOLS = {
     ],
     ".agents/skills/animator/scripts/validate_blueprint.py": [
         "MAX_FOCAL_PROPS_PER_SCENE",
+        "FORMAT_C_MAX_PLATE_USES",
+        "FORMAT_C_RICH_CEILING_S",
         "plate_motion_axis",
         "check_proportions_and_poses",
         "detect_cropped_bottom",
@@ -226,11 +228,6 @@ REQUIRED_SYMBOLS = {
     ],
     ".agents/skills/animator/scripts/qa_sheets.py": [
         "iter_scene_panels",
-    ],
-    "tools/validate_format_c.py": [
-        "validate_format_c",
-        "FORMAT_C_MAX_PLATE_USES",
-        "FORMAT_C_RICH_CEILING_S",
     ],
 }
 
