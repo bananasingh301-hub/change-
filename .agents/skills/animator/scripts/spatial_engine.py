@@ -8,7 +8,7 @@ Reads scene_blueprint.json + actual plate/sprite PNGs and computes:
   - Semantic slot resolution ('left_third', 'center', 'right_third', 'far_left', 'far_right', 'top_center').
   - Automatic bounding-box collision resolution between characters and props
     (respecting explicit physical-contact 'interact_with' and 'attach_to' targets).
-  - Exact Vision collar pinning (neck_pad_frac=0.0, preserving true chin_anchor) and cropped-body bottom pinning (wy >= 1.00).
+  - Cropped-body bottom pinning (wy >= 1.00).
   - Native 2-way split_screen panel solving.
 
 Usage:
@@ -100,7 +100,6 @@ def solve_scene(
     scene: dict,
     assets_dir: str,
     portrait: bool = True,
-    neck_anchors: dict | None = None,
     canvas_w: int = 1080,
     canvas_h: int = 1920,
     sprites_meta: dict | None = None,
@@ -135,7 +134,7 @@ def solve_scene(
             pa_copy = dict(p_a)
             pa_copy.setdefault("id", f"{scene.get('id', 's')}_panel_a")
             out_panels["top" if orient != "vertical" else "left"] = solve_scene(
-                pa_copy, assets_dir, portrait=(h_a > w_a), neck_anchors=neck_anchors, canvas_w=w_a, canvas_h=h_a,
+                pa_copy, assets_dir, portrait=(h_a > w_a), canvas_w=w_a, canvas_h=h_a,
                 sprites_meta=sprites_meta, plates_meta=plates_meta, root_portrait=eff_root_portrait,
                 panel_y_offset=y_off_a, panel_y_scale=y_sc_a, is_split_bottom=bot_a,
             )
@@ -143,7 +142,7 @@ def solve_scene(
             pb_copy = dict(p_b)
             pb_copy.setdefault("id", f"{scene.get('id', 's')}_panel_b")
             out_panels["bottom" if orient != "vertical" else "right"] = solve_scene(
-                pb_copy, assets_dir, portrait=(h_b > w_b), neck_anchors=neck_anchors, canvas_w=w_b, canvas_h=h_b,
+                pb_copy, assets_dir, portrait=(h_b > w_b), canvas_w=w_b, canvas_h=h_b,
                 sprites_meta=sprites_meta, plates_meta=plates_meta, root_portrait=eff_root_portrait,
                 panel_y_offset=y_off_b, panel_y_scale=y_sc_b, is_split_bottom=bot_b,
             )
@@ -206,9 +205,8 @@ def solve_scene(
                 or a.get("class") == "ROTATE_CENTER"
             ),
         )
-        na_self = (neck_anchors or {}).get(spr_name) or (neck_anchors or {}).get(os.path.splitext(spr_name)[0]) or {}
         framing = a.get("framing")
-        is_cropped = (framing in ("waist_up", "thigh_up")) or bool(na_self.get("is_cropped_bottom"))
+        is_cropped = framing in ("waist_up", "thigh_up")
         default_wh = 0.40 if framing == "waist_up" else (0.44 if framing == "thigh_up" else 0.34)
         world_h_val = float(a.get("world_h", default_wh))
         scale_val = float(a.get("scale", 1.0))
@@ -305,7 +303,7 @@ def solve_scene(
             "wy": round(wy, 3),
             "anchor": anchor,
             "airborne": airborne,
-            "layer": a.get("layer", 2 if (airborne or role == "character_head" or interact_target is not None) else 1),
+            "layer": a.get("layer", 2 if (airborne or interact_target is not None) else 1),
         }
         if is_cropped:
             solved_entry["framing"] = framing or "thigh_up"
@@ -320,46 +318,6 @@ def solve_scene(
             "aspect": smeta["aspect"],
             "sprite": spr_name,
         }
-
-    # Exact Vision collar pinning (neck_pad_frac=0.0) without overriding detect_head_chin_anchor
-    if neck_anchors:
-        for a, solved_entry in zip(scene.get("actors", []), actors_out):
-            att = a.get("attach_to")
-            if not isinstance(att, dict) or att.get("id") not in solved_by_id:
-                continue
-            pid = att["id"]
-            pinfo = solved_by_id[pid]
-            pspr = pinfo.get("sprite", "")
-            na = neck_anchors.get(pspr) or neck_anchors.get(os.path.splitext(pspr)[0])
-            if not na or "neck_x" not in na or "neck_y" not in na:
-                continue
-            p_wh = float(pinfo["world_h"])
-            p_asp = float(pinfo["aspect"])
-            p_anc = pinfo["anchor"]
-            off_x = (float(na["neck_x"]) - float(p_anc[0])) * p_wh * p_asp * aspect_ratio_wh
-            off_y = (float(na["neck_y"]) - float(p_anc[1])) * p_wh
-            solved_entry["attach_to"] = {
-                "id": pid,
-                "use_neck_uv": True,
-                "lock_camera": True,
-                "neck_pad_frac": 0.0,
-                "offset": [round(off_x, 4), round(off_y, 4)],
-            }
-            solved_entry["wx"] = round(pinfo["wx"] + off_x * pinfo["scale"], 3)
-            solved_entry["wy"] = round(pinfo["wy"] + off_y * pinfo["scale"], 3)
-            # Preserve true chin_anchor from neck_anchors.json or let render.py auto-resolve it
-            hspr = solved_by_id[a["id"]].get("sprite", "")
-            h_na = neck_anchors.get(hspr) or neck_anchors.get(os.path.splitext(hspr)[0]) or {}
-            if "anchor" not in a:
-                if h_na.get("chin_anchor"):
-                    solved_entry["anchor"] = h_na["chin_anchor"]
-                else:
-                    solved_entry.pop("anchor", None)
-            if "world_h" not in a:
-                h_asp = float(solved_by_id[a["id"]]["aspect"])
-                rec_rel = float(na.get("recommended_head_width_rel_body") or (float(na.get("shoulder_w_frac", 0.72)) * 0.44))
-                head_wh = rec_rel * p_wh * (p_asp / max(h_asp, 0.1))
-                solved_entry["world_h"] = round(head_wh, 3)
 
     if plate_rgb is not None:
         ox, oy = open_space_point(plate_rgb, x_range=(0.20, 0.80), y_range=(0.12, 0.38))
@@ -387,21 +345,15 @@ def main():
 
     meta = sbp.get("meta") or {}
     fmt = str(meta.get("format") or "").upper()
-    default_size = [1920, 1080] if fmt in ("B", "C") else [1080, 1920]
+    default_size = [1920, 1080] if fmt == "C" else [1080, 1920]
     meta_size = meta.get("resolution") or meta.get("size") or default_size
     w = int(sbp.get("width", meta_size[0]))
     h = int(sbp.get("height", meta_size[1]))
     if fmt == "A" and w >= h:
         w, h = 1080, 1920
-    elif fmt in ("B", "C") and h > w:
+    elif fmt == "C" and h > w:
         w, h = 1920, 1080
     portrait = h > w
-
-    neck_path = os.path.join(os.path.dirname(os.path.abspath(args.scene_blueprint)), "neck_anchors.json")
-    neck_anchors = None
-    if os.path.isfile(neck_path):
-        with open(neck_path, "r", encoding="utf-8") as nf:
-            neck_anchors = json.load(nf)
 
     sbp_assets = sbp.get("assets") or {}
     sprites_meta = sbp_assets.get("sprites") or {}
@@ -409,7 +361,7 @@ def main():
 
     seeds = [
         solve_scene(
-            s, args.assets_dir, portrait=portrait, neck_anchors=neck_anchors, canvas_w=w, canvas_h=h,
+            s, args.assets_dir, portrait=portrait, canvas_w=w, canvas_h=h,
             sprites_meta=sprites_meta, plates_meta=plates_meta, root_portrait=portrait,
         )
         for s in sbp.get("scenes", [])

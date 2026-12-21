@@ -200,27 +200,6 @@ def detect_phone_screen_box(rgba_or_path) -> list[float] | None:
     return [round(u0, 4), round(v0, 4), round(u1, 4), round(v1, 4)]
 
 
-def detect_neck_anchor(rgba_or_path) -> dict:
-    """Legacy compatibility shim for baked-head v3.0 callers; returns cropped-bottom metadata."""
-    arr = _as_rgba_array(rgba_or_path)
-    h, w = arr.shape[:2]
-    crop_info = detect_cropped_bottom(arr)
-    return {
-        "file": os.path.basename(str(rgba_or_path)) if not isinstance(rgba_or_path, np.ndarray) else "<ndarray>",
-        "size": [int(w), int(h)],
-        "neck_x": 0.5,
-        "neck_y": 0.14,
-        "shoulder_w_frac": 0.65,
-        "is_cropped_bottom": crop_info["is_cropped_bottom"],
-        "bottom_span_frac": crop_info["bottom_span_frac"],
-    }
-
-
-def detect_head_chin_anchor(rgba_or_path) -> dict:
-    """Legacy compatibility shim for callers expecting chin_anchor metadata."""
-    return {"chin_anchor": [0.5, 0.96], "face_w_frac": 0.82}
-
-
 def _corner_watermark_suspicion(rgb: np.ndarray) -> tuple[bool, float]:
     h, w = rgb.shape[:2]
     roi = rgb[int(h * 0.90):h, int(w * 0.88):w]
@@ -247,7 +226,7 @@ def _paste_fit(canvas: Image.Image, img: Image.Image, box: tuple[int, int, int, 
     return (px, py, nw, nh)
 
 
-def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str, neck_anchors_path: str | None = None) -> dict:
+def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str) -> dict:
     """Build the 2 mandatory v3.0 Stage 7.5 PNG verification sheets: qc_plates.png & qc_cutouts.png."""
     os.makedirs(out_dir, exist_ok=True)
     with open(blueprint_path, "r", encoding="utf-8") as f:
@@ -379,12 +358,11 @@ def main():
     bs = sub.add_parser("build-sheets", help="Build qc_plates.png and qc_cutouts.png verification sheets.")
     bs.add_argument("blueprint", help="Path to scene_blueprint.json")
     bs.add_argument("--assets-dir", required=True, help="Project assets/ directory")
-    bs.add_argument("--neck-anchors", default=None, help="Deprecated no-op flag kept for CLI backwards compatibility")
     bs.add_argument("--out-dir", required=True, help="Output directory for qc_plates.png & qc_cutouts.png")
 
     args = ap.parse_args()
     if args.cmd == "build-sheets":
-        rep = build_qc_sheets(args.blueprint, args.assets_dir, args.out_dir, args.neck_anchors)
+        rep = build_qc_sheets(args.blueprint, args.assets_dir, args.out_dir)
         print(json.dumps(rep, indent=2))
 
 
