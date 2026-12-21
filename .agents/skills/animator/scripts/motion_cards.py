@@ -1076,7 +1076,7 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
         t_sname = st_t.get("sprite_override") or t_act.get("sprite") or ((t_act.get("poses") or [{}])[0].get("sprite"))
         t_meta = sprites_meta.get(t_sname, {}) if (sprites_meta and t_sname) else {}
         t_wh = float(t_act.get("world_h") or t_meta.get("world_h") or 0.16) * float(st_t.get("scale", 1.0))
-        is_head = (t_act.get("role") == "character_head") or (float((t_act.get("anchor") or t_meta.get("anchor") or [0.5, 0.5])[1]) >= 0.78)
+        is_head = float((t_act.get("anchor") or t_meta.get("anchor") or [0.5, 0.5])[1]) >= 0.78
         contact_fx = effect in ("sweat_drops", "cry_streams")
         if "offset" in att and att["offset"]:
             off = [float(att["offset"][0]), float(att["offset"][1])]
