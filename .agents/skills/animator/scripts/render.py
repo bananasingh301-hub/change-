@@ -4,12 +4,12 @@ render.py - 2.5D programmatic video renderer for the Mixed-Media Photorealistic 
 
 Features:
   - Auto subject-focused shallow-DoF background blur (plate_blur: "auto")
-  - Story-driven subject-targeted camera choreography (focus_target: "actor:mouth|eyes|prop|side")
+  - Story-driven subject-targeted camera choreography (focus_target: "actor:head|side|prop")
   - Native 2-way split_screen compositing with full scene-level phone_ui bezel-fit, FX, charts & custom_hooks
-  - Strict speaking_windows word-synced lip-sync + opt-in drawn-sprite blinking (blink_times[])
+  - 3-second Omni 1.2 Flash hero video clip decoding and compositing (hero_clip / video_clip)
+  - Strict speaking_windows word-synced lip-sync + opt-in drawn-sprite blinking (blink_times[]) on baked-head characters
   - Diegetic cinematic FX: pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe
   - Auto-fitted phone_ui compositing strictly inside W2H smartphone screen bezels (zero overhang, zero hijacking)
-  - Permanent screen-space collar-welded Layer 2 heads with true chin-locked anchors & zero magic padding
   - Zero flag-sway grounded character breathing
 """
 import argparse
@@ -40,7 +40,6 @@ from animlib import (
     cam_state,
     chunk_params,
     derive_events,
-    discover_head_siblings,
     draw_bars,
     draw_disint,
     draw_glow,
@@ -64,8 +63,6 @@ from animlib import (
 )
 from asset_qc import (
     detect_cropped_bottom,
-    detect_head_chin_anchor,
-    detect_neck_anchor,
     detect_phone_screen_box,
 )
 from chroma import is_paper_border, key_magenta, key_paper, magenta_score, read_rgb, read_unchanged
@@ -111,28 +108,115 @@ from validate_blueprint import check_proportions_and_poses, lint
 
 TRANSITIONS["smoke_wipe"] = tr_smoke_wipe
 
-_LOCKED_GAG_SUFFIXES = (
-    "shock_bug_eyed",
-    "crying_devastated",
-    "bloodshot_unhinged",
-    "angry_yell",
-    "eyes_closed_blink",
-    "cute_sparkly",
-)
+class VideoClipReader:
+    """OpenCV frame reader for 3-second Omni 1.2 Flash hero video clips with sequential fast-path."""
+
+    def __init__(self, path: str):
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f"Hero video clip not found: {path}")
+        self.path = path
+        self._cap = cv2.VideoCapture(path)
+        if not self._cap.isOpened():
+            raise RuntimeError(f"Failed to open hero video clip: {path}")
+        fps = float(self._cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        self.fps = fps if (math.isfinite(fps) and fps > 1.0) else 30.0
+        n_frames = int(self._cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        self.frame_count = max(0, n_frames)
+        self._last_idx = -1
+        self._last_rgb: np.ndarray | None = None
+
+    def read_frame_at(self, local_t: float, start_offset: float = 0.0, loop: bool = False) -> np.ndarray:
+        t_clip = max(0.0, float(local_t) + float(start_offset))
+        idx = int(math.floor(t_clip * self.fps + 1e-6))
+        if self.frame_count > 0:
+            idx = (idx % self.frame_count) if loop else min(idx, self.frame_count - 1)
+        if idx == self._last_idx and self._last_rgb is not None:
+            return self._last_rgb
+        if idx != self._last_idx + 1:
+            self._cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+        ok, bgr = self._cap.read()
+        if not ok or bgr is None:
+            if self._last_rgb is not None:
+                return self._last_rgb
+            self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, bgr = self._cap.read()
+            if not ok or bgr is None:
+                raise RuntimeError(f"Unable to decode frame {idx} from hero video clip: {self.path}")
+        rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+        self._last_idx = idx
+        self._last_rgb = rgb
+        return rgb
+
+    def close(self) -> None:
+        if self._cap is not None:
+            self._cap.release()
+            self._cap = None
 
 
-def compute_welded_collar_px(
-    body_dst_rect: tuple[float, float, float, float],
-    neck_uv: tuple[float, float],
-    flip_x: bool = False,
-    neck_pad_frac: float = 0.0,
-) -> tuple[float, float]:
-    """Compute exact screen-space collar pixel from parent body's live rendered rect (neck_pad_frac=0.0)."""
-    x0, y0, bw, bh = body_dst_rect
-    nu, nv = float(neck_uv[0]), float(neck_uv[1])
-    if flip_x:
-        nu = 1.0 - nu
-    return (x0 + nu * bw, y0 + nv * bh + bh * float(neck_pad_frac))
+_VIDEO_CLIP_CACHE: dict[str, VideoClipReader] = {}
+
+
+def close_video_clip_cache() -> None:
+    for reader in list(_VIDEO_CLIP_CACHE.values()):
+        try:
+            reader.close()
+        except Exception:
+            pass
+    _VIDEO_CLIP_CACHE.clear()
+
+
+def _resolve_hero_clip_spec(scene: dict, bp: dict, assets_dir: str = "") -> tuple[str | None, dict]:
+    """Resolve scene hero_clip / video_clip file path and config dict (if present)."""
+    raw = scene.get("hero_clip") or scene.get("video_clip")
+    if not raw:
+        return None, {}
+    cfg = dict(raw) if isinstance(raw, dict) else ({"path": raw} if isinstance(raw, str) else {})
+    rel = cfg.get("path") or cfg.get("file")
+    if not rel:
+        clip_id = cfg.get("id") or cfg.get("clip")
+        assets = bp.get("assets") or {}
+        for bucket in ("video_clips", "hero_clips", "clips"):
+            bdict = assets.get(bucket) or {}
+            if clip_id and clip_id in bdict:
+                entry = bdict[clip_id]
+                rel = entry.get("path") if isinstance(entry, dict) else entry
+                break
+    if isinstance(rel, str):
+        assets = bp.get("assets") or {}
+        for bucket in ("video_clips", "hero_clips", "clips"):
+            bdict = assets.get(bucket) or {}
+            if rel in bdict:
+                entry = bdict[rel]
+                rel = entry.get("path") if isinstance(entry, dict) else entry
+                break
+    if not rel or not isinstance(rel, str):
+        return None, cfg
+    base_dir = assets_dir or bp.get("_assets_dir") or ""
+    full_path = rel if os.path.isabs(rel) else (os.path.join(base_dir, rel) if base_dir else rel)
+    return full_path, cfg
+
+
+def _fit_video_frame(rgb: np.ndarray, W: int, H: int, fit: str = "cover") -> np.ndarray:
+    """Scale and composite a decoded video clip frame onto a (H, W, 3) RGB canvas."""
+    fh, fw = rgb.shape[:2]
+    if fw == W and fh == H:
+        return rgb.copy()
+    mode = str(fit or "cover").lower()
+    if mode == "stretch":
+        return cv2.resize(rgb, (W, H), interpolation=cv2.INTER_LINEAR)
+    if mode == "contain":
+        sc = min(W / max(float(fw), 1.0), H / max(float(fh), 1.0))
+        nw, nh = max(1, int(round(fw * sc))), max(1, int(round(fh * sc)))
+        resized = cv2.resize(rgb, (nw, nh), interpolation=cv2.INTER_LINEAR if sc >= 1.0 else cv2.INTER_AREA)
+        out = np.zeros((H, W, 3), dtype=np.uint8)
+        x0, y0 = (W - nw) // 2, (H - nh) // 2
+        out[y0:y0 + nh, x0:x0 + nw] = resized
+        return out
+    sc = max(W / max(float(fw), 1.0), H / max(float(fh), 1.0))
+    nw, nh = max(W, int(round(fw * sc))), max(H, int(round(fh * sc)))
+    resized = cv2.resize(rgb, (nw, nh), interpolation=cv2.INTER_LINEAR if sc >= 1.0 else cv2.INTER_AREA)
+    x0, y0 = (nw - W) // 2, (nh - H) // 2
+    return np.ascontiguousarray(resized[y0:y0 + H, x0:x0 + W])
 
 
 def _is_word_active(global_t: float, word_intervals: list[tuple[float, float]]) -> bool:
@@ -154,13 +238,11 @@ def _resolve_lipsync_sprite(
     sprites: dict,
     word_intervals: list[tuple[float, float]],
 ) -> str:
-    """Strict drawn-sprite resolver for intentional blinks (blink_times[]) and speaking-window lip-sync."""
-    siblings = discover_head_siblings(base_sname, sprites)
-
+    """Strict drawn-sprite resolver for intentional blinks (blink_times[]) and baked-head speaking-window lip-sync."""
     blink_times_cfg = actor.get("blink_times") or []
     if blink_times_cfg:
         blink_dur = max(0.05, float(actor.get("blink_dur", 0.11)))
-        blink_sp = actor.get("blink_sprite") if (actor.get("blink_sprite") in sprites) else siblings.get("blink")
+        blink_sp = actor.get("blink_sprite") if (actor.get("blink_sprite") in sprites) else None
         if blink_sp:
             for bt in blink_times_cfg:
                 bt_f = float(bt)
@@ -171,17 +253,16 @@ def _resolve_lipsync_sprite(
         return base_sname
 
     explicit_mouths = [m for m in (actor.get("mouth_sprites") or []) if m in sprites]
-    if explicit_mouths:
+    if len(set(explicit_mouths)) >= 2:
         cycle = explicit_mouths
-        closed_sp = siblings.get("neutral") or explicit_mouths[0]
+        closed_sp = explicit_mouths[0]
     else:
-        if any(base_sname.endswith("_" + g) for g in _LOCKED_GAG_SUFFIXES):
+        pose_sprites = [p.get("sprite") for p in (actor.get("poses") or []) if isinstance(p, dict) and p.get("sprite") in sprites]
+        if len(set(pose_sprites)) >= 2:
+            cycle = pose_sprites
+            closed_sp = pose_sprites[0]
+        else:
             return base_sname
-        cycle = [s for s in (siblings.get("mid"), siblings.get("wide"), siblings.get("mid"), siblings.get("neutral")) if s]
-        closed_sp = siblings.get("neutral") or base_sname
-
-    if len(set(cycle)) < 2:
-        return base_sname
 
     if _is_word_active(global_t, word_intervals):
         idx = int(math.floor(global_t * 7.5 + ph_id)) % len(cycle)
@@ -229,9 +310,9 @@ def load_plate_mid(full_path, has_sky):
     return premult(np.concatenate([rgb, np.full(rgb.shape[:2] + (1,), 255, dtype=np.uint8)], axis=-1))
 
 
-def _collect_sprite_roles(bp: dict) -> tuple[set[str], set[str], set[str]]:
-    """Collect sprite IDs used as character bodies, character heads, or phone-UI targets across all scenes & split panels."""
-    body_ids, head_ids, phone_ids = set(), set(), set()
+def _collect_sprite_roles(bp: dict) -> tuple[set[str], set[str]]:
+    """Collect sprite IDs used as baked-head characters or phone-UI targets across all scenes & split panels."""
+    body_ids, phone_ids = set(), set()
 
     def _scan_panel(p: dict, scene_cards: list | None = None):
         actors = p.get("actors") or []
@@ -247,11 +328,8 @@ def _collect_sprite_roles(bp: dict) -> tuple[set[str], set[str], set[str]]:
             sids = ([a["sprite"]] if a.get("sprite") else []) + [
                 po["sprite"] for po in (a.get("poses") or []) if isinstance(po, dict) and po.get("sprite")
             ]
-            role = a.get("role", "")
-            if role == "character":
+            if a.get("role", "") == "character":
                 body_ids.update(sids)
-            elif role == "character_head" or (isinstance(a.get("attach_to"), dict) and a["attach_to"].get("use_neck_uv")):
-                head_ids.update(sids)
 
     for s in bp.get("scenes", []):
         _scan_panel(s)
@@ -264,11 +342,13 @@ def _collect_sprite_roles(bp: dict) -> tuple[set[str], set[str], set[str]]:
             for p_item in (ss.get("panels") or []):
                 if isinstance(p_item, dict):
                     _scan_panel(p_item, scene_cards=sc_cards)
-    return body_ids, head_ids, phone_ids
+    return body_ids, phone_ids
 
 
 def load_assets(bp, assets_dir):
     """Preload and premultiply all plates and sprites."""
+    if assets_dir:
+        bp["_assets_dir"] = assets_dir
     plates = {}
     for pid, pl in bp.get("assets", {}).get("plates", {}).items():
         base_path = os.path.join(assets_dir, pl["path"]) if assets_dir else pl["path"]
@@ -278,7 +358,7 @@ def load_assets(bp, assets_dir):
             sky_img = read_rgb(sp)
         plates[pid] = {"meta": pl, "mid": load_plate_mid(base_path, sky_img is not None), "sky": sky_img}
 
-    body_ids, head_ids, phone_ids = _collect_sprite_roles(bp)
+    body_ids, phone_ids = _collect_sprite_roles(bp)
     sprites = {}
     for sid, sp in bp.get("assets", {}).get("sprites", {}).items():
         key_mode = sp.get("key", "auto")
@@ -291,18 +371,8 @@ def load_assets(bp, assets_dir):
             fh, fw = frames[0].shape[:2]
             sp.setdefault("aspect", round(fw / max(float(fh), 1.0), 4))
             if raw_first is not None:
-                if sid in body_ids:
-                    if "neck_uv" not in sp:
-                        neck_info = detect_neck_anchor(raw_first)
-                        sp["neck_uv"] = [neck_info["neck_x"], neck_info["neck_y"]]
-                        sp.setdefault("shoulder_w_frac", neck_info.get("shoulder_w_frac", 0.72))
-                        sp.setdefault("is_cropped_bottom", neck_info.get("is_cropped_bottom", False))
-                    elif "is_cropped_bottom" not in sp:
-                        sp["is_cropped_bottom"] = detect_cropped_bottom(raw_first)["is_cropped_bottom"]
-                if sid in head_ids and "chin_anchor" not in sp:
-                    chin_info = detect_head_chin_anchor(raw_first)
-                    sp["chin_anchor"] = chin_info["chin_anchor"]
-                    sp.setdefault("face_w_frac", chin_info["face_w_frac"])
+                if sid in body_ids and "is_cropped_bottom" not in sp:
+                    sp["is_cropped_bottom"] = detect_cropped_bottom(raw_first)["is_cropped_bottom"]
                 # Strictly scoped to explicit phone_ui targets or is_phone_hand=true (no substring false positives)
                 if "screen_box" not in sp and (sid in phone_ids or bool(sp.get("is_phone_hand"))):
                     sb = detect_phone_screen_box(raw_first)
@@ -657,11 +727,10 @@ def render_split_screen_frame(
         orig_sprite = orig_a.get("sprite") or ((orig_a.get("poses") or [{}])[0].get("sprite") if orig_a.get("poses") else None)
         orig_anc = list(
             orig_a.get("anchor")
-            or sm.get("chin_anchor")
             or sm.get("anchor")
-            or ([0.5, 0.96] if orig_role == "character_head" else [0.5, 1.0])
+            or [0.5, 1.0]
         )
-        orig_layer = int(orig_a.get("layer", 2 if orig_role == "character_head" else 1))
+        orig_layer = int(orig_a.get("layer", 1))
         entry_actor = {
             "id": aid_m,
             "class": "STATIC_WORLD",
@@ -747,8 +816,27 @@ def render_scene_frame(
     cam1 = cam_state(z, px, py, LAYER_FACTOR[1])
     cam2 = cam_state(z, px, py, LAYER_FACTOR[2])
 
+    hero_clip_path, hero_clip_cfg = _resolve_hero_clip_spec(scene, bp)
     plate_ref = scene.get("plate")
-    if isinstance(plate_ref, dict) and "solid" in plate_ref:
+    is_hero_video = bool(hero_clip_path)
+    if is_hero_video:
+        clip_key = os.path.abspath(hero_clip_path)
+        reader = _VIDEO_CLIP_CACHE.get(clip_key)
+        if reader is None:
+            reader = VideoClipReader(hero_clip_path)
+            _VIDEO_CLIP_CACHE[clip_key] = reader
+        raw_vid_rgb = reader.read_frame_at(
+            local_t,
+            start_offset=float(hero_clip_cfg.get("start_offset", 0.0)),
+            loop=bool(hero_clip_cfg.get("loop", False)),
+        )
+        fitted = _fit_video_frame(raw_vid_rgb, W, H, fit=str(hero_clip_cfg.get("fit", "cover")))
+        if abs(cam1[0] - 1.0) > 1e-4 or abs(cam1[1] - 0.5) > 1e-4 or abs(cam1[2] - 0.5) > 1e-4:
+            canvas = sample_plate(fitted, cam1, W, H)
+        else:
+            canvas = fitted
+        plate_entry = {"meta": {"ground_y": float(hero_clip_cfg.get("ground_y", 0.80))}, "mid": canvas, "sky": None}
+    elif isinstance(plate_ref, dict) and "solid" in plate_ref:
         base_rgb = np.array(hex2rgb(plate_ref["solid"]), dtype=np.float32)
         yy = np.linspace(-1.0, 1.0, H, dtype=np.float32)[:, None]
         xx = np.linspace(-1.0, 1.0, W, dtype=np.float32)[None, :]
@@ -764,7 +852,7 @@ def render_scene_frame(
             canvas = sample_plate(plate_entry["mid"], cam1, W, H)
 
     canvas = apply_plate_fx(canvas, scene.get("plate_fx"))
-    if not (isinstance(plate_ref, dict) and "solid" in plate_ref):
+    if not (isinstance(plate_ref, dict) and "solid" in plate_ref) and (not is_hero_video or scene.get("plate_blur", "auto") != "auto"):
         canvas = apply_subject_dof_blur(canvas, scene, actors)
     if scene.get("living_plate"):
         canvas = apply_living_mesh_warp(canvas, local_t, scene.get("living_plate"))
@@ -780,7 +868,6 @@ def render_scene_frame(
     l2_actors = sorted([a for a in actors if a.get("layer", 1) == 2], key=_sort_key)
     l3_actors = sorted([a for a in actors if a.get("layer", 1) == 3], key=_sort_key)
 
-    collar_cache: dict[str, tuple[tuple[float, float, float, float], tuple[float, float], bool]] = {}
     actor_rect_cache: dict[str, tuple[float, float, float, float, dict]] = {}
 
     def _run_hook(hook_name):
@@ -807,25 +894,20 @@ def render_scene_frame(
                 continue
 
             role_live = a.get("role", "")
-            att_live = a.get("attach_to")
-            is_head_live = (role_live == "character_head") or (isinstance(att_live, dict) and bool(att_live.get("use_neck_uv")))
-            wants_speak = bool(a.get("speaking", False)) or bool(a.get("is_speaking", False))
-            has_speaking_cfg = bool(a.get("speaking_windows")) or (wants_speak and not is_head_live)
+            has_speaking_cfg = bool(a.get("speaking_windows")) or bool(a.get("blink_times"))
             ph_id = (zlib.crc32(a["id"].encode()) % 1000) / 100.0
 
-            # Strict speaking_windows enforcement on character_head actors (never leak narrator audio onto lips)
+            # Strict speaking_windows enforcement on baked-head characters (never leak narrator audio onto lips)
             if a.get("speaking_windows"):
                 is_speaking = any(float(w0) <= local_t <= float(w1) for w0, w1 in a["speaking_windows"])
-            elif is_head_live:
-                is_speaking = False
             else:
-                is_speaking = wants_speak
+                is_speaking = False
 
             sname = st.get("sprite_override") or a.get("sprite") or resolved_disint.get(scene["id"], {}).get(a["id"])
             if not sname or sname not in sprites:
                 continue
 
-            if (is_head_live or has_speaking_cfg) and not a.get("static", False):
+            if has_speaking_cfg and not a.get("static", False):
                 sname = _resolve_lipsync_sprite(
                     sname, a, is_speaking, local_t, global_t, ph_id, sprites, word_intervals or [],
                 )
@@ -889,41 +971,22 @@ def render_scene_frame(
                 else:
                     final_rect = (bx - (bx_loc - rx0_l), by_rig - (by_loc - ry0_l), float(rw_r), float(rh_r))
                     rect_cache_entry = (final_rect[0], final_rect[1], final_rect[2], final_rect[3], sp_meta)
-                if a.get("role") == "character" and "neck_uv" in sp_meta:
-                    collar_cache[a["id"]] = (final_rect, tuple(sp_meta["neck_uv"]), bool(st["flip"]))
                 actor_rect_cache[a["id"]] = rect_cache_entry
                 continue
 
-            if is_head_live and isinstance(att_live, dict) and att_live.get("id") in collar_cache:
-                p_rect, p_nuv, p_flip = collar_cache[att_live["id"]]
-                pad_frac = float(att_live.get("neck_pad_frac", 0.0))
-                bx, by_ground = compute_welded_collar_px(p_rect, p_nuv, flip_x=p_flip, neck_pad_frac=pad_frac)
-
             by = by_ground + st["yoff"] + st.get("rise_frac", 0.0) * th
             is_center = (a["class"] == "ROTATE_CENTER") or bool(a.get("orient_to_path"))
-            if is_head_live:
-                # Defensive guard: ignore legacy spatial_engine.py hardcoded [0.5, 0.92] so true chin_anchor always wins
-                raw_anc = st.get("anchor_override") or a.get("anchor")
-                if raw_anc is not None and list(raw_anc) == [0.5, 0.92] and sp_meta.get("chin_anchor"):
-                    raw_anc = None
-                anchor = raw_anc or sp_meta.get("chin_anchor") or sp_meta.get("anchor") or [0.5, 0.96]
-            else:
-                default_anchor = [0.5, 0.5] if is_center else [0.5, 1.0]
-                anchor = st.get("anchor_override") or a.get("anchor") or sp_meta.get("anchor") or default_anchor
+            default_anchor = [0.5, 0.5] if is_center else [0.5, 1.0]
+            anchor = st.get("anchor_override") or a.get("anchor") or sp_meta.get("anchor") or default_anchor
             clip_rect = _resolve_clip_rect(a, st)
 
             live_angle = float(st["angle"])
             live_sx, live_sy = float(st["sx"]), float(st["sy"])
 
-            if (role_live in ("character", "character_head") or is_head_live or has_speaking_cfg) and not a.get("static", False):
-                if is_head_live:
-                    tilt_amp = 2.6 if is_speaking else 1.2
-                    tilt_hz = 2.2 if is_speaking else 0.70
-                    live_angle += tilt_amp * math.sin(2.0 * math.pi * tilt_hz * global_t + ph_id)
-                elif role_live == "character":
-                    _, b_sx, b_sy = eval_grounded_breathing(global_t, phase=ph_id)
-                    live_sx *= b_sx
-                    live_sy *= b_sy
+            if role_live == "character" and not a.get("static", False):
+                _, b_sx, b_sy = eval_grounded_breathing(global_t, phase=ph_id)
+                live_sx *= b_sx
+                live_sy *= b_sy
 
             img, ax, ay = xform(src, tw, th, anchor, angle=live_angle, flip=st["flip"], sx=live_sx, sy=live_sy)
 
@@ -932,12 +995,6 @@ def render_scene_frame(
 
             dst_x0, dst_y0 = bx - ax, by - ay
             actor_rect_cache[a["id"]] = (dst_x0, dst_y0, float(img.shape[1]), float(img.shape[0]), sp_meta)
-            if role_live == "character" and "neck_uv" in sp_meta:
-                collar_cache[a["id"]] = (
-                    (dst_x0, dst_y0, float(img.shape[1]), float(img.shape[0])),
-                    tuple(sp_meta["neck_uv"]),
-                    bool(st["flip"]),
-                )
 
             plate_ground_y = float(plate_entry["meta"].get("ground_y", 0.80))
             y_bot_norm = st["wy"] + (1.0 - float(anchor[1])) * float(a.get("world_h") or sp_meta.get("world_h") or 0.40) * st["scale"]
@@ -946,7 +1003,7 @@ def render_scene_frame(
             if a.get("shadow", True) and allow_shadow and st["disint"] is None:
                 by_shadow = by_ground + (1.0 - float(anchor[1])) * th
                 draw_shadow(canvas, bx, by_shadow, tw * 0.34 * st["shadow_k"], max(2, th * 0.045 * st["shadow_k"]), 0.28 * st["alpha"] * st["shadow_k"])
-            if a.get("cutout_shadow", True) and role_live in ("character", "character_head", "prop") and not bool(sp_meta.get("has_baked_shadow")) and st["disint"] is None:
+            if a.get("cutout_shadow", True) and role_live in ("character", "prop") and not bool(sp_meta.get("has_baked_shadow")) and st["disint"] is None:
                 _blit_cutout_shadow(canvas, img, dst_x0, dst_y0, alpha=0.25 * st["alpha"], ox=int(a.get("shadow_ox", 10)), oy=int(a.get("shadow_oy", 14)), blur_k=19, clip_rect=clip_rect)
 
             if a.get("reflect") and st["disint"] is None and not st.get("clip_ground"):
@@ -1143,6 +1200,7 @@ def main():
                 proc.stdin.write(frame.tobytes())
             _render_completed = True
         finally:
+            close_video_clip_cache()
             if proc.stdin:
                 proc.stdin.close()
             _rc = proc.wait()
