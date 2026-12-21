@@ -358,20 +358,35 @@ class TestPipelineSmoke(unittest.TestCase):
         import animlib
         import render
 
-        sprites_meta = {"head_sp": {"world_h": 0.2, "chin_anchor": [0.5, 0.9]}}
-        actors_map = {
-            "h_l2": {
-                "id": "h_l2", "role": "character_head", "class": "STATIC_WORLD",
-                "sprite": "head_sp", "wx": 0.78, "wy": 0.60, "world_h": 0.20, "layer": 2,
-            }
+        sprites_meta = {
+            "hero_w2c": {"world_h": 0.40, "anchor": [0.5, 1.0]},
+            "prop_fg": {"world_h": 0.20, "anchor": [0.5, 0.5]},
         }
-        keys = animlib.resolve_camera_keys(
-            [{"t": 0.0, "zoom": 2.0, "focus_target": "h_l2:head"}],
+        actors_map = {
+            "hero": {
+                "id": "hero", "role": "character", "class": "STATIC_WORLD",
+                "sprite": "hero_w2c", "wx": 0.72, "wy": 0.80, "world_h": 0.40, "layer": 1,
+            },
+            "fg_prop": {
+                "id": "fg_prop", "role": "prop", "class": "STATIC_WORLD",
+                "sprite": "prop_fg", "wx": 0.78, "wy": 0.60, "world_h": 0.20, "layer": 2,
+            },
+        }
+        keys_char = animlib.resolve_camera_keys(
+            [{"t": 0.0, "zoom": 2.0, "focus_target": "hero:head"}],
             actors_map, sprites_meta, 1920, W=1080,
         )
-        # tx = 0.78, ty = (0.60 - 0.9*0.20) + 0.5*0.20 = 0.52; pan_x = 0.5 + (0.78 - 0.5)/1.4 = 0.70
-        self.assertAlmostEqual(keys[0]["pan"][0], 0.70, places=3)
-        self.assertAlmostEqual(keys[0]["pan"][1], 0.5 + (0.52 - 0.5) / 1.4, places=3)
+        # Baked-head character: top_y = 0.80 - 1.0*0.40 = 0.40; ty = 0.40 + 0.14*0.40 = 0.456 (layer 1 -> lf=1.0)
+        self.assertAlmostEqual(keys_char[0]["pan"][0], 0.72, places=3)
+        self.assertAlmostEqual(keys_char[0]["pan"][1], 0.456, places=3)
+
+        keys_fg = animlib.resolve_camera_keys(
+            [{"t": 0.0, "zoom": 2.0, "focus_target": "fg_prop:center"}],
+            actors_map, sprites_meta, 1920, W=1080,
+        )
+        # Layer 2 prop parallax (lf=1.4): tx=0.78 -> pan_x=0.5+(0.78-0.5)/1.4=0.70; ty=0.60 -> pan_y=0.5+(0.60-0.5)/1.4
+        self.assertAlmostEqual(keys_fg[0]["pan"][0], 0.70, places=3)
+        self.assertAlmostEqual(keys_fg[0]["pan"][1], 0.5 + (0.60 - 0.5) / 1.4, places=3)
 
         seen_cams = []
         orig_ret = render.draw_target_reticle
@@ -443,17 +458,17 @@ class TestPipelineSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)
             _write_rgb_png(td_p / "plates" / "p1.png", np.full((160, 180, 3), 200, dtype=np.uint8))
-            head_rgba = np.zeros((60, 60, 4), dtype=np.uint8)
-            head_rgba[10:50, 10:50] = [50, 120, 210, 255]
-            _write_png(td_p / "keyed" / "h_n.png", head_rgba)
-            _write_png(td_p / "keyed" / "h_m.png", head_rgba)
+            char_rgba = np.zeros((100, 60, 4), dtype=np.uint8)
+            char_rgba[10:90, 10:50] = [50, 120, 210, 255]
+            _write_png(td_p / "keyed" / "hero_p0.png", char_rgba)
+            _write_png(td_p / "keyed" / "hero_p1.png", char_rgba)
             bp_dup = {
                 "meta": {"format": "A", "fps": 30, "size": [1080, 1920], "runtime_s": 2.5, "tail_s": 0.0, "topic_research_verified": True},
                 "assets": {
                     "plates": {"p1": {"path": "plates/p1.png", "camera_angle": "eye_level"}},
                     "sprites": {
-                        "h_n": {"path": "keyed/h_n.png", "world_h": 0.2, "camera_angle": "eye_level", "chin_anchor": [0.5, 0.95]},
-                        "h_m": {"path": "keyed/h_m.png", "world_h": 0.2, "camera_angle": "eye_level"},
+                        "hero_p0": {"path": "keyed/hero_p0.png", "world_h": 0.45, "camera_angle": "eye_level"},
+                        "hero_p1": {"path": "keyed/hero_p1.png", "world_h": 0.45, "camera_angle": "eye_level"},
                     },
                 },
                 "scenes": [{
@@ -463,12 +478,17 @@ class TestPipelineSmoke(unittest.TestCase):
                         "top": {
                             "plate": "p1",
                             "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 2.0, "zoom": 1.3, "pan": [0.5, 0.45]}]},
-                            "actors": [{"id": "shared_head", "role": "character_head", "class": "STATIC_WORLD", "sprite": "h_n", "wx": 0.5, "wy": 0.6, "layer": 2, "speaking_windows": [[0.1, 1.0]], "mouth_sprites": ["h_n", "h_m"]}],
+                            "actors": [{
+                                "id": "shared_hero", "role": "character", "class": "POSE_SEQUENCE",
+                                "sprite": "hero_p0", "wx": 0.5, "wy": 0.85, "layer": 1,
+                                "speaking_windows": [[0.1, 1.0]],
+                                "poses": [{"at": 0.0, "sprite": "hero_p0"}, {"at": 0.5, "sprite": "hero_p1"}],
+                            }],
                         },
                         "bottom": {
                             "plate": "p1",
                             "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 2.0, "zoom": 1.3, "pan": [0.5, 0.45]}]},
-                            "actors": [{"id": "shared_head", "role": "character_head", "class": "STATIC_WORLD", "sprite": "h_m", "wx": 0.5, "wy": 0.6, "layer": 2}],
+                            "actors": [{"id": "shared_hero", "role": "character", "class": "STATIC_WORLD", "sprite": "hero_p1", "wx": 0.5, "wy": 0.85, "layer": 1}],
                         },
                     },
                 }],
@@ -492,29 +512,32 @@ class TestPipelineSmoke(unittest.TestCase):
 
             self.assertEqual(len(captured_maps), 3)
             amap = captured_maps[-1]
-            self.assertIn("top:shared_head", amap)
-            self.assertIn("bottom:shared_head", amap)
-            self.assertEqual(amap["top:shared_head"]["role"], "character_head")
-            self.assertEqual(amap["top:shared_head"]["sprite"], "h_n")
-            self.assertEqual(amap["top:shared_head"]["layer"], 2)
-            self.assertEqual(amap["bottom:shared_head"]["sprite"], "h_m")
+            self.assertIn("top:shared_hero", amap)
+            self.assertIn("bottom:shared_hero", amap)
+            self.assertEqual(amap["top:shared_hero"]["role"], "character")
+            self.assertEqual(amap["top:shared_hero"]["sprite"], "hero_p0")
+            self.assertEqual(amap["top:shared_hero"]["layer"], 1)
+            self.assertEqual(amap["bottom:shared_hero"]["sprite"], "hero_p1")
 
     def test_pose_sequence_validation_and_angry_yell_lipsync(self):
         import render
         import validate_blueprint
 
-        # 1. angry_yell with explicit mouth_sprites animates during speaking_windows
+        # 1. Baked-head W2C character with Pose-0-locked poses[] animates during speaking_windows
         sprs = {
-            "hero_angry_yell": {"meta": {}, "frames": []},
-            "hero_talk_open_wide": {"meta": {}, "frames": []},
-            "hero_neutral_listen": {"meta": {}, "frames": []},
+            "hero_p0_neutral": {"meta": {}, "frames": []},
+            "hero_p1_talk": {"meta": {}, "frames": []},
         }
-        actor = {"id": "h", "mouth_sprites": ["hero_angry_yell", "hero_talk_open_wide"]}
+        actor = {
+            "id": "hero",
+            "role": "character",
+            "poses": [{"at": 0.0, "sprite": "hero_p0_neutral"}, {"at": 0.5, "sprite": "hero_p1_talk"}],
+        }
         chosen = {
-            render._resolve_lipsync_sprite("hero_angry_yell", actor, True, 0.2, t_g, 0.0, sprs, [(0.0, 2.0)])
+            render._resolve_lipsync_sprite("hero_p0_neutral", actor, True, 0.2, t_g, 0.0, sprs, [(0.0, 2.0)])
             for t_g in (0.01, 0.15, 0.30, 0.45)
         }
-        self.assertEqual(chosen, {"hero_angry_yell", "hero_talk_open_wide"})
+        self.assertEqual(chosen, {"hero_p0_neutral", "hero_p1_talk"})
 
         # 2. POSE_SEQUENCE cropped body wy < 1.00 and ping-pong reuse caught by validate_blueprint
         with tempfile.TemporaryDirectory() as td:
@@ -604,29 +627,84 @@ class TestPipelineSmoke(unittest.TestCase):
             self.assertGreater(int(frame[:, :80, :].sum()), 0)
             self.assertLessEqual(int(frame[:, :80, 0].max()), 130)
 
-    def test_format_bc_pacing_and_mix_audio_preflight(self):
+    def test_format_c_v3_validation_and_mix_audio_preflight(self):
         import mix_audio
         import validate_blueprint
 
-        # Format C 6.0s rich scene must pass Format C ceiling (<= 6.5s)
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)
             _write_rgb_png(td_p / "plates" / "p1.png", np.full((180, 320, 3), 180, dtype=np.uint8))
-            _write_png(td_p / "keyed" / "prop.png", np.full((64, 64, 4), 255, dtype=np.uint8))
-            bp_c = {
-                "meta": {"format": "C", "fps": 30, "size": [1920, 1080], "runtime_s": 6.0, "tail_s": 0.0, "topic_research_verified": True},
-                "assets": {
-                    "plates": {"p1": {"path": "plates/p1.png", "camera_angle": "eye_level"}},
-                    "sprites": {"prop": {"path": "keyed/prop.png", "world_h": 0.25, "camera_angle": "eye_level"}},
-                },
-                "scenes": [{
-                    "id": "s01", "start": 0.0, "end": 6.0, "mode": "simple", "plate": "p1",
-                    "actors": [{"id": "p", "role": "prop", "class": "PATH_MOVE", "sprite": "prop", "p0": [0.2, 0.5], "p1": [0.8, 0.5], "t0": 0.0, "t1": 5.5}],
-                }],
+            _write_rgb_png(td_p / "plates" / "p2.png", np.full((180, 320, 3), 140, dtype=np.uint8))
+            char_rgba = np.zeros((100, 60, 4), dtype=np.uint8)
+            char_rgba[10:90, 15:45] = [60, 120, 200, 255]
+            _write_png(td_p / "keyed" / "hero_p0.png", char_rgba)
+            _write_png(td_p / "keyed" / "hero_p1.png", char_rgba)
+
+            # 1. Format B must be hard-rejected as retired
+            bp_b = {
+                "meta": {"format": "B", "fps": 30, "size": [1920, 1080], "runtime_s": 3.0, "tail_s": 0.0, "topic_research_verified": True},
+                "assets": {"plates": {"p1": {"path": "plates/p1.png", "camera_angle": "eye_level"}}, "sprites": {}},
+                "scenes": [{"id": "s01", "start": 0.0, "end": 3.0, "mode": "simple", "plate": "p1", "actors": []}],
             }
-            errs, _, _ = validate_blueprint.lint(bp_c, assets_dir=str(td_p))
-            pace_errs = [e for e in errs if "ceiling" in e.lower() or "duration" in e.lower()]
-            self.assertEqual(pace_errs, [], f"Unexpected Format C pacing errors: {errs}")
+            errs_b, _, _ = validate_blueprint.lint(bp_b, assets_dir=str(td_p))
+            self.assertTrue(any("format b" in e.lower() and "retired" in e.lower() for e in errs_b), f"Expected Format B retirement error: {errs_b}")
+
+            # 2. Format C v3.0: 4.0s standard / 4.5s rich pacing, baked-head PATH_MOVE & POSE_SEQUENCE allowed,
+            #    max 3 DSLR plate uses, 1 hero clip per minute (including partial >= 30s), runtime gate
+            bp_c = {
+                "meta": {"format": "C", "fps": 30, "size": [1920, 1080], "runtime_s": 95.0, "tail_s": 0.0, "topic_research_verified": True},
+                "assets": {
+                    "plates": {
+                        "p1": {"path": "plates/p1.png", "camera_angle": "eye_level"},
+                        "p2": {"path": "plates/p2.png", "camera_angle": "eye_level"},
+                    },
+                    "sprites": {
+                        "hero_p0": {"path": "keyed/hero_p0.png", "world_h": 0.45, "camera_angle": "eye_level"},
+                        "hero_p1": {"path": "keyed/hero_p1.png", "world_h": 0.45, "camera_angle": "eye_level"},
+                    },
+                },
+                "subtitles": [{"start": 0.0, "end": 4.0, "text": "Test cue"}],
+                "scenes": [
+                    # Rich baked-head PATH_MOVE at 4.4s -> PASSES <= 4.5s
+                    {
+                        "id": "s01", "start": 0.0, "end": 4.4, "mode": "simple", "plate": "p1",
+                        "actors": [{"id": "hero", "role": "character", "class": "PATH_MOVE", "sprite": "hero_p0", "p0": [0.2, 0.85], "p1": [0.7, 0.85], "t0": 0.0, "t1": 4.0}],
+                    },
+                    # Standard static scene at 4.2s -> FAILS > 4.0s
+                    {
+                        "id": "s02", "start": 4.4, "end": 8.6, "mode": "simple", "plate": "p1",
+                        "actors": [{"id": "hero2", "role": "character", "class": "STATIC_WORLD", "sprite": "hero_p0", "wx": 0.5, "wy": 0.85}],
+                    },
+                    # Rich baked-head POSE_SEQUENCE at 4.8s -> FAILS > 4.5s (and 3rd use of p1)
+                    {
+                        "id": "s03", "start": 8.6, "end": 13.4, "mode": "simple", "plate": "p1",
+                        "actors": [{"id": "hero3", "role": "character", "class": "POSE_SEQUENCE", "wx": 0.5, "wy": 0.85, "poses": [{"at": 0.0, "sprite": "hero_p0"}, {"at": 1.0, "sprite": "hero_p1"}]}],
+                    },
+                    # 4th use of p1 -> FAILS max 3 DSLR plate uses
+                    {
+                        "id": "s04", "start": 13.4, "end": 16.4, "mode": "simple", "plate": "p1",
+                        "actors": [{"id": "hero4", "role": "character", "class": "STATIC_WORLD", "sprite": "hero_p0", "wx": 0.5, "wy": 0.85}],
+                    },
+                    # Only 1 hero video clip for 95.0s (needs >= 2: minute 0 and final partial 35s >= 30s)
+                    {
+                        "id": "s05", "start": 16.4, "end": 19.4, "mode": "simple",
+                        "hero_clip": {"path": "clips/hero_01.mp4", "duration_s": 3.0, "model": "Omni 1.2 Flash", "resolution": "360p", "takes": 1},
+                        "actors": [],
+                    },
+                ],
+            }
+            errs_c, _, _ = validate_blueprint.lint(bp_c, assets_dir=str(td_p), allow_short_runtime=False)
+            self.assertTrue(any("outside 8-10 min target" in e for e in errs_c), f"Expected runtime error: {errs_c}")
+            self.assertTrue(any("[s02]" in e and "4.0s" in e for e in errs_c), f"Expected 4.0s standard ceiling error: {errs_c}")
+            self.assertTrue(any("[s03]" in e and "4.50s" in e for e in errs_c), f"Expected 4.5s rich ceiling error: {errs_c}")
+            self.assertFalse(any("[s01]" in e and ("ceiling" in e or "PATH_MOVE" in e) for e in errs_c), f"s01 baked-head PATH_MOVE at 4.4s should pass: {errs_c}")
+            self.assertFalse(any("uses POSE_SEQUENCE to swap" in e for e in errs_c), f"Baked-head POSE_SEQUENCE must be allowed: {errs_c}")
+            self.assertTrue(any("max 3 uses" in e and "'p1'" in e for e in errs_c), f"Expected max 3 DSLR plate reuse error: {errs_c}")
+            self.assertTrue(any("hero video clip" in e.lower() and "need >= 2" in e for e in errs_c), f"Expected >=2 hero clips for 95s: {errs_c}")
+
+            # With allow_short_runtime=True, runtime error is suppressed
+            errs_short, _, _ = validate_blueprint.lint(bp_c, assets_dir=str(td_p), allow_short_runtime=True)
+            self.assertFalse(any("outside 8-10 min target" in e for e in errs_short))
 
             # mix_audio --check-assets flags missing manifest entries
             man_p = td_p / "manifest.json"
@@ -765,6 +843,123 @@ class TestPipelineSmoke(unittest.TestCase):
         self.assertRegex(recent_calls[0]["publishedAfter"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
         self.assertEqual(res["recent_animated_shorts_count"], 3)
         self.assertEqual(res["decision"], "DROP")
+
+
+
+    def test_render_hero_clip_mp4_compositing(self):
+        import cv2
+        import render
+
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            clips_dir = td_p / "clips"
+            clips_dir.mkdir(parents=True, exist_ok=True)
+            clip_path = clips_dir / "hero_01.mp4"
+
+            # Create a synthetic 3.0s MP4 (30 fps = 90 frames): first half magenta-ish RGB(210, 40, 170), second half cyan-ish RGB(40, 200, 210)
+            w_c, h_c, fps = 320, 180, 30
+            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+            vw = cv2.VideoWriter(str(clip_path), fourcc, fps, (w_c, h_c))
+            self.assertTrue(vw.isOpened(), "Failed to open cv2.VideoWriter for synthetic MP4")
+            try:
+                bgr_first = np.full((h_c, w_c, 3), [170, 40, 210], dtype=np.uint8)   # RGB (210, 40, 170)
+                bgr_second = np.full((h_c, w_c, 3), [210, 200, 40], dtype=np.uint8)  # RGB (40, 200, 210)
+                for i in range(90):
+                    vw.write(bgr_first if i < 45 else bgr_second)
+            finally:
+                vw.release()
+            self.assertTrue(clip_path.is_file() and clip_path.stat().st_size > 0)
+
+            bp = {
+                "meta": {"format": "C", "fps": 30, "size": [320, 180], "runtime_s": 3.0, "seed": 1},
+                "assets": {"plates": {}, "sprites": {}},
+                "scenes": [{
+                    "id": "s01", "start": 0.0, "end": 3.0, "mode": "simple",
+                    "hero_clip": {
+                        "path": "clips/hero_01.mp4",
+                        "duration_s": 3.0,
+                        "model": "Omni 1.2 Flash",
+                        "resolution": "360p",
+                        "takes": 1,
+                    },
+                    "actors": [],
+                }],
+            }
+            plates, sprites = render.load_assets(bp, str(td_p))
+            win = {"id": "s01", "vstart": 0.0, "vend": 3.0, "trans_start": 3.0, "trans_dur": 0.0, "type": "end"}
+            try:
+                f_early = render.render_scene_frame(bp["scenes"][0], win, 0.5, bp, plates, sprites, {}, {}, 320, 180)
+                f_late = render.render_scene_frame(bp["scenes"][0], win, 2.5, bp, plates, sprites, {}, {}, 320, 180)
+            finally:
+                render.close_video_clip_cache()
+
+            self.assertEqual(f_early.shape, (180, 320, 3))
+            # Early frame should be magenta-dominant (R > 160, G < 90, B > 120)
+            mean_early = f_early.mean(axis=(0, 1))
+            self.assertGreater(mean_early[0], 160)
+            self.assertLess(mean_early[1], 90)
+            self.assertGreater(mean_early[2], 120)
+            # Late frame should be cyan-dominant (R < 90, G > 150, B > 160)
+            mean_late = f_late.mean(axis=(0, 1))
+            self.assertLess(mean_late[0], 90)
+            self.assertGreater(mean_late[1], 150)
+            self.assertGreater(mean_late[2], 160)
+
+    def test_asset_qc_two_sheets_includes_baked_head_characters(self):
+        import asset_qc
+
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            assets_dir = td_p / "assets"
+            out_dir = td_p / "qc_out"
+            _write_rgb_png(assets_dir / "plates" / "dslr_street.png", np.full((180, 320, 3), [120, 150, 180], dtype=np.uint8))
+
+            hero_rgba = np.zeros((160, 100, 4), dtype=np.uint8)
+            hero_rgba[10:150, 20:80] = [220, 60, 60, 255]
+            _write_png(assets_dir / "keyed" / "hero_p0_baked.png", hero_rgba)
+
+            prop_rgba = np.zeros((80, 80, 4), dtype=np.uint8)
+            prop_rgba[10:70, 10:70] = [60, 200, 90, 255]
+            _write_png(assets_dir / "keyed" / "coffee_cup.png", prop_rgba)
+
+            bp_path = td_p / "scene_blueprint.json"
+            bp = {
+                "meta": {"format": "A", "fps": 30, "size": [1080, 1920], "runtime_s": 3.0},
+                "assets": {
+                    "plates": {"dslr_street": {"path": "plates/dslr_street.png"}},
+                    "sprites": {
+                        "hero_p0_baked": {"path": "keyed/hero_p0_baked.png", "world_h": 0.45},
+                        "coffee_cup": {"path": "keyed/coffee_cup.png", "world_h": 0.15},
+                    },
+                },
+                "scenes": [{
+                    "id": "s01", "start": 0.0, "end": 3.0, "plate": "dslr_street",
+                    "actors": [
+                        {"id": "hero", "role": "character", "class": "STATIC_WORLD", "sprite": "hero_p0_baked", "wx": 0.5, "wy": 0.85},
+                        {"id": "cup", "role": "prop", "class": "STATIC_WORLD", "sprite": "coffee_cup", "wx": 0.7, "wy": 0.85},
+                    ],
+                }],
+            }
+            bp_path.write_text(json.dumps(bp), encoding="utf-8")
+
+            res = subprocess.run(
+                [sys.executable, str(ANIM_DIR / "asset_qc.py"), "build-sheets", str(bp_path), "--assets-dir", str(assets_dir), "--out-dir", str(out_dir)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            plates_sheet = out_dir / "qc_plates.png"
+            cutouts_sheet = out_dir / "qc_cutouts.png"
+            self.assertTrue(plates_sheet.is_file(), "Missing qc_plates.png")
+            self.assertTrue(cutouts_sheet.is_file(), "Missing qc_cutouts.png")
+
+            # Verify no retired v2.x 5-sheet files are emitted
+            emitted = sorted(f.name for f in out_dir.glob("*.png"))
+            self.assertEqual(emitted, ["qc_cutouts.png", "qc_plates.png"])
+
+            # Verify baked-head W2C character red pixels [220, 60, 60] are rendered on qc_cutouts.png
+            cutouts_img = np.array(Image.open(cutouts_sheet).convert("RGB"))
+            has_hero_red = bool(((cutouts_img[:, :, 0] > 180) & (cutouts_img[:, :, 1] < 90) & (cutouts_img[:, :, 2] < 90)).any())
+            self.assertTrue(has_hero_red, "Baked-head W2C character must be included in qc_cutouts.png")
 
 
 if __name__ == "__main__":
