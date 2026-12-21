@@ -13,3 +13,6 @@ Permanent deduplication log checked automatically by `youtube_research.py` and `
 - `2026-12-10 | SKIPPED  | Kim Jong Il Ostrich Farm & Fast Food`
 - `2026-12-16 | PRODUCED | Airport Sniffer Dogs Think They're Playing a Towel Game (2026-12-16_sniffer_dogs_towel_game)`
 - `2026-12-16 | PRODUCED | Why Honeybees Literally Evict Their Own Boys Before Winter (2026-12-16_honeybee_drone_eviction)`
+- `2026-12-16 | PRODUCED | What If Kim Jong-un Kidnapped You? (2026-12-16_kim_jong_un_kidnapped_escape)`
+- `2026-12-17 | PRODUCED | Why Movie Poster Names Don't Match the Actors' Faces (2026-12-17_movie-poster-names-mismatch)`
+- `2026-12-18 | PRODUCED | Pablo Picasso's Blank-Loaded Revolver (2026-12-18_picasso_blank_revolver)`
