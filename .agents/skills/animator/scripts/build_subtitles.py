@@ -3,7 +3,8 @@
 build_subtitles.py - Deterministic zero-token subtitle compiler from words.json.
 
 Groups 100% of aligned spoken words from words.json into crisp, non-overlapping rhythmic
-subtitle cues (default 1-2 words / <=13 chars at y=0.74 for Format A 9:16 Shorts).
+subtitle cues (default 1-2 words / <=13 chars at y=0.74 for Format A 9:16 Shorts;
+default 3-4 words / <=36 chars for Format C 16:9 Long-Form).
 Pass --blueprint to lock every cue strictly inside its scene's [start, end] window so
 zero words ever bleed across scene cuts.
 
@@ -169,9 +170,9 @@ def main():
     ap = argparse.ArgumentParser(description="Deterministically build 100%-coverage subtitles[] from words.json.")
     ap.add_argument("words_json", help="Path to aligned words.json")
     ap.add_argument("--blueprint", default=None, help="Optional animation_blueprint.json to lock cues inside scene windows")
-    ap.add_argument("--format", choices=["A", "B", "C"], default="A", help="Video format (A=9:16 portrait, B/C=16:9 landscape)")
-    ap.add_argument("--max-words", type=int, default=None, help="Max words per cue (default 2 for Format A Shorts, 4 for Format B/C)")
-    ap.add_argument("--max-chars", type=int, default=None, help="Max characters per cue (default 13 for Format A, 36 for Format B/C)")
+    ap.add_argument("--format", choices=["A", "C"], default="A", help="Video format (A=9:16 portrait Short, C=16:9 landscape Long-Form)")
+    ap.add_argument("--max-words", type=int, default=None, help="Max words per cue (default 2 for Format A Shorts, 4 for Format C)")
+    ap.add_argument("--max-chars", type=int, default=None, help="Max characters per cue (default 13 for Format A, 36 for Format C)")
     ap.add_argument("--out", required=True, help="Output JSON path (or '-' for stdout)")
     args = ap.parse_args()
 
