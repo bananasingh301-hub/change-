@@ -33,7 +33,8 @@ FORBIDDEN_PATTERNS_MD = [
     r"qc_00_collar_grid",
     r"qc_01_heads_grid",
     r"qc_02_rig_mounts",
-    r"Format B \(Mid-Form\)",
+    r"Format B \(Mid-Form,\s*16:9",
+    r"2–3\s+Format B",
 ]
 
 scan_files = (
