@@ -75,7 +75,7 @@ def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: li
     blur_cfg = scene.get("plate_blur", "auto")
     if blur_cfg == "auto":
         has_character = any(
-            a.get("role") in ("character", "character_head")
+            a.get("role") == "character"
             for a in (active_actors or [])
         )
         sigma = 4.8 if has_character else 0.0
@@ -160,9 +160,7 @@ def draw_compact_sweat_drops(canvas, fx, local_t, actors_map, sprites_meta, cam_
         t_sname = st_t.get("sprite_override") or t_act.get("sprite") or ((t_act.get("poses") or [{}])[0].get("sprite"))
         t_meta = sprites_meta.get(t_sname, {}) if (sprites_meta and t_sname) else {}
         t_wh = float(t_act.get("world_h") or t_meta.get("world_h") or 0.16) * float(st_t.get("scale", 1.0))
-        is_head = (t_act.get("role") == "character_head") or (
-            float((t_act.get("anchor") or t_meta.get("anchor") or [0.5, 0.5])[1]) >= 0.78
-        )
+        is_head = float((t_act.get("anchor") or t_meta.get("anchor") or [0.5, 0.5])[1]) >= 0.78
         if "offset" in att and att["offset"]:
             off = [float(att["offset"][0]), float(att["offset"][1])]
         elif is_head:
@@ -467,10 +465,9 @@ def render_articulated_fullbody(
     draw_shadow: bool = True,
 ) -> tuple[int, int, int, int]:
     """
-    Renders a grounded premultiplied full-body character and returns its rendered screen rect (x0, y0, w, h)
-    so Layer 2 heads weld directly onto the exact live collar pixel.
+    Renders a grounded premultiplied full-body character and returns its rendered screen rect (x0, y0, w, h).
     - standing_alive: ZERO flag sway (grounded ribcage breathing only + directional shadow).
-    - frontal_run: hip-pivot sealed legs (strictly for symmetric front-facing poses; use 2-3s hero video clips for side walks).
+    - frontal_run: hip-pivot sealed legs (strictly for symmetric front-facing poses; use 3s hero video clips for side walks).
     """
     sh, sw = body_rgba.shape[:2]
     tw = max(16, int(round(target_h * (sw / max(1.0, float(sh))))))
