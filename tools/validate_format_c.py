@@ -7,8 +7,9 @@ Enforces v3.0 Format C hard rules from GEMINI.md and docs/FORMAT_C_SPEC.md:
   2. Target runtime: 8-10 minutes (480-600s) at 1920x1080 (16:9).
   3. Pacing ceilings: standard scenes <= 4.0s; rich animated beats <= 4.5s (hold_ceiling_s <= 4.5).
   4. Max 3 uses per DSLR location/plate across the entire video (4th use = hard ERROR).
-  5. Mandatory 1 hero video clip (3s, 360p, 1 take only, Omni 1.2 Flash) per minute of video,
-     with at least 1 hero clip landing inside every 60-second bucket (minute 0..N-1).
+  5. Mandatory 1 hero video clip (min 3s, 360p, 1 take only, Omni 1.2 Flash) per minute of video,
+     with at least 1 hero clip landing inside every 60-second bucket (including a final partial
+     minute >= 30s).
 
 Usage:
   python tools/validate_format_c.py projects/<slug>/animation_blueprint.json
@@ -25,6 +26,7 @@ FORMAT_C_RICH_CEILING_S = 4.5
 FORMAT_C_MAX_PLATE_USES = 3
 FORMAT_C_MIN_RUNTIME_S = 480.0
 FORMAT_C_MAX_RUNTIME_S = 600.0
+FORMAT_C_MIN_HERO_CLIP_S = 3.0
 
 
 def _iter_panels(scene: dict) -> list[tuple[str, dict]]:
@@ -43,16 +45,33 @@ def _iter_panels(scene: dict) -> list[tuple[str, dict]]:
     return [(sid, scene)]
 
 
-def _is_hero_clip_scene(scene: dict) -> bool:
-    if scene.get("hero_clip") or scene.get("video_clip") or str(scene.get("kind") or "").lower() == "hero_clip":
-        return True
+def _extract_hero_clip_meta(scene: dict) -> list[dict]:
+    found: list[dict] = []
+    for key in ("hero_clip", "video_clip"):
+        val = scene.get(key)
+        if val:
+            found.append(val if isinstance(val, dict) else {"enabled": True})
+    if not found and str(scene.get("kind") or "").lower() == "hero_clip":
+        found.append({"enabled": True})
     for _, panel in _iter_panels(scene):
-        if panel.get("hero_clip") or panel.get("video_clip"):
-            return True
+        for key in ("hero_clip", "video_clip"):
+            val = panel.get(key)
+            if val and val not in found:
+                found.append(val if isinstance(val, dict) else {"enabled": True})
         for a in panel.get("actors") or []:
-            if isinstance(a, dict) and (a.get("hero_clip") or a.get("video_clip") or str(a.get("kind") or "").lower() == "video_clip"):
-                return True
-    return False
+            if not isinstance(a, dict):
+                continue
+            for key in ("hero_clip", "video_clip"):
+                val = a.get(key)
+                if val:
+                    found.append(val if isinstance(val, dict) else {"enabled": True})
+            if str(a.get("kind") or "").lower() == "video_clip":
+                found.append(a)
+    return found
+
+
+def _is_hero_clip_scene(scene: dict) -> bool:
+    return bool(_extract_hero_clip_meta(scene))
 
 
 def _has_rich_motion(scene: dict) -> bool:
@@ -74,7 +93,7 @@ def _has_rich_motion(scene: dict) -> bool:
     return False
 
 
-def validate_format_c(bp: dict) -> tuple[list[str], list[str], dict]:
+def validate_format_c(bp: dict, allow_short_runtime: bool = False) -> tuple[list[str], list[str], dict]:
     errors: list[str] = []
     warnings: list[str] = []
     meta = bp.get("meta") or {}
@@ -103,9 +122,14 @@ def validate_format_c(bp: dict) -> tuple[list[str], list[str], dict]:
 
     runtime_s = float(meta.get("runtime_s") or max(float(s.get("end", 0.0)) for s in scenes))
     if runtime_s < FORMAT_C_MIN_RUNTIME_S or runtime_s > FORMAT_C_MAX_RUNTIME_S:
-        warnings.append(
-            f"[meta] Format C runtime {runtime_s / 60.0:.2f} min outside 8-10 min target ({FORMAT_C_MIN_RUNTIME_S:.0f}-{FORMAT_C_MAX_RUNTIME_S:.0f}s)"
+        msg = (
+            f"[meta] Format C runtime {runtime_s / 60.0:.2f} min outside 8-10 min target "
+            f"({FORMAT_C_MIN_RUNTIME_S:.0f}-{FORMAT_C_MAX_RUNTIME_S:.0f}s)"
         )
+        if allow_short_runtime:
+            warnings.append(msg)
+        else:
+            errors.append(msg)
 
     plate_uses: dict[str, list[str]] = collections.defaultdict(list)
     hero_clip_times: list[float] = []
@@ -126,8 +150,23 @@ def validate_format_c(bp: dict) -> tuple[list[str], list[str], dict]:
                 f"[{sid}] Format C standard scene duration {dur:.2f}s exceeds {FORMAT_C_STD_CEILING_S:.1f}s standard ceiling without rich motion"
             )
 
-        if _is_hero_clip_scene(sc):
+        clip_metas = _extract_hero_clip_meta(sc)
+        if clip_metas:
             hero_clip_times.append(t0)
+            if dur + 1e-6 < FORMAT_C_MIN_HERO_CLIP_S:
+                errors.append(
+                    f"[{sid}] hero video clip scene duration {dur:.2f}s is below the {FORMAT_C_MIN_HERO_CLIP_S:.1f}s minimum"
+                )
+            for cm in clip_metas:
+                res = str(cm.get("resolution") or "").lower().strip()
+                if res and res != "360p":
+                    errors.append(f"[{sid}] hero video clip resolution '{res}' violates 360p lock")
+                takes = cm.get("takes")
+                if takes is not None and int(takes) != 1:
+                    errors.append(f"[{sid}] hero video clip takes={takes} violates '1 take only' lock")
+                model = str(cm.get("model") or "").strip()
+                if model and "omni 1.2 flash" not in model.lower():
+                    errors.append(f"[{sid}] hero video clip model '{model}' violates 'Omni 1.2 Flash' lock")
 
         for p_lbl, panel in _iter_panels(sc):
             plate_ref = panel.get("plate")
@@ -141,7 +180,10 @@ def validate_format_c(bp: dict) -> tuple[list[str], list[str], dict]:
                 f"Format C hard cap is max {FORMAT_C_MAX_PLATE_USES} uses across the entire video"
             )
 
-    expected_minutes = max(1, int(math.floor(runtime_s / 60.0)))
+    full_minutes = int(math.floor(runtime_s / 60.0))
+    rem_s = runtime_s - full_minutes * 60.0
+    expected_minutes = max(1, full_minutes + (1 if rem_s >= 30.0 else 0))
+
     if len(hero_clip_times) < expected_minutes:
         errors.append(
             f"[meta] Format C requires at least 1 hero video clip (3s, 360p, 1 take, Omni 1.2 Flash) per minute "
@@ -162,6 +204,7 @@ def validate_format_c(bp: dict) -> tuple[list[str], list[str], dict]:
         "unique_plates": len(plate_uses),
         "max_plate_uses": max((len(v) for v in plate_uses.values()), default=0),
         "hero_clips": len(hero_clip_times),
+        "expected_minute_buckets": expected_minutes,
     }
     return errors, warnings, stats
 
@@ -169,10 +212,11 @@ def validate_format_c(bp: dict) -> tuple[list[str], list[str], dict]:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Validate Format C (8-10m) pacing, max-3 DSLR plate cap, and 1-hero-clip/min cadence.")
     ap.add_argument("blueprint", help="Path to animation_blueprint.json or scene_blueprint.json")
+    ap.add_argument("--allow-short-runtime", action="store_true", help="Downgrade out-of-range runtime (<480s or >600s) to warning for smoke tests")
     args = ap.parse_args()
 
     bp = json.loads(Path(args.blueprint).read_text(encoding="utf-8"))
-    errors, warnings, stats = validate_format_c(bp)
+    errors, warnings, stats = validate_format_c(bp, allow_short_runtime=args.allow_short_runtime)
     print(json.dumps({"stats": stats, "warnings": warnings, "errors": errors}, indent=2))
     sys.exit(1 if errors else 0)
 

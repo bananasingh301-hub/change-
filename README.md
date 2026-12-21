@@ -1,6 +1,6 @@
-# Mixed-Media Photorealistic DSLR Video Pipeline
+# Mixed-Media Photorealistic DSLR Video Pipeline (v3.0)
 
-Programmatic 2.5D video synthesis, asset QC, spatial layout solving, subtitle generation, and broadcast-mastered audio mixing pipeline. Canonical rules live in `GEMINI.md` and the quick runbook lives in `PIPELINE_WORKFLOW.md`.
+Programmatic 2.5D video synthesis, 2-sheet asset QC, spatial layout solving, subtitle generation, and broadcast-mastered audio mixing pipeline for **Format A (Shorts, 35–58s, 9:16)** and **Format C (Long-Form, 8–10 min, 16:9)**. **Format B (Mid-Form) is retired.** Canonical rules live in `GEMINI.md`, Format C rules in `docs/FORMAT_C_SPEC.md`, and the quick runbook in `PIPELINE_WORKFLOW.md`.
 
 ---
 
@@ -57,22 +57,23 @@ Programmatic 2.5D video synthesis, asset QC, spatial layout solving, subtitle ge
    python tools/run_whisper.py projects/<slug>/voiceover.wav --out projects/<slug>/words_raw.json
    python .agents/skills/animator/scripts/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script.txt --brief projects/<slug>/topic_brief.md --out projects/<slug>/words.json
    ```
-4. **Stage 7 — Watermark Removal, Sheet Slicing & Calibration:**
+4. **Stage 7 — Watermark Removal & `#FF00FF` Chroma Keying (Baked-Head `W2C` Cutouts):**
    ```bash
    python tools/watermark_remover.py projects/<slug>/raw_assets/ --out projects/<slug>/assets/
    python .agents/skills/animator/scripts/chroma.py key <in.png> <out.png>
-   python .agents/skills/animator/scripts/asset_qc.py slice-grid <sheet.png> projects/<slug>/assets/keyed --prefix <char> --cols 4 --rows 4
-   python .agents/skills/animator/scripts/asset_qc.py detect-neck projects/<slug>/assets/keyed --blueprint projects/<slug>/scene_blueprint.json --out projects/<slug>/neck_anchors.json
+   python .agents/skills/animator/scripts/chroma.py check <out.png>
    ```
-5. **Stage 7.5 — 5-Sheet PNG Verification Gate:**
+5. **Stage 7.5 — 2-Sheet PNG Verification Gate (`qc_plates.png` & `qc_cutouts.png`):**
    ```bash
-   python .agents/skills/animator/scripts/asset_qc.py build-sheets projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --neck-anchors projects/<slug>/neck_anchors.json --out-dir projects/<slug>/qc_sheets
+   python .agents/skills/animator/scripts/asset_qc.py build-sheets projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out-dir projects/<slug>/qc_sheets
    ```
 6. **Stage 8 — Spatial Solver, Subtitles, Validation & Silent Render:**
    ```bash
    python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
    python .agents/skills/animator/scripts/build_subtitles.py projects/<slug>/words.json --blueprint projects/<slug>/animation_blueprint.json --format A --out projects/<slug>/subtitles_seed.json
    python .agents/skills/animator/scripts/validate_blueprint.py projects/<slug>/animation_blueprint.json --assets-dir projects/<slug>/assets
+   # For Format C (8-10m Long-Form), also run the v3.0 Format C validator:
+   python tools/validate_format_c.py projects/<slug>/animation_blueprint.json
    python .agents/skills/animator/scripts/render.py projects/<slug>/animation_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/silent.mp4 --events projects/<slug>/events.json
    ```
 7. **Stage 9 — Audio Mix & Loudness Mastering (`-14.0 LUFS / -1.0 dBTP`):**
