@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-animlib.py - motion, subject-targeted camera choreography, lip-sync sibling discovery,
+animlib.py - motion, subject-targeted camera choreography,
 FX, compositing, script-word alignment, and event-derivation primitives.
 """
 import bisect
@@ -21,7 +21,6 @@ CLASSES = [
     "DISINTEGRATE",
     "PATH_MOVE",
     "POSE_SEQUENCE",
-    "STEP_WALK",
     "PROP_REACT",
     "ROTATE_CENTER",
     "SWAY_BOTTOM",
@@ -33,7 +32,6 @@ ANIMATED_CLASSES = {
     "DISINTEGRATE",
     "PATH_MOVE",
     "POSE_SEQUENCE",
-    "STEP_WALK",
     "PROP_REACT",
     "ROTATE_CENTER",
     "SWAY_BOTTOM",
@@ -43,65 +41,6 @@ ENTER_STYLES = {"rise_up", "paper_unfold", "slide_in", "pop_scale", "drop_in"}
 DISINT_STYLES = {"shatter_fall", "collapse_fold", "scatter_out"}
 SURFACES_REFLECTIVE = {"water", "ice", "marble"}
 DISINT_SPREAD, DISINT_FALL = 0.8, 1.4
-
-EXPRESSION_SUFFIXES_16 = (
-    "neutral_listen",
-    "talk_open_mid",
-    "talk_open_wide",
-    "cute_sparkly",
-    "bloodshot_unhinged",
-    "tired_exhausted",
-    "angry_yell",
-    "side_eye_left",
-    "side_eye_right",
-    "shock_bug_eyed",
-    "smug_scheme",
-    "nervous_sweat",
-    "crying_devastated",
-    "confused_squint",
-    "greedy_starry",
-    "eyes_closed_blink",
-)
-
-
-def extract_char_prefix(sprite_id: str) -> str:
-    """Single source of truth for stripping expression suffixes from a character head sprite ID."""
-    if not sprite_id:
-        return ""
-    for st in sorted(EXPRESSION_SUFFIXES_16, key=len, reverse=True):
-        suf = "_" + st
-        if sprite_id.endswith(suf):
-            return sprite_id[:-len(suf)]
-    for suf in ("_open", "_wide", "_mid", "_closed", "_neutral", "_talk", "_blink", "_eyes_closed", "_shock", "_angry", "_smug", "_nervous", "_happy", "_sad"):
-        if sprite_id.endswith(suf):
-            return sprite_id[:-len(suf)]
-    return sprite_id.rsplit("_", 1)[0] if "_" in sprite_id else sprite_id
-
-
-def discover_head_siblings(sprite_id: str, all_sprites: dict) -> dict:
-    """Single source of truth for discovering neutral, mid, wide, and drawn blink head siblings."""
-    prefix = extract_char_prefix(sprite_id)
-    if not prefix:
-        return {}
-    out = {}
-    for cand in (f"{prefix}_neutral_listen", f"{prefix}_neutral", f"{prefix}_closed"):
-        if cand in all_sprites:
-            out["neutral"] = cand
-            break
-    for cand in (f"{prefix}_talk_open_mid", f"{prefix}_talk_mid", f"{prefix}_open", f"{prefix}_talk"):
-        if cand in all_sprites:
-            out["mid"] = cand
-            break
-    for cand in (f"{prefix}_talk_open_wide", f"{prefix}_talk_wide", f"{prefix}_wide"):
-        if cand in all_sprites:
-            out["wide"] = cand
-            break
-    for cand in (f"{prefix}_eyes_closed_blink", f"{prefix}_blink", f"{prefix}_eyes_closed"):
-        if cand in all_sprites:
-            out["blink"] = cand
-            break
-    return out
-
 
 def snap(t, fps):
     return round(t * fps) / fps
@@ -195,8 +134,8 @@ def normalize_camera(cam, dur):
 def resolve_camera_keys(keys, actors_map, sprites_meta, H, W=None):
     """
     Story-Driven Subject-Targeted Camera Choreography:
-    Resolves optional `focus_target` on any camera keyframe (e.g. "<actor_id>:mouth",
-    "<actor_id>:eyes", "<prop_id>:center", "<actor_id>:side") into exact normalized `pan: [x, y]`.
+    Resolves optional `focus_target` on any camera keyframe (e.g. "<actor_id>:head",
+    "<prop_id>:center", "<actor_id>:side") into exact normalized `pan: [x, y]`.
     """
     resolved = []
     for k in keys:
@@ -213,34 +152,12 @@ def resolve_camera_keys(keys, actors_map, sprites_meta, H, W=None):
                 sname = st.get("sprite_override") or a.get("sprite") or ((a.get("poses") or [{}])[0].get("sprite"))
                 sp_m = sprites_meta.get(sname, {}) if (sprites_meta and sname) else {}
                 wh = float(a.get("world_h") or sp_m.get("world_h") or 0.25) * float(st.get("scale", 1.0))
-                if a.get("role") == "character_head":
-                    raw_anc = st.get("anchor_override") or a.get("anchor")
-                    if raw_anc is not None and list(raw_anc) == [0.5, 0.92] and sp_m.get("chin_anchor"):
-                        raw_anc = None
-                    anc = raw_anc or sp_m.get("chin_anchor") or sp_m.get("anchor") or [0.5, 0.96]
-                else:
-                    anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
+                anc = st.get("anchor_override") or a.get("anchor") or sp_m.get("anchor") or [0.5, 1.0]
                 eff_wx, eff_wy = float(st["wx"]), float(st["wy"])
-                if a.get("role") == "character_head" and isinstance(a.get("attach_to"), dict):
-                    pid = a["attach_to"].get("id")
-                    if pid in actors_map:
-                        pa = actors_map[pid]
-                        pst = eval_actor(pa, t_k, actors_map, sprites_meta, H, W=W)
-                        psname = pst.get("sprite_override") or pa.get("sprite") or ((pa.get("poses") or [{}])[0].get("sprite"))
-                        psp_m = sprites_meta.get(psname, {}) if (sprites_meta and psname) else {}
-                        p_wh = float(pa.get("world_h") or psp_m.get("world_h") or 0.56) * float(pst.get("scale", 1.0))
-                        p_anc = pst.get("anchor_override") or pa.get("anchor") or psp_m.get("anchor") or [0.5, 1.0]
-                        nu, nv = psp_m.get("neck_uv") or [0.5, 0.08]
-                        eff_wx = float(pst["wx"])
-                        eff_wy = float(pst["wy"]) - float(p_anc[1]) * p_wh + float(nv) * p_wh
                 top_y = eff_wy - float(anc[1]) * wh
                 tx = eff_wx
-                if region == "mouth":
-                    ty = top_y + wh * 0.76
-                elif region in ("eyes", "face"):
-                    ty = top_y + wh * 0.44
-                elif region == "head":
-                    ty = top_y + wh * (0.50 if a.get("role") == "character_head" else 0.14)
+                if region == "head":
+                    ty = top_y + wh * 0.14
                 elif region == "left":
                     tx -= wh * 0.25
                     ty = top_y + wh * 0.48
@@ -252,11 +169,6 @@ def resolve_camera_keys(keys, actors_map, sprites_meta, H, W=None):
                     ty = top_y + wh * 0.45
                 else:
                     ty = top_y + wh * 0.50
-                if a.get("role") == "character_head":
-                    z_k = max(1.0, float(kc.get("zoom", 1.0)))
-                    max_ty_no_chop = top_y + 0.44 / z_k
-                    if ty > max_ty_no_chop:
-                        ty = max_ty_no_chop
                 eff_layer = st.get("cam_layer_override")
                 if eff_layer is None:
                     eff_layer = int(a.get("layer", 1))
@@ -906,30 +818,6 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
                 s_pop = math.sin(math.pi * (tau / 0.10))
                 st["sx"] = 1.0 + 0.05 * s_pop
                 st["sy"] = 1.0 - 0.04 * s_pop
-    elif cls == "STEP_WALK":
-        p0, p1 = a.get("p0"), a.get("p1")
-        walk_sprites = a.get("walk_sprites") or ([a["sprite"]] if a.get("sprite") else [])
-        if p0 and p1:
-            t0, t1 = float(a.get("t0", 0.0)), float(a.get("t1", 1.0))
-            u = c01((t - t0) / max(t1 - t0, 1e-6))
-            e = EASES.get(a.get("ease", "linear"), ease_linear)(u)
-            st["wx"], st["wy"] = _bez(p0, a.get("ctrl"), p1, e)
-            st["scale"] = lerp(a.get("s0", st["scale"]), a.get("s1", st["scale"]), e)
-            st["moving"] = 0 < u < 1
-            dist = max(1e-4, _bez_len(p0, a.get("ctrl"), p1)) * e
-            stride = max(1e-4, float(a.get("stride", 0.08)))
-            if walk_sprites:
-                chosen = walk_sprites[int((dist / stride) * len(walk_sprites)) % len(walk_sprites)] if st["moving"] else (a.get("idle_sprite") or (walk_sprites[-1] if u >= 1 else walk_sprites[0]))
-                st["sprite_override"] = chosen
-                spr = sprites.get(chosen, spr)
-            if st["moving"]:
-                st["yoff"] = -abs(math.sin(math.pi * (dist / max(stride * 0.5, 1e-4)))) * float(a.get("hop_px", 5.5)) * px
-            nx, _ = _bez(p0, a.get("ctrl"), p1, min(1.0, e + 0.01)) if e < 0.99 else (st["wx"], st["wy"])
-            dx = (nx - st["wx"]) if e < 0.99 else (st["wx"] - _bez(p0, a.get("ctrl"), p1, max(0.0, e - 0.01))[0])
-            if abs(dx) > 1e-5 and spr.get("facing") in ("left", "right"):
-                st["flip"] = (dx < 0) == (spr["facing"] == "right")
-            if a.get("exit_after") and u >= 1:
-                st["visible"] = False
     elif cls == "PROP_REACT":
         rstyle = a.get("react_style", "bob")
         trig = float(a.get("trigger_at", a.get("enter_at", 0.0)))
@@ -1090,25 +978,9 @@ def eval_actor(a, t, actors, sprites, H, W=None, _visited=None):
             vis.add(att["id"])
             parent_actor = actors[att["id"]]
             ps = eval_actor(parent_actor, t, actors, sprites, H, W=W, _visited=vis)
-            p_sname = ps.get("sprite_override") or parent_actor.get("sprite") or ((parent_actor.get("poses") or [{}])[0].get("sprite"))
-            p_meta = sprites.get(p_sname, {}) if p_sname else {}
-            use_neck = (att.get("use_neck_uv") or (a.get("role") == "character_head" and "offset" not in att)) and "neck_uv" in p_meta
-            if use_neck:
-                nx, ny = p_meta["neck_uv"]
-                p_wh = float(parent_actor.get("world_h") or p_meta.get("world_h") or 0.40)
-                p_sz = p_meta.get("size")
-                p_asp = float(p_meta.get("aspect") or ((p_sz[0] / max(float(p_sz[1]), 1.0)) if (isinstance(p_sz, (list, tuple)) and len(p_sz) == 2) else 0.75))
-                p_anc = parent_actor.get("anchor") or p_meta.get("anchor") or [0.5, 1.0]
-                canvas_asp = (H / float(W)) if (W and H) else (1920.0 / 1080.0)
-                base_ox = (float(nx) - float(p_anc[0])) * p_wh * p_asp * canvas_asp
-                pad_oy = float(att.get("neck_pad_frac", 0.0)) * p_wh
-                base_oy = (float(ny) - float(p_anc[1])) * p_wh + pad_oy
-                ox = (-base_ox if ps["flip"] else base_ox) * ps["scale"] * ps["sx"]
-                oy = base_oy * ps["scale"] * ps["sy"]
-            else:
-                off = att.get("offset", [0.0, 0.0])
-                ox = (-float(off[0]) if ps["flip"] else float(off[0])) * ps["scale"] * ps["sx"]
-                oy = float(off[1]) * ps["scale"] * ps["sy"]
+            off = att.get("offset", [0.0, 0.0])
+            ox = (-float(off[0]) if ps["flip"] else float(off[0])) * ps["scale"] * ps["sx"]
+            oy = float(off[1]) * ps["scale"] * ps["sy"]
             if att.get("inherit_angle", True) and abs(ps["angle"]) > 0.01:
                 rad = math.radians(ps["angle"])
                 ca, sa = math.cos(rad), math.sin(rad)
@@ -1584,12 +1456,12 @@ def derive_events(bp):
                 if cls == "PROP_REACT" and a.get("react_style") in ("beat_pop", "shake", "slide_in"):
                     add(v0 + float(a.get("trigger_at", a.get("enter_at", 0.0))), "prop_react", a["id"],
                         wx=a.get("wx", 0.5), wy=a.get("wy", 0.5), intensity=2, note=a.get("react_style"))
-            elif cls in ("PATH_MOVE", "STEP_WALK") and a.get("p0") and a.get("p1"):
+            elif cls == "PATH_MOVE" and a.get("p0") and a.get("p1"):
                 t0_m, t1_m = float(a.get("t0", 0.0)), float(a.get("t1", max(0.5, dur_s)))
                 add(v0 + t0_m, "prop_move", a["id"], wx=a["p0"][0], wy=a["p0"][1],
                     scale=round(a.get("s0", a.get("scale", 1)) * wh, 3), wx1=a["p1"][0], wy1=a["p1"][1],
                     scale1=round(a.get("s1", a.get("scale", 1)) * wh, 3),
-                    intensity=1 if cls == "STEP_WALK" else 2,
+                    intensity=2,
                     duration=round(t1_m - t0_m, 3), note=cls)
             elif cls == "DISINTEGRATE":
                 s_at = float(a.get("start_at", 0.0))
