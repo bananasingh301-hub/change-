@@ -324,7 +324,7 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str) -> dict:
                     is_crop = True
                     cropped_cutouts.append(sid)
                     tag += " [CROP_BOT]"
-                if "phone" in sid.lower() or "w2h" in sid.lower():
+                if bool(((bp.get("assets") or {}).get("sprites") or {}).get(sid, {}).get("is_phone_hand")):
                     sb = detect_phone_screen_box(fp)
                     if sb is not None:
                         phone_boxes[sid] = sb

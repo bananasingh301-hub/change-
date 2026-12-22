@@ -130,15 +130,7 @@ def _extract_hero_clip_meta(scene: dict) -> list[dict]:
                     item = val if isinstance(val, dict) else {"enabled": True, "path": val} if isinstance(val, str) else {"enabled": True}
                     if item not in found:
                         found.append(item)
-        for a in panel.get("actors") or []:
-            if not isinstance(a, dict):
-                continue
-            for key in ("hero_clip", "video_clip"):
-                val = a.get(key)
-                if val:
-                    found.append(val if isinstance(val, dict) else {"enabled": True, "path": val} if isinstance(val, str) else {"enabled": True})
-            if str(a.get("kind") or "").lower() == "video_clip":
-                found.append(a)
+        # hero_clip/video_clip is scene/panel-level only (render.py ignores actor-level clips)
     return found
 
 
@@ -1121,6 +1113,11 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
                 model = str(cm.get("model") or "").strip()
                 if model and "omni 1.2 flash" not in model.lower():
                     err(sid, f"hero video clip model '{model}' violates 'Omni 1.2 Flash' lock")
+                cpath = cm.get("path") or cm.get("file")
+                if assets_dir and isinstance(cpath, str) and cpath:
+                    full_cp = cpath if os.path.isabs(cpath) else os.path.join(assets_dir, cpath)
+                    if not os.path.isfile(full_cp):
+                        err(sid, f"hero video clip file not found: '{cpath}'")
 
         rich_beat = _has_rich_animated_beat(s)
         if solo > ceiling + 1e-6:
