@@ -961,6 +961,113 @@ class TestPipelineSmoke(unittest.TestCase):
             has_hero_red = bool(((cutouts_img[:, :, 0] > 180) & (cutouts_img[:, :, 1] < 90) & (cutouts_img[:, :, 2] < 90)).any())
             self.assertTrue(has_hero_red, "Baked-head W2C character must be included in qc_cutouts.png")
 
+    def test_v3_phone_hand_qc_comic_fx_and_hero_clip_resolution(self):
+        import asset_qc
+        import motion_cards
+        import validate_blueprint
+
+        # 1. asset_qc detects is_phone_hand and phone_ui target sprites, skips substring false positives,
+        #    and does not drop thumbnails when assets.sprites holds non-dict metadata.
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            assets_dir = td_p / "assets"
+            keyed_dir = assets_dir / "keyed"
+            out_dir = td_p / "qc_out"
+            keyed_dir.mkdir(parents=True, exist_ok=True)
+
+            def _write_phone(path: Path):
+                im = Image.new("RGBA", (200, 360), (0, 0, 0, 0))
+                from PIL import ImageDraw
+                d = ImageDraw.Draw(im)
+                d.rectangle([40, 40, 160, 300], fill=(15, 15, 15, 255))
+                d.rectangle([52, 60, 148, 280], fill=(250, 250, 250, 255))
+                im.save(path)
+
+            for nm in ("phone_booth_prop.png", "hand_device.png", "ui_target_no_flag.png", "bad_meta.png"):
+                _write_phone(keyed_dir / nm)
+
+            bp = {
+                "assets": {
+                    "plates": {},
+                    "sprites": {
+                        "phone_booth_prop": {"path": "keyed/phone_booth_prop.png"},
+                        "hand_device": {"path": "keyed/hand_device.png", "is_phone_hand": True},
+                        "ui_target_no_flag": {"path": "keyed/ui_target_no_flag.png"},
+                        "bad_meta": "keyed/bad_meta.png",
+                    },
+                },
+                "scenes": [{
+                    "id": "s1", "start": 0.0, "end": 2.0,
+                    "split_screen": {
+                        "top": {"actors": [{"id": "a1", "sprite": "ui_target_no_flag"}]},
+                        "bottom": {"actors": []},
+                    },
+                    "cards": [{"kind": "phone_ui", "fit_to_actor": "a1", "at": 0.0, "dur": 2.0}],
+                }],
+            }
+            bp_path = td_p / "bp.json"
+            bp_path.write_text(json.dumps(bp), encoding="utf-8")
+            rep = asset_qc.build_qc_sheets(str(bp_path), str(assets_dir), str(out_dir))
+            self.assertEqual(sorted(rep["phone_screen_boxes"].keys()), ["hand_device", "ui_target_no_flag"])
+            qc_im = np.array(Image.open(rep["qc_cutouts"]).convert("RGB"))
+            # bad_meta is the 4th cutout (index 3) — verify its bright white phone screen pixels were rendered
+            cell3 = qc_im[46 + 30:46 + 370, 3 * 360 + 10:4 * 360 - 10]
+            self.assertGreater(int((cell3.min(axis=2) > 240).sum()), 1000)
+
+        # 2. validate_blueprint resolves hero_clip bucket IDs matching render.py and rejects missing/actor-only clips
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            assets_dir = td_p / "assets"
+            assets_dir.mkdir(parents=True, exist_ok=True)
+            (assets_dir / "hero1.mp4").write_bytes(b"fake")
+            _write_rgb_png(assets_dir / "bg.png", np.full((180, 320, 3), [20, 40, 60], dtype=np.uint8))
+            _write_png(assets_dir / "sp.png", np.full((100, 50, 4), [255, 0, 0, 255], dtype=np.uint8))
+
+            base = {
+                "meta": {"format": "A", "size": [1080, 1920], "fps": 30, "runtime_s": 3.5},
+                "assets": {
+                    "plates": {"p1": {"path": "bg.png", "ground_y": 0.85}},
+                    "sprites": {"s": {"path": "sp.png", "world_h": 0.4, "anchor": [0.5, 1.0]}},
+                    "video_clips": {"hero1": {"path": "hero1.mp4"}, "hero_miss": {"path": "missing.mp4"}},
+                },
+                "subtitles": [],
+            }
+
+            def _clip_errs(scene_obj, adir=str(assets_dir)):
+                errs, _, stats = validate_blueprint.lint({**base, "scenes": [scene_obj]}, assets_dir=adir, allow_short_runtime=True)
+                return [e for e in errs if "hero video clip" in e.lower()], stats.get("hero_clips")
+
+            self.assertEqual(_clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": "hero1"}), ([], 1))
+            self.assertEqual(_clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {"path": "hero1"}}), ([], 1))
+            e_miss, _ = _clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {"id": "hero_miss"}})
+            self.assertEqual(e_miss, ["[s1] hero video clip file not found: 'missing.mp4'"])
+            e_file, _ = _clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {"file": "nope.mp4"}})
+            self.assertEqual(e_file, ["[s1] hero video clip file not found: 'nope.mp4'"])
+            self.assertEqual(_clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {"path": "nope.mp4"}}, adir=None), ([], 1))
+            e_act, n_act = _clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "actors": [
+                {"id": "a", "class": "STATIC_WORLD", "sprite": "s", "wx": 0.3, "wy": 0.85, "hero_clip": {"path": "nope.mp4"}},
+                {"id": "b", "class": "STATIC_WORLD", "sprite": "s", "wx": 0.7, "wy": 0.85, "kind": "video_clip", "video_clip": "nope2.mp4"},
+            ]})
+            self.assertEqual(n_act, 0)
+            self.assertFalse(any("file not found" in e.lower() for e in e_act))
+            self.assertTrue(any("cold open lacks immediate kinetic motion" in e.lower() for e in e_act))
+            self.assertEqual(validate_blueprint._extract_hero_clip_meta({
+                "id": "s_sp",
+                "split_screen": {
+                    "top": {"plate": "p1", "actors": [{"id": "a", "hero_clip": "nope.mp4"}, {"id": "b", "kind": "video_clip"}]},
+                    "bottom": {"plate": "p1"},
+                },
+            }), [])
+
+        # 3. motion_cards.draw_comic_fx treats anchor[1]=1.0 baked-head characters as full-body (is_head=False)
+        actors_map = {"hero": {"id": "hero", "class": "STATIC_WORLD", "sprite": "hero_sp", "wx": 0.5, "wy": 0.8, "world_h": 0.45, "anchor": [0.5, 1.0], "layer": 2}}
+        canvas = np.zeros((360, 640, 3), dtype=np.uint8)
+        fx = {"kind": "comic_fx", "effect": "sweat_drops", "attach_to": {"id": "hero"}, "start": 0.0, "end": 2.0}
+        motion_cards.draw_comic_fx(canvas, fx, 0.5, actors_map, {"hero_sp": {"world_h": 0.45, "anchor": [0.5, 1.0]}}, (1.0, 0.5, 0.5), 640, 360)
+        ys, _ = np.where(canvas.max(axis=2) > 0)
+        self.assertGreater(ys.size, 50)
+        self.assertAlmostEqual(float(ys.mean()), (0.8 - 0.08) * 360.0, delta=15.0)
+
 
 if __name__ == "__main__":
     unittest.main()

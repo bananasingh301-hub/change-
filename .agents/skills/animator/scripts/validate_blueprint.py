@@ -134,6 +134,29 @@ def _extract_hero_clip_meta(scene: dict) -> list[dict]:
     return found
 
 
+def _resolve_hero_clip_path(cm: dict, bp: dict) -> str | None:
+    """Resolve hero_clip/video_clip file path using the same bucket lookup as render.py."""
+    assets = bp.get("assets") if isinstance(bp.get("assets"), dict) else {}
+    rel = cm.get("path") or cm.get("file")
+    if not rel:
+        clip_id = cm.get("id") or cm.get("clip")
+        if clip_id:
+            for bucket in ("video_clips", "hero_clips", "clips"):
+                bdict = assets.get(bucket)
+                if isinstance(bdict, dict) and clip_id in bdict:
+                    entry = bdict[clip_id]
+                    rel = entry.get("path") if isinstance(entry, dict) else entry
+                    break
+    if isinstance(rel, str):
+        for bucket in ("video_clips", "hero_clips", "clips"):
+            bdict = assets.get(bucket)
+            if isinstance(bdict, dict) and rel in bdict:
+                entry = bdict[rel]
+                rel = entry.get("path") if isinstance(entry, dict) else entry
+                break
+    return rel if isinstance(rel, str) and rel else None
+
+
 def _is_hero_clip_scene(scene: dict) -> bool:
     return bool(_extract_hero_clip_meta(scene))
 
@@ -1113,8 +1136,8 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
                 model = str(cm.get("model") or "").strip()
                 if model and "omni 1.2 flash" not in model.lower():
                     err(sid, f"hero video clip model '{model}' violates 'Omni 1.2 Flash' lock")
-                cpath = cm.get("path") or cm.get("file")
-                if assets_dir and isinstance(cpath, str) and cpath:
+                cpath = _resolve_hero_clip_path(cm, bp)
+                if assets_dir and cpath:
                     full_cp = cpath if os.path.isabs(cpath) else os.path.join(assets_dir, cpath)
                     if not os.path.isfile(full_cp):
                         err(sid, f"hero video clip file not found: '{cpath}'")

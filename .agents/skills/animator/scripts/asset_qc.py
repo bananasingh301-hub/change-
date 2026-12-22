@@ -226,6 +226,35 @@ def _paste_fit(canvas: Image.Image, img: Image.Image, box: tuple[int, int, int, 
     return (px, py, nw, nh)
 
 
+def _collect_phone_ui_sprite_ids(bp: dict) -> set[str]:
+    """Collect sprite IDs targeted by phone_ui cards across scenes and split_screen panels (matches render.py)."""
+    phone_ids: set[str] = set()
+
+    def _scan_panel(p: dict, scene_cards: list | None = None):
+        actors = p.get("actors") or []
+        by_id = {a.get("id"): a for a in actors if isinstance(a, dict) and a.get("id")}
+        for c in list(p.get("cards") or []) + list(scene_cards or []):
+            if isinstance(c, dict) and c.get("kind") == "phone_ui":
+                tid = c.get("fit_to_actor") or ((c.get("attach_to") or {}).get("id") if isinstance(c.get("attach_to"), dict) else None)
+                if tid and tid in by_id and by_id[tid].get("sprite"):
+                    phone_ids.add(by_id[tid]["sprite"])
+
+    for s in (bp.get("scenes") or []):
+        if not isinstance(s, dict):
+            continue
+        _scan_panel(s)
+        ss = s.get("split_screen")
+        if isinstance(ss, dict):
+            sc_cards = s.get("cards") or []
+            for k in ("top", "bottom", "left", "right"):
+                if isinstance(ss.get(k), dict):
+                    _scan_panel(ss[k], scene_cards=sc_cards)
+            for p_item in (ss.get("panels") or []):
+                if isinstance(p_item, dict):
+                    _scan_panel(p_item, scene_cards=sc_cards)
+    return phone_ids
+
+
 def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str) -> dict:
     """Build the 2 mandatory v3.0 Stage 7.5 PNG verification sheets: qc_plates.png & qc_cutouts.png."""
     os.makedirs(out_dir, exist_ok=True)
@@ -299,6 +328,10 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str) -> dict:
     p_cutouts = None
     cropped_cutouts = []
     phone_boxes = {}
+    sprites_map = (bp.get("assets") or {}).get("sprites")
+    if not isinstance(sprites_map, dict):
+        sprites_map = {}
+    phone_ids = _collect_phone_ui_sprite_ids(bp)
     if cutout_entries:
         cols_k = min(4, len(cutout_entries))
         rows_k = int(math.ceil(len(cutout_entries) / float(cols_k)))
@@ -324,7 +357,8 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str) -> dict:
                     is_crop = True
                     cropped_cutouts.append(sid)
                     tag += " [CROP_BOT]"
-                if bool(((bp.get("assets") or {}).get("sprites") or {}).get(sid, {}).get("is_phone_hand")):
+                sp_meta = sprites_map.get(sid)
+                if sid in phone_ids or (isinstance(sp_meta, dict) and bool(sp_meta.get("is_phone_hand"))):
                     sb = detect_phone_screen_box(fp)
                     if sb is not None:
                         phone_boxes[sid] = sb
