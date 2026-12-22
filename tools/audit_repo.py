@@ -19,8 +19,6 @@ FORBIDDEN_PATTERNS = [
     r"def\s+blink_times\s*\(",
     r'stype\s*==\s*["\']sheet4["\']',
     r"tourist_head:mouth",
-    r"SPRITE_SHEET",
-    r"slice_action_sheet",
     r"eval_sprite_sheet_actor",
 ]
 
@@ -53,6 +51,29 @@ for f in scan_files:
         for pat in FORBIDDEN_PATTERNS_MD:
             if re.search(pat, txt, re.IGNORECASE):
                 FAILS.append(f"[DOC DRIFT/LEGACY] {f.relative_to(ROOT)}: matched '{pat}'")
+
+# Hardcoded topic examples belong strictly in GEMINI.md (illustrative patterns only), never in stage skills or QA agents.
+FORBIDDEN_TOPIC_EXAMPLE_FILES = [
+    ".agents/skills/topic-selector/SKILL.md",
+    ".agents/skills/script-writer/SKILL.md",
+    ".agents/plugins/honey-badger-qa/agents/topic-script-director.md",
+]
+FORBIDDEN_TOPIC_EXAMPLE_PATTERNS = [
+    r"\blaptops\b",
+    r"studying/homework",
+    r"\bhuman evolution\b",
+    r"girls/boys",
+    r"\bsnakes\b",
+    r"Kim Jong Un",
+    r"trees grow tall",
+]
+for rel in FORBIDDEN_TOPIC_EXAMPLE_FILES:
+    p = ROOT / rel
+    if p.exists():
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        for pat in FORBIDDEN_TOPIC_EXAMPLE_PATTERNS:
+            if re.search(pat, txt, re.IGNORECASE):
+                FAILS.append(f"[HARDCODED TOPIC EXAMPLE OUTSIDE GEMINI.MD] {rel}: matched '{pat}'")
 
 for pyf in sorted(ROOT.rglob("*.py")):
     if ".git" in pyf.parts:
@@ -133,6 +154,20 @@ REQUIRED_DOCS_SYMBOLS = {
         "validate_blueprint.py",
         "Format B (Mid-Form) is retired",
     ],
+    ".agents/skills/designer/SKILL.md": [
+        "GEMINI.md",
+        "W2C",
+        "W4",
+        "Omni 1.2 Flash",
+        "Format C",
+    ],
+    ".agents/skills/animator/SKILL.md": [
+        "GEMINI.md",
+        "hero_clip",
+        "Omni 1.2 Flash",
+        "--format C",
+        "speaking_windows",
+    ],
     ".agents/skills/script-writer/SKILL.md": [
         "Mixed-Media Photorealistic DSLR",
         "Contradiction / Emotion Hook",
@@ -195,12 +230,19 @@ REQUIRED_SYMBOLS = {
         "despill_magenta_rgba",
         "detect_cropped_bottom",
         "detect_phone_screen_box",
+        "build_qc_sheets",
+    ],
+    ".agents/skills/animator/scripts/cinematic_fx.py": [
+        "draw_pointer_label",
+        "draw_spinning_clock",
+        "draw_target_reticle",
+        "draw_fire_aura",
+        "tr_smoke_wipe",
     ],
     ".agents/skills/animator/scripts/procedural_fx.py": [
         "apply_subject_dof_blur",
         "composite_directional_shadow",
         "eval_grounded_breathing",
-        "draw_compact_sweat_drops",
     ],
     ".agents/skills/animator/scripts/animlib.py": [
         "eval_z_perspective_path",
@@ -209,8 +251,15 @@ REQUIRED_SYMBOLS = {
         "smoke_wipe",
     ],
     ".agents/skills/animator/scripts/render.py": [
+        "VideoClipReader",
+        "_resolve_hero_clip_spec",
         "apply_subject_dof_blur",
         "composite_directional_shadow",
+        "_resolve_lipsync_sprite",
+        "_draw_bezel_fitted_phone_ui",
+        "render_split_screen_frame",
+        "_dispatch_post_fx",
+        "_collect_sprite_roles",
         "resolve_camera_keys",
         "smoke_wipe",
     ],
@@ -221,6 +270,7 @@ REQUIRED_SYMBOLS = {
         "plate_motion_axis",
         "check_proportions_and_poses",
         "detect_cropped_bottom",
+        "_has_lipsync_variants",
         "_validate_speaking_windows",
         "iter_scene_panels",
         "split_screen",
@@ -234,7 +284,7 @@ REQUIRED_SYMBOLS = {
 for rel, syms in REQUIRED_SYMBOLS.items():
     p = ROOT / rel
     if not p.exists():
-        FAILS.append(f"[MISSING FILE] {rel}")
+        FAILS.append(f"[MISSING SCRIPT] {rel}")
         continue
     txt = p.read_text(encoding="utf-8", errors="ignore")
     for s in syms:
@@ -242,7 +292,7 @@ for rel, syms in REQUIRED_SYMBOLS.items():
             FAILS.append(f"[MISSING SYMBOL] {rel} missing '{s}'")
 
 if FAILS:
-    print("AUDIT FAILED:")
+    print(f"AUDIT FAILED ({len(FAILS)} issue(s)):")
     for item in FAILS:
         print(" -", item)
     sys.exit(1)

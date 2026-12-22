@@ -1,21 +1,21 @@
 ---
 name: designer
-description: Prompt templates and scene-blueprint staging for photorealistic DSLR worlds (standard, X_LATERAL, Z_PERSPECTIVE, TOP_DOWN, OTS_BACK_OF_HEAD, CUTAWAY_CROSS_SECTION), 3-plane foreground occluders (W3), auto character DoF blur, baked-head full-character cutouts (W2C Pose 0 + Pose-0-locked POSE_SEQUENCE variants, zero headless bodies or 4x4 head sheets), 3s hero video clips (360p, 1 take only, Omni 1.2 Flash) for complex actions, foreground hand-held/pointing cutouts (W2H), native 2-way split_screen staging, optional 0-5 diegetic UI/bubbles, and strict 0-2 focal prop cap. Defers all numeric/pacing rules to GEMINI.md.
+description: Prompt templates and scene-blueprint staging for Format A (Shorts) and Format C (8-10m Long-Form; Format B retired) photorealistic DSLR worlds (W1), baked-head W2C characters, foreground hands (W2H), focal props (W2P), opt-in occluders (W3), and scene-level 3s Omni 1.2 Flash hero video clips (W4). Defers all numeric thresholds, pacing ceilings, and reuse caps to GEMINI.md.
 ---
-# Designer (Prompt Templates & Staging)
+# Designer (Prompt Templates & Staging — v3.0)
 
-Turns `script.txt` and `words.json` into `scene_blueprint.json` and `prompts.json`, obeying `GEMINI.md` (Single Source of Truth).
+Turns `script.txt` and `words.json` into `scene_blueprint.json` and `prompts.json` for **Format A (9:16)** and **Format C (16:9)** strictly following **`GEMINI.md` (Single Source of Truth)** and `docs/FORMAT_C_SPEC.md`. Do not duplicate or override numeric limits here.
 
-## Staging Rules (Quick Summary)
-- **World (Layer 0) & Camera-Angle Variety:** Photorealistic DSLR real-world photographs (`1.3x–1.5x` oversized headroom). Break flat eye-level staging by mixing **`TOP_DOWN`**, **`OTS_BACK_OF_HEAD`**, **`CUTAWAY_CROSS_SECTION`**, **`low_angle`**, **`side_profile`**, and **`split_screen`** (2-way phone calls / parallel events). Use `plate_blur: "auto"`.
-- **3-Plane Depth (`W3` Foreground Occluders — Opt-In):** Stage desks, ferns, car hoods, window frames, or blurred OTS shoulders on `layer: 3` only where natural framing helps—never place low horizontal black bars across Frame 0 or slicing off character feet/paws.
-- **0–2 World-Native Focal Props, Species Anatomy + Optional 0–5 Diegetic UI/Bubbles + Grounded VFX:** Max 2 world-native physical inanimate props per scene (zero stock-feeling dropped-in objects), and specify accurate real-world species/caste anatomy in `prompts.json`. Use **0–5 optional flat diegetic cards/bubbles** (`phone_ui`, `calendar_flip`, `calendar_grid`, `comic_bubble`, `doc_card`) ONLY when story-justified, and **max 1 text overlay per scene** (card OR `pointer_label`, never both on top of subtitles). Use `pointer_label`, `spinning_clock`, `target_reticle`, `smoke_plume` (with `attach_to`), and `smoke_wipe`; restrict `fire_aura` strictly to literal fire/heat/explosion/radiation scenes.
-- **Kinetic Cold Open & Pacing:** Start `s01` mid-action at `0.00s` (active motion or immediate camera reveal within `0.0–0.5s`). Standard scenes `<= 2.0s`; allow **`2.0–3.5s` holds on rich animated beats** (rolling bank balance, icon thought-cloud build, Z-axis car drive, 3s hero video clips, `split_screen` call, prop stack).
-- **Baked-Head Complete Characters + Hybrid Motion + Foreground Hands (`W2H`):**
-  - **Zero Headless Bodies / Zero `4x4` Head Sheets:** Generate complete head-to-toe characters (`W2C`) with their flat 2D cartoon head cleanly welded onto the photorealistic DSLR body directly by the image model. Chain all expression, talking, and action variants to Pose 0 via `reference_image` for `POSE_SEQUENCE` swaps and `speaking_windows` lip-sync.
-  - **Cutout Motion + 3s Hero Video Clips:** Use `PATH_MOVE` slides (grounded on the walkable floor with perspective scaling and crisp contact shadows) and Pose-0-locked `POSE_SEQUENCE` swaps as the default 0-video-credit motion layer; reserve **3-second video clips (`360p`, `1 take` only, `Omni 1.2 Flash`)** for complex hero actions or multi-actor physical contact.
-  - Real **foreground hand-held/pointing cutouts (`W2H`)** for smartphone UI (auto-fitted inside bezel), holding physical documents/items, or pointing arms over `Z_PERSPECTIVE` roads. Always pin cropped wrist/arm edges flush to the frame border, never duplicate an item the hand already holds, and never cover `> 30%` of a live character behind it.
-- **Procedural 2D Axis Lock (`plate_motion_axis`):** `X_LATERAL` (90° broadside road + side-profile vehicle) vs. `Z_PERSPECTIVE` (vanishing-point road + front/rear/3-4 vehicle scaling along Z).
+## Staging Rules (Defer Exact Caps to `GEMINI.md`)
+- **World (Layer 0) & Camera Angles:** Photorealistic DSLR photographs (`1.3x–1.5x` headroom) with `plate_blur: "auto"`. Mix `TOP_DOWN`, `OTS_BACK_OF_HEAD`, `CUTAWAY_CROSS_SECTION`, `low_angle`, `side_profile`, and native 2-way `split_screen`. In **Format C**, enforce the hard cap of **max 3 uses per DSLR location/plate** across the entire video.
+- **3-Plane Depth (`W3` Foreground Occluders — Opt-In Only):** Stage on `layer: 3` only when the shot action needs natural foreground depth — never place low horizontal black bars across Frame 0 or slicing off character feet/paws.
+- **Props, UI & Grounded VFX:** Obey `GEMINI.md` prop cap (0–2 world-native props/scene), accurate species/caste anatomy, max 1 text overlay/scene, and grounded physical VFX (`pointer_label`, `spinning_clock`, `target_reticle`, `smoke_plume` with `attach_to`, `smoke_wipe`; `fire_aura` strictly for literal fire/heat/explosion/radiation).
+- **Kinetic Cold Open & Format Pacing:** Start `s01` mid-action at `0.00s` and follow the active format's pacing ceilings in `GEMINI.md` Section 3 (Format A vs. Format C).
+- **Baked-Head Complete Characters (`W2C`) + Hybrid Motion + `W4` Hero Clips:**
+  - Generate complete head-to-toe characters (`W2C`) with flat 2D cartoon heads baked onto photorealistic DSLR bodies; chain Pose-0-locked expression/talking/action variants via `reference_image` for `POSE_SEQUENCE` and `speaking_windows`.
+  - Default motion uses grounded `PATH_MOVE` slides (locked to `plate_motion_axis`: `X_LATERAL` vs. `Z_PERSPECTIVE`) and `POSE_SEQUENCE` swaps.
+  - Stage **scene-level 3-second hero video clips (`360p`, `1 take` only, `Omni 1.2 Flash`)** for complex hero actions (and **at least 1 per minute** spaced evenly across **Format C**).
+  - Edge-anchor `W2H` hands flush to the frame border, enforce Single-Object Ownership, and never mix macro `W2H` hands with wide-shot characters.
 
 ## Positive Prompt Templates (Chroma-Safe `#FF00FF`)
 
@@ -38,7 +38,10 @@ Turns `script.txt` and `words.json` into `scene_blueprint.json` and `prompts.jso
 ### W2P — Focal Prop / Vehicle (Max 0–2 Per Scene)
 `Solid flat uniform neon magenta (#FF00FF) background edge to edge. Crisp photorealistic cutout of [isolated vehicle in strict side profile for X_LATERAL OR front/rear/3-4 view for Z_PERSPECTIVE, OR essential story prop], unobstructed silhouette, zero pink/violet colors, zero readable text.`
 
-### W3 — Layer 3 Foreground Occluder (3-Plane Depth)
+### W3 — Layer 3 Foreground Occluder (Opt-In 3-Plane Depth)
 `Solid flat uniform neon magenta (#FF00FF) background edge to edge. Crisp photorealistic foreground cutout of [wooden desk / jungle fern leaves / car hood / balcony railing / blurred OTS shoulder silhouette] positioned cleanly along the lower or side frame edge, zero pink/violet colors.`
+
+### W4 — 3-Second Hero Video Clip (`Omni 1.2 Flash`, `360p`, `1 take` only)
+`3-second continuous live-action DSLR video clip ([9:16 OR 16:9], 360p, Omni 1.2 Flash, 1 take). Photorealistic [exact real-world environment and lighting] where [exact subject/hybrid character matching W2C outfit and flat 2D cartoon head] performs [single clear high-impact continuous physical action from 0s to 3s], dynamic handheld/tracking camera motion, crisp natural lighting, zero readable text, zero watermarks.`
 
 Output the 1-line-per-scene shot list and pass to `@shot-list-gatekeeper` for `VERDICT: APPROVED`.
