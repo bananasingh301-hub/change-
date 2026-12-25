@@ -1028,7 +1028,10 @@ class TestPipelineSmoke(unittest.TestCase):
                 "assets": {
                     "plates": {"p1": {"path": "bg.png", "ground_y": 0.85}},
                     "sprites": {"s": {"path": "sp.png", "world_h": 0.4, "anchor": [0.5, 1.0]}},
-                    "video_clips": {"hero1": {"path": "hero1.mp4"}, "hero_miss": {"path": "missing.mp4"}},
+                    "video_clips": {
+                        "hero1": {"path": "hero1.mp4", "resolution": "360p", "takes": 1, "model": "Omni 1.2 Flash"},
+                        "hero_miss": {"path": "missing.mp4", "resolution": "360p", "takes": 1, "model": "Omni 1.2 Flash"},
+                    },
                 },
                 "subtitles": [],
             }
@@ -1037,13 +1040,25 @@ class TestPipelineSmoke(unittest.TestCase):
                 errs, _, stats = validate_blueprint.lint({**base, "scenes": [scene_obj]}, assets_dir=adir, allow_short_runtime=True)
                 return [e for e in errs if "hero video clip" in e.lower()], stats.get("hero_clips")
 
+            # Passing fixtures with required resolution/takes/model locks
             self.assertEqual(_clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": "hero1"}), ([], 1))
-            self.assertEqual(_clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {"path": "hero1"}}), ([], 1))
+            self.assertEqual(_clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {
+                "path": "hero1", "resolution": "360p", "takes": 1, "model": "Omni 1.2 Flash",
+            }}), ([], 1))
+            # Regression: omitting resolution/takes/model must produce validation errors
+            e_locks, _ = _clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {"path": "hero1.mp4"}})
+            self.assertTrue(any("missing required resolution" in e.lower() for e in e_locks), e_locks)
+            self.assertTrue(any("missing required takes" in e.lower() for e in e_locks), e_locks)
+            self.assertTrue(any("missing required model" in e.lower() for e in e_locks), e_locks)
             e_miss, _ = _clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {"id": "hero_miss"}})
             self.assertEqual(e_miss, ["[s1] hero video clip file not found: 'missing.mp4'"])
-            e_file, _ = _clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {"file": "nope.mp4"}})
+            e_file, _ = _clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {
+                "file": "nope.mp4", "resolution": "360p", "takes": 1, "model": "Omni 1.2 Flash",
+            }})
             self.assertEqual(e_file, ["[s1] hero video clip file not found: 'nope.mp4'"])
-            self.assertEqual(_clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {"path": "nope.mp4"}}, adir=None), ([], 1))
+            self.assertEqual(_clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "hero_clip": {
+                "path": "nope.mp4", "resolution": "360p", "takes": 1, "model": "Omni 1.2 Flash",
+            }}, adir=None), ([], 1))
             e_act, n_act = _clip_errs({"id": "s1", "start": 0.0, "end": 3.5, "plate": "p1", "actors": [
                 {"id": "a", "class": "STATIC_WORLD", "sprite": "s", "wx": 0.3, "wy": 0.85, "hero_clip": {"path": "nope.mp4"}},
                 {"id": "b", "class": "STATIC_WORLD", "sprite": "s", "wx": 0.7, "wy": 0.85, "kind": "video_clip", "video_clip": "nope2.mp4"},
@@ -1062,11 +1077,85 @@ class TestPipelineSmoke(unittest.TestCase):
         # 3. motion_cards.draw_comic_fx treats anchor[1]=1.0 baked-head characters as full-body (is_head=False)
         actors_map = {"hero": {"id": "hero", "class": "STATIC_WORLD", "sprite": "hero_sp", "wx": 0.5, "wy": 0.8, "world_h": 0.45, "anchor": [0.5, 1.0], "layer": 2}}
         canvas = np.zeros((360, 640, 3), dtype=np.uint8)
-        fx = {"kind": "comic_fx", "effect": "sweat_drops", "attach_to": {"id": "hero"}, "start": 0.0, "end": 2.0}
+        fx = {"kind": "comic_fx", "effect": "question_mark", "attach_to": {"id": "hero"}, "start": 0.0, "end": 2.0}
         motion_cards.draw_comic_fx(canvas, fx, 0.5, actors_map, {"hero_sp": {"world_h": 0.45, "anchor": [0.5, 1.0]}}, (1.0, 0.5, 0.5), 640, 360)
         ys, _ = np.where(canvas.max(axis=2) > 0)
         self.assertGreater(ys.size, 50)
-        self.assertAlmostEqual(float(ys.mean()), (0.8 - 0.08) * 360.0, delta=15.0)
+        self.assertLess(float(ys.mean()), 0.8 * 360.0)
+
+        # Regression: validate_blueprint.lint() rejects retired sweat_drops comic_fx
+        bp_sweat = {
+            "meta": {"format": "A", "fps": 30, "size": [1080, 1920], "runtime_s": 2.0, "tail_s": 0.0, "topic_research_verified": True},
+            "assets": {"plates": {"p1": {"path": "bg.png", "ground_y": 0.85}}, "sprites": {}},
+            "scenes": [{
+                "id": "s1", "start": 0.0, "end": 2.0, "plate": "p1", "actors": [],
+                "fx": [{"kind": "comic_fx", "effect": "sweat_drops", "start": 0.0, "end": 1.0}],
+            }],
+        }
+        e_sweat, _, _ = validate_blueprint.lint(bp_sweat)
+        self.assertTrue(any("sweat_drops" in e and "retired" in e.lower() for e in e_sweat), e_sweat)
+
+    def test_format_a_runtime_hard_cap(self):
+        import validate_blueprint
+
+        bp = {
+            "meta": {"format": "A", "fps": 30, "size": [1080, 1920], "runtime_s": 48.0, "tail_s": 0.0, "topic_research_verified": True},
+            "assets": {"plates": {"p1": {"path": "bg.png", "ground_y": 0.85}}, "sprites": {}},
+            "scenes": [{"id": "s1", "start": 0.0, "end": 48.0, "plate": "p1", "actors": []}],
+        }
+        errs, _, _ = validate_blueprint.lint(bp)
+        self.assertTrue(any("48.0" in e or "45" in e for e in errs if "runtime" in e.lower() or "cap" in e.lower() or "format a" in e.lower()), errs)
+
+    def test_zoomed_focus_target_head_chop_error(self):
+        import validate_blueprint
+
+        bp = {
+            "meta": {"format": "A", "fps": 30, "size": [1080, 1920], "runtime_s": 2.0, "tail_s": 0.0, "topic_research_verified": True},
+            "assets": {
+                "plates": {"p1": {"path": "bg.png", "ground_y": 0.85, "camera_angle": "eye_level"}},
+                "sprites": {"hero": {"path": "hero.png", "world_h": 0.60, "anchor": [0.5, 1.0], "camera_angle": "eye_level"}},
+            },
+            "scenes": [{
+                "id": "s1", "start": 0.0, "end": 2.0, "plate": "p1",
+                "camera": {"keys": [
+                    {"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]},
+                    {"t": 1.0, "zoom": 2.0, "pan": [0.5, 0.65]},
+                ]},
+                "actors": [{"id": "h1", "role": "character", "class": "STATIC_WORLD", "sprite": "hero", "wx": 0.5, "wy": 0.85, "world_h": 0.60, "layer": 1}],
+            }],
+        }
+        errs, _, _ = validate_blueprint.lint(bp)
+        self.assertTrue(any("chops top of live character" in e and "sy0=" in e for e in errs), errs)
+
+    def test_split_screen_text_overlay_overload(self):
+        import validate_blueprint
+
+        bp = {
+            "meta": {"format": "A", "fps": 30, "size": [1080, 1920], "runtime_s": 2.0, "tail_s": 0.0, "topic_research_verified": True},
+            "assets": {"plates": {"p1": {"path": "bg.png", "camera_angle": "eye_level"}}, "sprites": {}},
+            "scenes": [{
+                "id": "s1", "start": 0.0, "end": 2.0, "mode": "simple",
+                "split_screen": {
+                    "orientation": "horizontal",
+                    "top": {"plate": "p1", "actors": [], "fx": [{"kind": "pointer_label", "text": "TOP", "start": 0.0, "end": 1.5}]},
+                    "bottom": {"plate": "p1", "actors": [], "fx": [{"kind": "pointer_label", "text": "BOT", "start": 0.0, "end": 1.5}]},
+                },
+            }],
+        }
+        errs, _, _ = validate_blueprint.lint(bp)
+        self.assertTrue(any("split_screen text overlay overload" in e for e in errs), errs)
+
+    def test_chroma_key_magenta_preserves_interior_pink(self):
+        import chroma
+
+        img_rgb = np.full((64, 64, 3), [255, 0, 255], dtype=np.uint8)
+        # Black ink outline around interior pink patch RGB(235, 165, 190)
+        img_rgb[12:52, 12:52] = [20, 20, 20]
+        img_rgb[18:46, 18:46] = [235, 165, 190]
+        rgba = chroma.key_magenta(img_rgb, crop=False)
+
+        self.assertEqual(int(rgba[2, 2, 3]), 0)
+        self.assertEqual(int(rgba[32, 32, 3]), 255)
 
 
 if __name__ == "__main__":
