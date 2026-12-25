@@ -1,5 +1,8 @@
+---
 name: topic-selector
 description: Discover and validate high-retention video topics for Honey Badger Mixed-Media Photorealistic DSLR videos (Format A Shorts 35-42s and Format C 8-10m Long-Form; Format B retired) strictly following GEMINI.md Section 2 as the Single Source of Truth. Enforces the Tell-a-Friend shareability filter on every candidate, zero-hashtag clean titles, and polarizing comment prompts. For Format C, hunts YouTube for 700K+/1.1M+ stickman explainers or made-up What-If/weird hypothetical outlier videos and crafts bold creative angle twists (not just tweaking duration) with clean packaging-first pitches. For Format A, pitches 5 high-stakes What-If, What Actually Happens, hidden-mechanics, and survival breakdown candidates for Male 25-34 across varied domains, prioritizing proven-demand 1M+ single-video outliers, covered_topics.md deduplication, the 3-Keyword Saturation Filter, anti-suppression safety, and independent topic-script-director QA.
+---
+
 # Topic Selector
 
 Discovers and validates **brand-new, highest-probability hit topics** strictly following **`GEMINI.md` (Section 2 — Single Source of Truth)** and `docs/FORMAT_C_SPEC.md` for **Format A (Shorts)** and **Format C (8–10 min Long-Form; Format B retired)**. Never repeat any topic in `covered_topics.md`.

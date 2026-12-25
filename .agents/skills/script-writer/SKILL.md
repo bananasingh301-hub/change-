@@ -1,5 +1,8 @@
+---
 name: script-writer
 description: Write high-retention, TTS-safe spoken scripts for Mixed-Media Photorealistic DSLR videos (Format A Shorts 35-42s sweet spot / 45s cap and Format C Long-Form 8-10m; Format B retired) blending high-suspense emotional stakes (vivid 3-second hook, no artificial 8-12 word cap, zero leading dates, anti-suppression safety, hard ban on meta-filler) with unbroken clause-welded curiousmotions-style domino continuity (Format A 0:05-0:08 2-4 word causal pivot + ~0:20-0:25 midpoint twist beat, zero choppy standalone periods), Format C 5-chapter retention architecture (re-hooks every 90-120s), double-reversal punchline closers (not only... but...), 5-Micro-Detail Gate, zero-hashtag clean title & 3-part description packaging, polarizing pinned_comment.txt debate prompt, independent topic-script-director QA, seamless Format A replay loop, and reaction-only secondary TTS voices.
+---
+
 # Script Writer
 
 Write high-retention, high-suspense, clause-welded TTS-safe spoken scripts strictly following `GEMINI.md` (Single Source of Truth).
