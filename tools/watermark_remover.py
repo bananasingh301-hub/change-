@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
-watermark_remover.py - Remove Gemini star watermarks and Flow 'AI' corner badges from plates and #FF00FF sprites.
+watermark_remover.py - Remove Gemini star watermarks and Flow/Veo 'AI' corner badges from
+static plates, #FF00FF sprites, AND .mp4/.mov/.webm hero_clip video files.
 
 Fixes:
   - Restricts detection to the bottom-right corner zone and adapts to medium-tone textured
@@ -11,9 +12,14 @@ Fixes:
     and scales size bounds to image resolution so grey/white corner badges are reliably inpainted).
   - Reliably overwrites corner watermarks on #FF00FF sprites with solid flat (255, 0, 255)
     without brittle score cutoffs.
+  - Cleans .mp4/.mov/.webm/.mkv hero_clip video files frame-by-frame using a temporally stable
+    bottom-right corner inpaint mask (zero flicker) and remuxes to H.264 yuv420p via ffmpeg.
 """
 
 import argparse
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 import cv2
 import numpy as np
@@ -21,6 +27,7 @@ from PIL import Image
 
 SUPERELLIPSE_P = 0.615
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv"}
 
 
 def make_superstar_mask(
@@ -191,9 +198,9 @@ def detect_ai_badge(corner_rgb: np.ndarray, full_min_dim: int = 1080) -> np.ndar
     cand = ((np.abs(gray - med) >= 8.0) & (chroma <= 48.0)).astype(np.uint8) * 255
     cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
 
-    scale = max(0.7, full_min_dim / 1080.0)
-    min_bw, max_bw = int(round(14 * scale)), int(round(145 * scale))
-    min_bh, max_bh = int(round(10 * scale)), int(round(88 * scale))
+    scale = max(0.35, full_min_dim / 1080.0)
+    min_bw, max_bw = max(8, int(round(14 * scale))), int(round(145 * scale))
+    min_bh, max_bh = max(6, int(round(10 * scale))), int(round(88 * scale))
 
     n_lbl, labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
     badge_mask = np.zeros((ch, cw), dtype=np.uint8)
@@ -203,7 +210,7 @@ def detect_ai_badge(corner_rgb: np.ndarray, full_min_dim: int = 1080) -> np.ndar
         if x <= 0 or y <= 0:
             continue
         aspect = bw / max(bh, 1)
-        if min_bw <= bw <= max_bw and min_bh <= bh <= max_bh and 0.8 <= aspect <= 3.2:
+        if min_bw <= bw <= max_bw and min_bh <= bh <= max_bh and 0.8 <= aspect <= 3.8:
             if area >= 0.20 * bw * bh:
                 badge_mask[labels == i] = 255
     return badge_mask
@@ -316,16 +323,157 @@ def clean_image(
     print(f"Cleaned {image_path.name} -> {out_path} [{mode_tag}, cx={x0+cx:.1f}, cy={y0+cy:.1f}, R={radius:.1f}]")
 
 
+def clean_video(
+    video_path: Path,
+    out_path: Path,
+    aggressive_corner: bool = False,
+) -> None:
+    """Remove bottom-right Flow/Veo/Gemini corner badges from .mp4/.mov/.webm hero_clip videos."""
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened():
+        raise RuntimeError(f"Could not open video: {video_path}")
+
+    fps = cap.get(cv2.CAP_PROP_FPS) or 24.0
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    if w <= 0 or h <= 0:
+        cap.release()
+        raise RuntimeError(f"Invalid video dimensions ({w}x{h}) for: {video_path}")
+
+    is_portrait = h > w
+    min_dim = min(w, h)
+    # Bottom-right corner ROI sized to cover Veo / Flow 'AI' pill and Gemini sparkle on 360p-1080p clips
+    roi_w = min(max(96, int(round(w * (0.28 if is_portrait else 0.18)))), w)
+    roi_h = min(max(64, int(round(h * (0.14 if is_portrait else 0.18)))), h)
+    x0, y0 = w - roi_w, h - roi_h
+
+    # Sample up to 5 evenly spaced frames to build a single temporally stable union mask (zero flicker)
+    sample_indices = sorted({
+        0,
+        max(0, int(total_frames * 0.25)),
+        max(0, int(total_frames * 0.50)),
+        max(0, int(total_frames * 0.75)),
+        max(0, total_frames - 1),
+    }) if total_frames > 0 else [0]
+
+    union_mask = np.zeros((roi_h, roi_w), dtype=np.uint8)
+    tags: list[str] = []
+    star_hits = 0
+    badge_hits = 0
+
+    for idx in sample_indices:
+        if total_frames > 0:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+        ok, frame_bgr = cap.read()
+        if not ok or frame_bgr is None:
+            continue
+        roi_rgb = cv2.cvtColor(frame_bgr[y0:h, x0:w], cv2.COLOR_BGR2RGB)
+        # 1. Detect bright 4-point Gemini star if present
+        min_r = max(6.0, 0.014 * min_dim)
+        max_r = max(min_r + 6.0, 0.055 * min_dim)
+        radii = np.linspace(min_r, max_r, 12)
+        cx, cy, radius, score = detect_watermark(roi_rgb.astype(np.float32), radii=radii)
+        if score > 14.0:
+            star_m = make_superstar_mask((roi_h, roi_w), cx, cy, radius * 1.45, ss=4)
+            s_mask = cv2.dilate((star_m > 0.05).astype(np.uint8) * 255, np.ones((7, 7), np.uint8), iterations=1)
+            union_mask = cv2.bitwise_or(union_mask, s_mask)
+            star_hits += 1
+        # 2. Detect low-saturation 'Veo' / Flow 'AI' corner badge
+        b_mask = detect_ai_badge(roi_rgb, full_min_dim=min_dim)
+        if b_mask.any():
+            b_mask = cv2.dilate(b_mask, np.ones((7, 7), np.uint8), iterations=1)
+            union_mask = cv2.bitwise_or(union_mask, b_mask)
+            badge_hits += 1
+
+    # Always cover the standard Veo/Flow bottom-right watermark footprint on AI hero_clips
+    # when requested via --aggressive-corner OR when detection found nothing (prevents faint Veo text leaks)
+    if aggressive_corner or not union_mask.any():
+        pad_w = max(44, int(round(w * (0.20 if is_portrait else 0.13))))
+        pad_h = max(24, int(round(h * (0.075 if is_portrait else 0.095))))
+        pad_w = min(pad_w, roi_w)
+        pad_h = min(pad_h, roi_h)
+        union_mask[roi_h - pad_h:roi_h, roi_w - pad_w:roi_w] = 255
+        tags.append(f"corner-box({pad_w}x{pad_h})")
+    else:
+        union_mask = cv2.dilate(union_mask, np.ones((5, 5), np.uint8), iterations=1)
+        if star_hits:
+            tags.append(f"star({star_hits})")
+        if badge_hits:
+            tags.append(f"badge({badge_hits})")
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    in_place = out_path.resolve() == video_path.resolve()
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        raw_tmp = Path(tmpdir) / "cleaned_raw.mp4"
+        final_tmp = Path(tmpdir) / f"final{out_path.suffix or '.mp4'}"
+
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+        writer = cv2.VideoWriter(str(raw_tmp), fourcc, fps, (w, h))
+        if not writer.isOpened():
+            cap.release()
+            raise RuntimeError(f"Could not open VideoWriter for: {raw_tmp}")
+
+        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        written = 0
+        while True:
+            ok, frame_bgr = cap.read()
+            if not ok or frame_bgr is None:
+                break
+            roi_bgr = frame_bgr[y0:h, x0:w]
+            frame_bgr[y0:h, x0:w] = cv2.inpaint(roi_bgr, union_mask, 5, cv2.INPAINT_TELEA)
+            writer.write(frame_bgr)
+            written += 1
+
+        writer.release()
+        cap.release()
+
+        if written == 0:
+            raise RuntimeError(f"Zero frames decoded from video: {video_path}")
+
+        ffmpeg_bin = shutil.which("ffmpeg")
+        if ffmpeg_bin:
+            cmd = [
+                ffmpeg_bin, "-y", "-v", "error",
+                "-i", str(raw_tmp),
+                "-i", str(video_path),
+                "-map", "0:v:0",
+                "-map", "1:a?",
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                "-crf", "18",
+                "-preset", "fast",
+                "-c:a", "copy",
+                "-movflags", "+faststart",
+                str(final_tmp),
+            ]
+            res = subprocess.run(cmd, capture_output=True, text=True)
+            if res.returncode == 0 and final_tmp.exists():
+                shutil.move(str(final_tmp), str(out_path))
+                tags.append("h264-remux")
+            else:
+                shutil.move(str(raw_tmp), str(out_path))
+                tags.append("mp4v-fallback")
+        else:
+            shutil.move(str(raw_tmp), str(out_path))
+            tags.append("mp4v-no-ffmpeg")
+
+    mode_str = ", ".join(tags)
+    suffix_note = " (in-place)" if in_place else ""
+    print(f"Cleaned video {video_path.name} -> {out_path}{suffix_note} [{written} frames, {w}x{h}, {mode_str}]")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Remove Gemini watermark and Flow AI badge from plates and #FF00FF chroma-key sprites."
+        description="Remove Gemini watermark and Flow/Veo AI badge from plates, #FF00FF chroma-key sprites, and .mp4 hero_clip videos."
     )
-    parser.add_argument("target", type=Path, help="Input image file or directory")
+    parser.add_argument("target", type=Path, help="Input image/video file or directory")
     parser.add_argument("--out", type=Path, default=None, help="Output file or directory")
     parser.add_argument("--in-place", action="store_true", help="Overwrite input files")
-    parser.add_argument("--chroma-magenta", action="store_true", help="Force solid flat #FF00FF corner fill")
-    parser.add_argument("--radius", type=float, default=None, help="Override star radius")
-    parser.add_argument("--aggressive-corner", action="store_true", help="Fallback bottom-right corner Telea inpaint pass for flagged plates")
+    parser.add_argument("--chroma-magenta", action="store_true", help="Force solid flat #FF00FF corner fill (images only)")
+    parser.add_argument("--radius", type=float, default=None, help="Override star radius (images only)")
+    parser.add_argument("--aggressive-corner", action="store_true", help="Fallback bottom-right corner Telea inpaint pass for flagged plates and videos")
     args = parser.parse_args()
 
     target: Path = args.target
@@ -338,17 +486,24 @@ def main() -> None:
             out_path = args.out / target.name if args.out.is_dir() else args.out
         else:
             out_path = target.with_name(f"{target.stem}_clean{target.suffix}")
-        clean_image(
-            target,
-            out_path,
-            chroma_magenta=chroma_flag,
-            radius_override=args.radius,
-            aggressive_corner=args.aggressive_corner,
-        )
+        ext = target.suffix.lower()
+        if ext in VIDEO_EXTS:
+            clean_video(target, out_path, aggressive_corner=args.aggressive_corner)
+        elif ext in IMAGE_EXTS:
+            clean_image(
+                target,
+                out_path,
+                chroma_magenta=chroma_flag,
+                radius_override=args.radius,
+                aggressive_corner=args.aggressive_corner,
+            )
+        else:
+            raise ValueError(f"Unsupported file extension: {target.suffix}")
     elif target.is_dir():
+        supported_exts = IMAGE_EXTS | VIDEO_EXTS
         files = sorted(
             f for f in target.rglob("*")
-            if f.is_file() and f.suffix.lower() in IMAGE_EXTS and not f.stem.endswith("_clean")
+            if f.is_file() and f.suffix.lower() in supported_exts and not f.stem.endswith("_clean")
         )
         for f in files:
             rel = f.relative_to(target)
@@ -358,13 +513,16 @@ def main() -> None:
                 out_path = args.out / rel
             else:
                 out_path = f.with_name(f"{f.stem}_clean{f.suffix}")
-            clean_image(
-                f,
-                out_path,
-                chroma_magenta=chroma_flag,
-                radius_override=args.radius,
-                aggressive_corner=args.aggressive_corner,
-            )
+            if f.suffix.lower() in VIDEO_EXTS:
+                clean_video(f, out_path, aggressive_corner=args.aggressive_corner)
+            else:
+                clean_image(
+                    f,
+                    out_path,
+                    chroma_magenta=chroma_flag,
+                    radius_override=args.radius,
+                    aggressive_corner=args.aggressive_corner,
+                )
     else:
         raise FileNotFoundError(f"Target not found: {target}")
 

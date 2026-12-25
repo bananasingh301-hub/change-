@@ -2,9 +2,9 @@
 """
 build_subtitles.py - Deterministic zero-token subtitle compiler from words.json.
 
-Groups 100% of aligned spoken words from words.json into crisp, non-overlapping rhythmic
-subtitle cues (default 1-2 words / <=13 chars at y=0.74 for Format A 9:16 Shorts;
-default 3-4 words / <=36 chars for Format C 16:9 Long-Form).
+Groups 100% of aligned spoken words from words.json into clean, minimal all-white (#FFFFFF)
+non-overlapping rhythmic subtitle cues (default 1-2 words / <=13 chars, size_frac=0.042 at y=0.74
+for Format A 9:16 Shorts; default 3-4 words / <=36 chars, size_frac=0.040 for Format C 16:9 Long-Form).
 Pass --blueprint to lock every cue strictly inside its scene's [start, end] window so
 zero words ever bleed across scene cuts.
 
@@ -70,7 +70,7 @@ def build_cues(
 ) -> list[dict]:
     if not words:
         return []
-    size_frac = 0.050 if portrait else 0.048
+    size_frac = 0.042 if portrait else 0.040
     windows = scene_windows or []
 
     chunks: list[list[dict]] = []
@@ -155,6 +155,11 @@ def build_cues(
             "text": " ".join(x["word"] for x in ch),
             "style": "normal",
             "size_frac": size_frac,
+            "color": [255, 255, 255, 255],
+            "active_color": "#FFFFFF",
+            "accent": "#FFFFFF",
+            "highlight_scale": 1.0,
+            "stroke_width_frac": 0.07,
             "words": [
                 {
                     "word": x["word"],
@@ -172,7 +177,7 @@ def build_cues(
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Deterministically build 100%-coverage subtitles[] from words.json.")
+    ap = argparse.ArgumentParser(description="Deterministically build 100%-coverage clean minimal all-white subtitles[] from words.json.")
     ap.add_argument("words_json", help="Path to aligned words.json")
     ap.add_argument("--blueprint", default=None, help="Optional animation_blueprint.json to lock cues inside scene windows")
     ap.add_argument("--format", choices=["A", "C"], default="A", help="Video format (A=9:16 portrait Short, C=16:9 landscape Long-Form)")
