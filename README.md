@@ -1,8 +1,6 @@
 # Mixed-Media Photorealistic DSLR Video Pipeline (v3.0)
 
-Programmatic 2.5D video synthesis, 2-sheet asset QC, spatial layout solving, subtitle generation, and broadcast-mastered audio mixing pipeline for **Format A (Shorts, 35–58s, 9:16)** and **Format C (Long-Form, 8–10 min, 16:9)**. **Format B (Mid-Form) is retired.** Canonical rules live in `GEMINI.md`, Format C rules in `docs/FORMAT_C_SPEC.md`, and the quick runbook in `PIPELINE_WORKFLOW.md`.
-
----
+Programmatic 2.5D video synthesis, 2-sheet asset QC, spatial layout solving, subtitle generation, and broadcast-mastered audio mixing pipeline for **Format A (Shorts, 35–42s sweet spot / 45s cap, 9:16)** and **Format C (Long-Form, 8–10 min, 16:9)**. **Format B (Mid-Form) is retired.** Canonical rules live in `GEMINI.md`, Format C rules in `docs/FORMAT_C_SPEC.md`, and the quick runbook in `PIPELINE_WORKFLOW.md`.
 
 ## Prerequisites
 
@@ -23,8 +21,6 @@ Programmatic 2.5D video synthesis, 2-sheet asset QC, spatial layout solving, sub
    - Copy `.mcp.json.example` to `.mcp.json` and fill in your credentials if using MCP TTS/Flow/YouTube servers.
    - Export `YOUTUBE_API_KEY` (or store it in `.env` / `YOUTUBE_API_KEY.txt`) for `youtube_research.py`.
 
----
-
 ## Google Drive `audio_library/` Sync
 
 `audio_library/manifest.json` indexes all local SFX, music, and ambience tracks across `audio_library/{ambience_and_story,foley,impacts,music,ui,vocals,whooshes}`. Large `.mp3`/`.wav` assets are synced from Google Drive rather than committed to git:
@@ -38,8 +34,6 @@ Programmatic 2.5D video synthesis, 2-sheet asset QC, spatial layout solving, sub
    ```bash
    python .agents/skills/audio-designer/scripts/index_library.py --lib audio_library
    ```
-
----
 
 ## Stage-by-Stage CLI Workflow
 
@@ -83,8 +77,6 @@ Programmatic 2.5D video synthesis, 2-sheet asset QC, spatial layout solving, sub
    ```bash
    python .agents/skills/animator/scripts/qa_sheets.py projects/<slug>/final.mp4 --full-video --blueprint projects/<slug>/animation_blueprint.json --out-prefix projects/<slug>/qa_sheets
    ```
-
----
 
 ## Repository Self-Audit & Smoke Tests
 
