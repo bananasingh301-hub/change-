@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """
 procedural_fx.py - Real OpenCV + NumPy procedural physics, auto subject shallow-DoF blur,
-directional ground shadows, grounded ribcage breathing (zero flag sway), compact outer-temple
-sweat drops, cv2.remap living-background warps, smoke plumes, recoil blasts, split fracture,
-and virtual handheld camera.
+directional ground shadows, grounded ribcage breathing (zero flag sway), cv2.remap
+living-background warps, smoke plumes, recoil blasts, split fracture, and virtual handheld camera.
 """
 import math
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw
 
 
 def _c01(x: float) -> float:
@@ -137,70 +135,6 @@ def composite_directional_shadow(
     total_shadow = np.clip(np.maximum(ao_mask, cast), 0.0, 0.55)[:, :, None]
     canvas_rgb[:] = np.clip(canvas_rgb.astype(np.float32) * (1.0 - total_shadow), 0, 255).astype(np.uint8)
     return canvas_rgb
-
-
-def draw_compact_sweat_drops(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H, cam_layers=None):
-    """Compact outer-temple teardrop sweat_drops (0.40x head height, strictly positive dx so eyes stay clear)."""
-    from animlib import blit, eval_actor, premult, world_to_screen
-
-    t0 = float(fx.get("start", 0.0))
-    t1 = float(fx.get("end", t0 + 1.5))
-    if not (t0 <= local_t <= t1):
-        return
-    tau = local_t - t0
-
-    att = fx.get("attach_to") or ({"id": fx["target"]} if fx.get("target") else None)
-    if isinstance(att, dict) and att.get("id") in actors_map:
-        t_act = actors_map[att["id"]]
-        st_t = eval_actor(t_act, local_t, actors_map, sprites_meta, H, W=W)
-        eff_cam = cam_layer
-        if cam_layers is not None:
-            t_layer = st_t.get("cam_layer_override") or t_act.get("layer", 2)
-            eff_cam = cam_layers[0] if t_layer == 1 else cam_layers[1]
-        t_sname = st_t.get("sprite_override") or t_act.get("sprite") or ((t_act.get("poses") or [{}])[0].get("sprite"))
-        t_meta = sprites_meta.get(t_sname, {}) if (sprites_meta and t_sname) else {}
-        t_wh = float(t_act.get("world_h") or t_meta.get("world_h") or 0.16) * float(st_t.get("scale", 1.0))
-        is_head = float((t_act.get("anchor") or t_meta.get("anchor") or [0.5, 0.5])[1]) >= 0.78
-        if "offset" in att and att["offset"]:
-            off = [float(att["offset"][0]), float(att["offset"][1])]
-        elif is_head:
-            off = [t_wh * 0.48, -(t_wh * 0.62)]
-        else:
-            off = [0.06, -0.08]
-        cx, cy = world_to_screen(st_t["wx"] + off[0], st_t["wy"] + off[1], eff_cam, W, H)
-        cy += float(st_t.get("yoff", 0.0))
-        zoom_k = float(eff_cam[0])
-        if "size_frac" in fx:
-            size = max(36, int(round(H * float(fx["size_frac"]) * zoom_k)))
-        elif is_head:
-            size = max(36, int(round(t_wh * zoom_k * H * 0.40)))
-        else:
-            size = max(36, int(round(H * 0.08 * zoom_k)))
-    else:
-        cx, cy = world_to_screen(float(fx.get("wx", 0.5)), float(fx.get("wy", 0.4)), cam_layer, W, H)
-        size = max(36, int(round(H * float(fx.get("size_frac", 0.08)))))
-
-    im = Image.new("RGBA", (size * 2, size * 2), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im, "RGBA")
-    mid = size
-    for dx, phase in ((0.06, 0.0), (0.28, 0.34), (0.44, 0.68)):
-        u = (tau * 1.55 + phase) % 1.0
-        px = mid + int(dx * size)
-        py = mid - int(0.12 * size) + int(u * 0.48 * size)
-        r = max(4, int(size * (0.13 + 0.02 * math.sin(u * math.pi))))
-        a = int(240 * (1.0 - 0.35 * u))
-        pts = [(px, py - int(r * 1.85))]
-        for step in range(1, 13):
-            ang = (step / 12.0) * math.pi
-            pts.append((px + int(round(r * math.sin(ang))), py + int(round(r * 0.45 - r * 0.95 * math.cos(ang)))))
-        for step in range(1, 12):
-            ang = math.pi - (step / 12.0) * math.pi
-            pts.append((px - int(round(r * math.sin(ang))), py + int(round(r * 0.45 - r * 0.95 * math.cos(ang)))))
-        d.polygon(pts, fill=(95, 200, 255, a), outline=(18, 22, 28, a))
-        hr = max(2, r // 3)
-        d.ellipse([px - r // 2, py - hr // 2, px - r // 2 + hr, py + hr // 2 + 1], fill=(255, 255, 255, min(255, int(a * 0.85))))
-
-    blit(canvas, premult(np.array(im)), cx - mid, cy - mid, alpha=1.0)
 
 
 # =====================================================================
@@ -353,14 +287,28 @@ def draw_procedural_smoke_plume(
 # =====================================================================
 # 4. DAMPED-SPRING RECOIL BLAST + BALLISTIC SPARKS + RIM LIGHT
 # =====================================================================
-def draw_recoil_blast(canvas_rgb: np.ndarray, fx: dict, local_t: float, W: int, H: int, seed: int = 1):
+def draw_recoil_blast(
+    canvas_rgb: np.ndarray,
+    fx: dict,
+    local_t: float,
+    W: int,
+    H: int,
+    seed: int = 1,
+    cam_layer=None,
+):
     t0 = float(fx.get("at", fx.get("start", 0.0)))
     dur = float(fx.get("dur", 0.75))
     dt = local_t - t0
     if not (0.0 <= dt <= dur):
         return
     u = _c01(dt / max(1e-4, dur))
-    cx, cy = int(float(fx.get("wx", 0.5)) * W), int(float(fx.get("wy", 0.5)) * H)
+    wx, wy = float(fx.get("wx", 0.5)), float(fx.get("wy", 0.5))
+    if cam_layer is not None:
+        from animlib import world_to_screen
+        sx, sy = world_to_screen(wx, wy, cam_layer, W, H)
+        cx, cy = int(round(sx)), int(round(sy))
+    else:
+        cx, cy = int(wx * W), int(wy * H)
     core_col = tuple(int(c) for c in (fx.get("color") or [255, 195, 90]))
     scale = float(fx.get("scale", 1.0))
 
@@ -412,14 +360,29 @@ def draw_recoil_blast(canvas_rgb: np.ndarray, fx: dict, local_t: float, W: int, 
 # =====================================================================
 # 5. TRUE SPLIT / FRACTURE SPRITE ANIMATION
 # =====================================================================
-def draw_split_fracture(canvas_rgb: np.ndarray, sprite_rgba: np.ndarray, fx: dict, local_t: float, W: int, H: int, seed: int = 1):
+def draw_split_fracture(
+    canvas_rgb: np.ndarray,
+    sprite_rgba: np.ndarray,
+    fx: dict,
+    local_t: float,
+    W: int,
+    H: int,
+    seed: int = 1,
+    cam_layer=None,
+):
     """Splits a premultiplied sprite cleanly along a jagged seam into left & right halves."""
     t0 = float(fx.get("start", 0.0))
     t1 = float(fx.get("end", t0 + 1.5))
     if not (t0 <= local_t <= t1):
         return
     u = _ease_out_cubic((local_t - t0) / max(1e-4, t1 - t0))
-    cx, cy = int(float(fx.get("wx", 0.5)) * W), int(float(fx.get("wy", 0.48)) * H)
+    wx, wy = float(fx.get("wx", 0.5)), float(fx.get("wy", 0.48))
+    if cam_layer is not None:
+        from animlib import world_to_screen
+        sx, sy = world_to_screen(wx, wy, cam_layer, W, H)
+        cx, cy = int(round(sx)), int(round(sy))
+    else:
+        cx, cy = int(wx * W), int(wy * H)
     th = max(32, int(H * float(fx.get("world_h", 0.38))))
     sh, sw = sprite_rgba.shape[:2]
     tw = max(32, int(round(th * (sw / max(1.0, float(sh))))))

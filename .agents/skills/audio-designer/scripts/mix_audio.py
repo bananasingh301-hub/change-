@@ -364,10 +364,24 @@ def master(pre, out, tp=TARGET_TP):
     if r.returncode:
         raise RuntimeError(r.stderr)
     f = loudnorm_measure(out, i=TARGET_I, tp=tp)
+    integrated_lufs = float(f["input_i"])
+    true_peak_dbtp = float(f["input_tp"])
+    lra = float(f["input_lra"])
+    master_warnings = []
+    if abs(integrated_lufs - TARGET_I) > 0.5:
+        master_warnings.append(
+            f"integrated_lufs={integrated_lufs:.2f} outside {TARGET_I:.1f}±0.5 LUFS target"
+        )
+    if true_peak_dbtp > TARGET_TP + 1e-6:
+        master_warnings.append(
+            f"true_peak_dbtp={true_peak_dbtp:.2f} exceeds {TARGET_TP:.1f} dBTP cap"
+        )
     return {
-        "integrated_lufs": float(f["input_i"]),
-        "true_peak_dbtp": float(f["input_tp"]),
-        "lra": float(f["input_lra"]),
+        "integrated_lufs": integrated_lufs,
+        "true_peak_dbtp": true_peak_dbtp,
+        "lra": lra,
+        "master_ok": len(master_warnings) == 0,
+        "master_warnings": master_warnings,
     }
 
 
@@ -454,6 +468,22 @@ def main():
     if missing_files:
         sys.exit("ERROR: missing audio file(s) referenced in audio_plan.json:\n  " + "\n  ".join(missing_files))
 
+    raw_vo = load(vo_path)
+    vo_thresh = 10.0 ** (-45.0 / 20.0)
+    active_samples = np.flatnonzero(np.abs(raw_vo).max(axis=1) > vo_thresh)
+    if len(active_samples) > 0:
+        vo_trailing_silence_s = max(0.0, (len(raw_vo) - int(active_samples[-1]) - 1) / float(SR))
+    else:
+        vo_trailing_silence_s = len(raw_vo) / float(SR)
+
+    fmt = str(meta.get("format", "")).upper()
+    tail_s = round(float(meta.get("tail_s", 0.20 if fmt == "A" else 0.0)), 3)
+    vo_tail_ok = vo_trailing_silence_s <= 0.25 + 1e-6
+    if fmt == "A" and (tail_s > 0.25 + 1e-6 or not vo_tail_ok):
+        raise ValueError(
+            f"Format A outro tail exceeds hard 0.25s cap (tail_s={tail_s:.2f}s, vo_trailing_silence_s={vo_trailing_silence_s:.2f}s)"
+        )
+
     if not a.no_vo_process:
         fd, tmp = tempfile.mkstemp(suffix=".wav")
         os.close(fd)
@@ -468,18 +498,19 @@ def main():
             if os.path.exists(tmp):
                 os.remove(tmp)
     else:
-        vo = load(vo_path)
+        vo = raw_vo
 
     vo_rms_db = active_rms_db(vo)
     vo_peak = float(np.abs(vo).max())
-    vo_thresh = 10.0 ** (-45.0 / 20.0)
-    active_samples = np.flatnonzero(np.abs(vo).max(axis=1) > vo_thresh)
-    if len(active_samples) > 0:
-        vo_trailing_silence_s = max(0.0, (len(vo) - int(active_samples[-1]) - 1) / float(SR))
+    vo_dur = len(vo) / float(SR)
+    meta_runtime = float(meta.get("runtime_s", 0) or 0)
+    meta_tail = float(meta.get("tail_s", 0) or 0)
+    if meta.get("tail_included") or (meta_tail > 0 and meta_runtime >= vo_dur + meta_tail - 0.05):
+        target_runtime = meta_runtime
     else:
-        vo_trailing_silence_s = len(vo) / float(SR)
+        target_runtime = meta_runtime + meta_tail
     ends = [m["end"] for m in plan.get("music", [])] + [x["end"] for x in plan.get("ambience", [])]
-    runtime = max([len(vo) / SR, meta.get("runtime_s", 0) + meta.get("tail_s", 0)] + ends)
+    runtime = max([vo_dur, target_runtime] + ends)
     n = max(1, int(round(runtime * SR)))
 
     duck = duck_curve(vo, n)
@@ -508,24 +539,26 @@ def main():
         result["music_under_vo_db_rel_vo"] = round(float(10 * math.log10(pw)) - vo_rms_db, 1)
     music_items = plan.get("music") or []
     first_m = music_items[0] if music_items else {}
-    tail_s = round(float(meta.get("tail_s", 0.20 if meta.get("format") == "A" else 0.0)), 3)
-    vo_tail_ok = vo_trailing_silence_s <= 0.25 + 1e-6
+    warnings = list(result.pop("master_warnings", []))
+    bgm_count = len(music_items)
+    if fmt == "A" and not (1 <= bgm_count <= 2):
+        warnings.append(f"Format A expects 1-2 BGM tracks (got {bgm_count})")
+    elif fmt == "C" and not (4 <= bgm_count <= 6):
+        warnings.append(f"Format C expects 4-6 BGM tracks (got {bgm_count})")
     result.update({
         "open_db": float(first_m.get("open_db", -8.0)) if music_items else None,
         "bed_db": float(first_m.get("bed_db", -11.5)) if music_items else None,
         "eq_dip_db": float(first_m.get("eq_dip_db", -2.8)) if music_items else None,
         "tail_s": tail_s,
         "vo_trailing_silence_s": round(vo_trailing_silence_s, 3),
-        "tail_ok": (tail_s <= 0.25 + 1e-6 and vo_tail_ok) if meta.get("format") == "A" else True,
+        "tail_ok": (tail_s <= 0.25 + 1e-6 and vo_tail_ok) if fmt == "A" else True,
+        "bgm_count": bgm_count,
+        "warnings": warnings,
         "sfx_count": len(plan.get("sfx", [])),
         "silence_drops": len(plan.get("silence_drops", [])),
         "premaster_peak": round(peak, 3),
         "duration_s": round(runtime, 2),
     })
-    if meta.get("format") == "A" and (tail_s > 0.25 + 1e-6 or not vo_tail_ok):
-        raise ValueError(
-            f"Format A outro tail exceeds hard 0.25s cap (tail_s={tail_s:.2f}s, vo_trailing_silence_s={vo_trailing_silence_s:.2f}s)"
-        )
 
     creds = []
     for grp in ("music", "sfx", "ambience"):
