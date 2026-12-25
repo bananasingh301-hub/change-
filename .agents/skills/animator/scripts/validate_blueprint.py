@@ -28,8 +28,10 @@ from animlib import (
     CLASSES,
     DISINT_STYLES,
     ENTER_STYLES,
+    LAYER_FACTOR,
     SURFACES_REFLECTIVE,
     TRANSITIONS as ANIM_TRANSITIONS,
+    cam_state,
     disint_end,
     eval_actor,
     hex2rgb,
@@ -287,7 +289,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                         if is_cropped:
                             wy_val = float(a.get("wy", 0.5))
                             anc_y = float((a.get("anchor") or chk_m.get("anchor") or [0.5, 1.0])[1])
-                            if anc_y >= 0.90 and wy_val < 0.995:
+                            if anc_y >= 0.90 and wy_val < 0.9999:
                                 errors.append(
                                     f"[{pid_lbl}] half-cut/cropped body '{a.get('id')}' ('{chk_sp}') floats above frame bottom at wy={wy_val:.2f} "
                                     f"(pin wy >= 1.00 flush with bottom screen edge or use a full-body cutout)"
@@ -341,7 +343,7 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
             _pactors = _pan.get("actors") or []
             _amap = {a["id"]: a for a in _pactors if "id" in a}
             _cam_keys = (_pan.get("camera") or {}).get("keys") or []
-            _msz = (bp.get("meta") or {}).get("size") or [1080, 1920]
+            _msz = (bp.get("meta") or {}).get("size") or ([1920, 1080] if _fmt_u == "C" else [1080, 1920])
             _pw, _ph = int(_msz[0]), int(_msz[1])
             if _sc.get("split_screen"):
                 _ss = _sc["split_screen"]
@@ -373,14 +375,20 @@ def check_proportions_and_poses(bp, loaded_sprites=None, assets_dir=None):
                         _asp = float(aspects.get(_sn, 0.75))
                         _ww = _wh * _asp * (_ph / float(_pw))
                         _anc = _st.get("anchor_override") or _a.get("anchor") or _spm.get("anchor") or [0.5, 1.0]
+                        _layer = int(_a.get("layer", 1))
+                        _eff_z, _eff_cx, _eff_cy = cam_state(_z, _cx, _cy, LAYER_FACTOR.get(_layer, 1.0))
                         _x0_w = float(_st["wx"]) - float(_anc[0]) * _ww
                         _x1_w = _x0_w + _ww
-                        _sx0 = (_x0_w - _cx) * _z + 0.5
-                        _sx1 = (_x1_w - _cx) * _z + 0.5
+                        _sx0 = (_x0_w - _eff_cx) * _eff_z + 0.5
+                        _sx1 = (_x1_w - _eff_cx) * _eff_z + 0.5
                         _sw = max(_sx1 - _sx0, 1e-4)
                         _clip_frac = (max(0.0, 0.0 - _sx0) + max(0.0, _sx1 - 1.0)) / _sw
                         if _clip_frac > 0.20 and not _a.get("allow_edge_crop"):
                             errors.append(f"{_pid}: zoomed camera key (t={_tk:.2f}s, zoom={_z:.2f}x) slices live character '{_a['id']}' horizontally ({_clip_frac*100:.0f}% width off-screen > 20%)")
+                        _y0_w = float(_st["wy"]) - float(_anc[1]) * _wh
+                        _sy0 = (_y0_w - _eff_cy) * _eff_z + 0.5
+                        if _sy0 < -0.03 and not _a.get("allow_top_clip"):
+                            errors.append(f"{_pid}: zoomed camera key (t={_tk:.2f}s, zoom={_z:.2f}x) chops top of live character '{_a['id']}' (sy0={_sy0:.2f} < -0.03)")
     if _fmt_u == "A":
         for _sn, _scset in _char_sprite_scenes.items():
             if len(_scset) > 3:
@@ -438,13 +446,15 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
     Wpx, Hpx = meta["size"]
     portrait = Hpx > Wpx
     if fmt == "A" and not portrait:
-        err("meta", f"Format A (35-58s Short) MUST be vertical 9:16 portrait (got {Wpx}x{Hpx})")
+        err("meta", f"Format A (35-42s sweet spot / <= 45s hard cap Short) MUST be vertical 9:16 portrait (got {Wpx}x{Hpx})")
     if fmt == "C" and (portrait or [int(Wpx), int(Hpx)] != [1920, 1080]):
         err("meta", f"Format C (8-10 min Long-Form) MUST be 1920x1080 (16:9), got {Wpx}x{Hpx}")
-    if fmt == "A" and runtime > 58.5:
-        err("meta", f"Format A Short runtime {runtime:.1f}s exceeds 58s max (strictly 35-58s)")
+    if fmt == "A" and runtime > 45.5:
+        err("meta", f"Format A Short runtime {runtime:.1f}s exceeds 45s hard cap (35-42s sweet spot / <= 45s hard cap)")
+    elif fmt == "A" and runtime > 42.5:
+        warn("meta", f"Format A Short runtime {runtime:.1f}s exceeds 42s sweet spot (35-42s sweet spot / <= 45s hard cap)")
     if fmt == "A" and runtime < 34.5:
-        warn("meta", f"Format A Short runtime {runtime:.1f}s is below 35s target (strictly 35-58s)")
+        warn("meta", f"Format A Short runtime {runtime:.1f}s is below 35s target (35-42s sweet spot / <= 45s hard cap)")
     if fmt == "C" and (runtime < FORMAT_C_MIN_RUNTIME_S or runtime > FORMAT_C_MAX_RUNTIME_S):
         rt_msg = (
             f"Format C runtime {runtime / 60.0:.2f} min outside 8-10 min target "
@@ -575,6 +585,9 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
         fx = panel.get("fx") or []
         hcnt = 0
         for fi, f in enumerate(fx):
+            if str(f.get("effect") or "").strip().lower() == "sweat_drops":
+                err(panel_id, f"fx[{fi}] sweat_drops is retired")
+                continue
             fkind = f.get("kind")
             if fkind not in FX_KINDS:
                 err(panel_id, f"fx[{fi}] unknown fx kind '{fkind}'")
@@ -1108,6 +1121,16 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
                     err(sid, f"duplicate actor ID(s) across split_screen panels: {dups} (use unique IDs per panel)")
                 merged_aid = {**aid_a, **aid_b}
                 _, hc_top = _validate_cards_and_fx(sid, s, dur, merged_aid, y_offset=0.0, y_scale=1.0)
+                ss_parts = (panels[0][1], panels[1][1], s)
+                ss_card_cnt = sum(len(part.get("cards") or []) for part in ss_parts)
+                ss_pointer_cnt = sum(
+                    1
+                    for part in ss_parts
+                    for f in (part.get("fx") or [])
+                    if isinstance(f, dict) and f.get("kind") == "pointer_label"
+                )
+                if (ss_card_cnt > 0 and ss_pointer_cnt > 0) or ss_pointer_cnt > 1:
+                    err(sid, f"split_screen text overlay overload: {ss_card_cnt} card(s) + {ss_pointer_cnt} pointer_label(s) across panels + parent (max 1 text overlay per scene on top of subtitles)")
                 scene_cam_motion = cm_a or cm_b
                 scene_hcnt = hc_a + hc_b + hc_top
                 if scene_hcnt > 2:
@@ -1118,6 +1141,10 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
         if scene_hcnt > 0:
             heavy_scenes += 1
 
+        if isinstance(s.get("split_screen"), dict):
+            if any(s.get(k) for k in ("hero_clip", "video_clip")) or str(s.get("kind") or "").lower() == "hero_clip":
+                err(sid, "scene-level hero_clip/video_clip on split_screen scene is rejected (place hero_clip on individual panels instead)")
+
         clip_metas = _extract_hero_clip_meta(s)
         if clip_metas:
             hero_clip_times.append(float(s.get("start", w["vstart"])))
@@ -1126,15 +1153,29 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
             sc_dur_clip = float(s.get("end", w["vend"])) - float(s.get("start", w["vstart"]))
             if sc_dur_clip + 1e-6 < FORMAT_C_MIN_HERO_CLIP_S:
                 err(sid, f"hero video clip scene duration {sc_dur_clip:.2f}s is below the {FORMAT_C_MIN_HERO_CLIP_S:.1f}s minimum")
+            _assets_vc = bp.get("assets") if isinstance(bp.get("assets"), dict) else {}
             for cm in clip_metas:
+                _ref = cm.get("id") or cm.get("clip") or cm.get("path") or cm.get("file")
+                if isinstance(_ref, str):
+                    for _bkt in ("video_clips", "hero_clips", "clips"):
+                        _bd = _assets_vc.get(_bkt)
+                        if isinstance(_bd, dict) and isinstance(_bd.get(_ref), dict):
+                            cm = {**_bd[_ref], **cm}
+                            break
                 res = str(cm.get("resolution") or "").lower().strip()
-                if res and res != "360p":
+                if not res:
+                    err(sid, "hero video clip missing required resolution ('360p')")
+                elif res != "360p":
                     err(sid, f"hero video clip resolution '{res}' violates 360p lock")
                 takes = cm.get("takes")
-                if takes is not None and int(takes) != 1:
+                if takes is None or str(takes).strip() == "":
+                    err(sid, "hero video clip missing required takes (1)")
+                elif int(takes) != 1:
                     err(sid, f"hero video clip takes={takes} violates '1 take only' lock")
                 model = str(cm.get("model") or "").strip()
-                if model and "omni 1.2 flash" not in model.lower():
+                if not model:
+                    err(sid, "hero video clip missing required model ('Omni 1.2 Flash')")
+                elif "omni 1.2 flash" not in model.lower():
                     err(sid, f"hero video clip model '{model}' violates 'Omni 1.2 Flash' lock")
                 cpath = _resolve_hero_clip_path(cm, bp)
                 if assets_dir and cpath:
@@ -1167,9 +1208,10 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
                 ck = normalize_camera(panel.get("camera"), dur_s)
                 z0, z1 = float(ck[0]["zoom"]), float(ck[-1]["zoom"])
                 p0, p1 = ck[0].get("pan") or [0.5, 0.5], ck[-1].get("pan") or [0.5, 0.5]
-                if (abs(z1 - z0) >= 0.35) or (math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.18) or any(k.get("focus_target") for k in ck):
+                fts = tuple(k.get("focus_target") for k in ck if k.get("focus_target"))
+                if (abs(z1 - z0) >= 0.35) or (math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.18) or len(set(fts)) >= 2:
                     cam_changed_any = True
-                panel_sigs.append((pid, (plates.get(pid) or {}).get("camera_angle") if isinstance(pid, str) else None, round(z0 * 2.5) / 2.5))
+                panel_sigs.append((pid, (plates.get(pid) or {}).get("camera_angle") if isinstance(pid, str) else None, round(z0 * 2.5) / 2.5, fts))
             cam_sig = ("split", tuple(panel_sigs))
             if cam_sig == prev_cam_sig and not cam_changed_any:
                 angle_run_s += dur_s
@@ -1189,8 +1231,9 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
         z1 = float(ck[-1]["zoom"])
         p1 = ck[-1].get("pan") or [0.5, 0.5]
         _p_angle = (plates.get(pid) or {}).get("camera_angle") if isinstance(pid, str) else None
-        cam_changed_inside = (abs(z1 - z0) >= 0.35) or (math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.18) or any(k.get("focus_target") for k in ck)
-        cam_sig = (pid, _p_angle, round(z0 * 2.5) / 2.5)
+        fts = tuple(k.get("focus_target") for k in ck if k.get("focus_target"))
+        cam_changed_inside = (abs(z1 - z0) >= 0.35) or (math.hypot(p1[0] - p0[0], p1[1] - p0[1]) >= 0.18) or len(set(fts)) >= 2
+        cam_sig = (pid, _p_angle, round(z0 * 2.5) / 2.5, fts)
         if cam_sig == prev_cam_sig and not cam_changed_inside:
             angle_run_s += dur_s
             if angle_run_s > abs_ceiling + 1e-6:
@@ -1252,7 +1295,7 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
         err("subtitles", f"no subtitles[] cues found for {runtime:.1f}s video")
     elif all_subs:
         tail_s = float(meta.get("tail_s", 0.20 if fmt == "A" else 0.0))
-        if max(0.0, runtime - tail_s) - max(float(sub["end"]) for sub in all_subs) > 1.5:
+        if fmt != "A" and max(0.0, runtime - tail_s) - max(float(sub["end"]) for sub in all_subs) > 1.5:
             err("subtitles", "subtitles end early (>1.5s uncaptioned before spoken end)")
     for prev_sub, curr_sub in zip(all_subs[:-1], all_subs[1:]):
         if prev_sub["end"] > curr_sub["start"] + 0.02:
