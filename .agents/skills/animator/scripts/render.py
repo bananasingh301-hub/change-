@@ -96,7 +96,6 @@ from procedural_fx import (
     apply_subject_dof_blur,
     composite_directional_shadow,
     draw_ambient_motes,
-    draw_compact_sweat_drops,
     draw_procedural_smoke_plume,
     draw_recoil_blast,
     draw_split_fracture,
@@ -597,11 +596,11 @@ def _dispatch_stage_fx(canvas, fx_list, local_t, dur, sprites, actors_map, sprit
                 _sp_orig = (_ax0 + _u * _ww, _ay0 + float(_uv[1]) * _wh)
             draw_procedural_smoke_plume(canvas, f, local_t, W, H, seed=seed + idx, screen_origin=_sp_orig)
         elif kind == "recoil_blast":
-            draw_recoil_blast(canvas, f, local_t, W, H, seed=seed + idx)
+            draw_recoil_blast(canvas, f, local_t, W, H, seed=seed + idx, cam_layer=cam2 if f.get("layer", 2) == 2 else cam1)
         elif kind == "split_fracture":
             sp_ref = sprites.get(f.get("sprite"))
             if sp_ref and sp_ref.get("frames"):
-                draw_split_fracture(canvas, sp_ref["frames"][0], f, local_t, W, H, seed=seed + idx)
+                draw_split_fracture(canvas, sp_ref["frames"][0], f, local_t, W, H, seed=seed + idx, cam_layer=cam2 if f.get("layer", 2) == 2 else cam1)
         elif kind == "ambient_motes":
             draw_ambient_motes(canvas, local_t, f, seed=seed + idx)
 
@@ -645,10 +644,9 @@ def _dispatch_post_fx(canvas, fx_list, local_t, global_t, dur, eff_font, sprites
         elif kind == "particle_rain":
             draw_particle_rain(canvas, f, local_t, sprites, W, H, seed=seed + idx)
         elif kind == "comic_fx":
-            if str(f.get("effect") or "sweat_drops").lower() == "sweat_drops":
-                draw_compact_sweat_drops(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, cam_layers=(cam1, cam2))
-            else:
-                draw_comic_fx(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, font_path=eff_font, cam_layers=(cam1, cam2))
+            if str(f.get("effect") or "").lower() == "sweat_drops":
+                continue
+            draw_comic_fx(canvas, f, local_t, actors_map, sprites_meta, cam2, W, H, font_path=eff_font, cam_layers=(cam1, cam2))
 
 
 def render_split_screen_frame(
@@ -853,7 +851,8 @@ def render_scene_frame(
 
     canvas = apply_plate_fx(canvas, scene.get("plate_fx"))
     if not (isinstance(plate_ref, dict) and "solid" in plate_ref) and (not is_hero_video or scene.get("plate_blur", "auto") != "auto"):
-        canvas = apply_subject_dof_blur(canvas, scene, actors)
+        visible_actors = [a for a in actors if eval_actor(a, local_t, actors_map, sprites_meta, H, W=W).get("visible", True)]
+        canvas = apply_subject_dof_blur(canvas, scene, visible_actors)
     if scene.get("living_plate"):
         canvas = apply_living_mesh_warp(canvas, local_t, scene.get("living_plate"))
     if scene.get("ambient_motes"):
