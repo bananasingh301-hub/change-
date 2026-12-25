@@ -93,7 +93,7 @@ All skills, QA subagents, and scripts in `bananasingh301-hub/change-` defer to t
   - **0 stickman characters across ALL formats (A & C).**
 
 ## 5. Audio Mastering & Pre-Publish Hygiene
-- **Voiceover (`tools/merge_vo.py`):** `-15 LUFS`/chunk, `<= 0.03s` Frame-0 lead, `<= 0.10s` VO trailing silence after `merge_vo.py`, 48 kHz mono PCM.
+- **Voiceover (`tools/merge_vo.py`):** Lock `[NARRATOR: Puck]` TTS `style` to `"Engaging, crisp storytelling pace, slightly brisk and energetic like telling a friend a wild story, clear enunciation"` with **`atempo=1.00`** (no artificial speedup). `-15 LUFS`/chunk, `<= 0.03s` Frame-0 lead, `<= 0.10s` VO trailing silence after `merge_vo.py`, 48 kHz mono PCM.
 - **Audio Mix (`mix_audio.py`):** Master **`-14.0 ± 0.5 LUFS`**, true peak **`<= -1.0 dBTP`**, audible BGM bed **`-11.5 dB`** under VO (**`-8.0 dB`** open, **`-2.8 dB`** vocal pocket at `2200 Hz`, `Q = 0.8`), dynamic mood-matched BGM switching (**1–2 tracks Format A, 4–6 tracks Format C**), punchy foley/SFX.
 - **Pre-Publish Packaging & Hygiene:**
   - **Zero-Hashtag Clean Titles:** `< 55 chars` for Format A (`<= 60 chars` for Format C), **zero hashtags in titles**, no `"shoot/shot/gun/kill"` trigger words.
