@@ -54,8 +54,19 @@ def key_magenta(rgb, lo=32, hi=185, min_area=None, crop=True, pad=1):
     """rgb uint8 HxWx3 -> RGBA uint8 (straight alpha), tight-cropped if crop."""
     h, w = rgb.shape[:2]
     s = magenta_score(rgb).astype(np.float32)
+
+    # Border-connected flood-fill from image edges so interior pink/purple accents are never punched
+    bg_cand = (s >= lo).astype(np.uint8)
+    _, labels = cv2.connectedComponents(bg_cand, connectivity=4)
+    edge_labels = np.unique(np.concatenate([
+        labels[0, :], labels[-1, :], labels[:, 0], labels[:, -1]
+    ]))
+    edge_labels = edge_labels[edge_labels > 0]
+    bg_connected = np.isin(labels, edge_labels)
+
     t = np.clip((s - lo) / float(hi - lo), 0, 1)
-    alpha = 1.0 - t * t * (3 - 2 * t)  # smoothstep, 1 = subject
+    alpha_raw = 1.0 - t * t * (3 - 2 * t)  # smoothstep, 1 = subject
+    alpha = np.where(bg_connected, alpha_raw, 1.0).astype(np.float32)
 
     # Suppress soft pink/magenta tinted smoke/exhaust fringes adjacent to keyed background
     bg_zero = (alpha <= 0.15).astype(np.uint8)

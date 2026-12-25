@@ -45,17 +45,6 @@ def collect_chunks(inputs: list[Path]) -> list[Path]:
     return chunks
 
 
-def _probe_duration_s(src: Path) -> float:
-    res = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(src)],
-        capture_output=True, text=True,
-    )
-    try:
-        return float((res.stdout or "").strip())
-    except ValueError:
-        return 3.0
-
-
 def _measure_loudnorm_stream(src: Path, af_prefix: str, target_lufs: float) -> dict | None:
     af_str = f"{af_prefix},loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json" if af_prefix else f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:print_format=json"
     res = subprocess.run(
@@ -152,18 +141,21 @@ def normalize_chunk(
             # Loop short (< 3s) clips identically in BOTH Pass 1 and Pass 2 (>= 3.5s) then trim back to exact sample count
             # so FFmpeg loudnorm never falls into dynamic/peak-slam overboost on < 0.45s clips.
             loop_size = max(trimmed_n + 1, sample_rate * 10)
-            loop_prefix = f"aloop=loop=-1:size={loop_size},atrim=0:3.5"
-            meas = _measure_loudnorm_stream(trim_wav, loop_prefix, target_lufs)
-            if meas and meas.get("input_i") not in (None, "-inf"):
-                af = (
-                    f"{loop_prefix},loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:linear=true"
-                    f":measured_I={meas['input_i']}:measured_TP={meas['input_tp']}"
-                    f":measured_LRA={meas['input_lra']}:measured_thresh={meas['input_thresh']}"
-                    f":offset={meas.get('target_offset', '0.0')},"
-                    f"aresample={sample_rate},atrim=end_sample={trimmed_n}"
-                )
-            else:
-                af = f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7"
+            prefix = f"aloop=loop=-1:size={loop_size},atrim=0:3.5"
+            suffix = f",aresample={sample_rate},atrim=end_sample={trimmed_n}"
+        else:
+            prefix = ""
+            suffix = ""
+
+        meas = _measure_loudnorm_stream(trim_wav, prefix, target_lufs)
+        if meas and meas.get("input_i") not in (None, "-inf"):
+            prefix_str = f"{prefix}," if prefix else ""
+            af = (
+                f"{prefix_str}loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7:linear=true"
+                f":measured_I={meas['input_i']}:measured_TP={meas['input_tp']}"
+                f":measured_LRA={meas['input_lra']}:measured_thresh={meas['input_thresh']}"
+                f":offset={meas.get('target_offset', '0.0')}{suffix}"
+            )
         else:
             af = f"loudnorm=I={target_lufs:.1f}:TP=-1.0:LRA=7"
 
@@ -234,7 +226,7 @@ def main() -> None:
             shutil.move(str(norm_files[0]), str(args.out))
         else:
             list_file = tmp_path / "concat.txt"
-            lines = [f"file '{p.as_posix()}'" for p in norm_files]
+            lines = [f"file '{p.as_posix().replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'" for p in norm_files]
             list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
             cmd = [

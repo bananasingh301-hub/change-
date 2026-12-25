@@ -159,7 +159,8 @@ def is_recent_date(published_at: str, max_age_days: int = 183, today: datetime.d
     except ValueError:
         return False
     ref = today or datetime.date.today()
-    return (ref - pub).days <= max_age_days
+    age_days = max(0, (ref - pub).days)
+    return age_days <= max_age_days
 
 
 def is_animated_explainer(title: str, desc: str, channel: str) -> bool:
@@ -273,7 +274,7 @@ def search_topic_multi(queries: list[str], api_key: str, max_results: int = 8, m
 
     # Dedicated 6-month Shorts saturation API request so recent Shorts aren't crowded out by old hits
     published_after = (
-        datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=min(180, max(1, int(max_age_days))))
+        datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=max(1, int(max_age_days)))
     ).strftime("%Y-%m-%dT%H:%M:%SZ")
     sr_recent = yt_get(
         "search",
@@ -370,6 +371,7 @@ def main():
     ap.add_argument("queries", nargs="+", help="1 to 3 keyword queries for the same topic (auto-expands to 3 if fewer given)")
     ap.add_argument("--max", type=int, default=8, help="Max results per query (default 8)")
     ap.add_argument("--months", type=float, default=6.0, help="Recency window in months (default 6.0 = 183 days)")
+    ap.add_argument("--format", choices=["A", "C"], default="A", help="Video format preset: A (Shorts, default) or C (Long-form)")
     ap.add_argument("--covered-file", default=None, help="Optional path to covered_topics.md")
     ap.add_argument("--api-key", default=None, help="Optional explicit YouTube Data API v3 key")
     ap.add_argument("--config-dir", default=None, help="Optional directory containing YOUTUBE_API_KEY")
@@ -377,7 +379,9 @@ def main():
     args = ap.parse_args()
 
     def _emit(data: dict, summary: str | None = None) -> None:
-        payload = json.dumps(data, indent=2)
+        payload_data = dict(data)
+        payload_data.setdefault("target_format", args.format)
+        payload = json.dumps(payload_data, indent=2)
         if args.out:
             os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
             with open(args.out, "w", encoding="utf-8") as f:

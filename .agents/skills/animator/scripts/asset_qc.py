@@ -304,8 +304,8 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str) -> dict:
             outline = (255, 70, 70, 255) if susp else (90, 200, 120, 255)
             dp.rectangle([x0 + 236, y0 + 6, x0 + pw_c - 6, y0 + ph_c - 6], outline=outline, width=3)
             dp.text((x0 + 8, y0 + ph_c + 2), f"{pid[:22]} [{'CHECK ' + str(score) if susp else 'OK'}]", font=font_sm, fill=outline)
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[asset_qc] Failed to load plate {pid} ({pp}): {e}", file=sys.stderr)
     p_plates = os.path.join(out_dir, "qc_plates.png")
     im_plates.convert("RGB").save(p_plates)
 
@@ -352,20 +352,22 @@ def build_qc_sheets(blueprint_path: str, assets_dir: str, out_dir: str) -> dict:
             tag = sid
             is_crop = False
             try:
-                cb = detect_cropped_bottom(fp)
-                if cb.get("is_cropped_bottom"):
-                    is_crop = True
-                    cropped_cutouts.append(sid)
-                    tag += " [CROP_BOT]"
                 sp_meta = sprites_map.get(sid)
+                role = (sp_meta.get("role") or "").lower() if isinstance(sp_meta, dict) else ""
+                if role in ("character", "hand"):
+                    cb = detect_cropped_bottom(fp)
+                    if cb.get("is_cropped_bottom"):
+                        is_crop = True
+                        cropped_cutouts.append(sid)
+                        tag += " [CROP_BOT]"
                 if sid in phone_ids or (isinstance(sp_meta, dict) and bool(sp_meta.get("is_phone_hand"))):
                     sb = detect_phone_screen_box(fp)
                     if sb is not None:
                         phone_boxes[sid] = sb
                         tag += " [PHONE_OK]"
                 _paste_fit(im_k, Image.open(fp).convert("RGBA"), (x0 + 10, y0 + 30, x0 + cw_k - 10, y0 + ch_k - 10))
-            except Exception:
-                pass
+            except Exception as e:
+                print(f"[asset_qc] Failed to load cutout {sid} ({fp}): {e}", file=sys.stderr)
             dk.rectangle([x0 + 2, y0 + 2, x0 + cw_k - 3, y0 + 26], fill=(18, 20, 24, 230))
             dk.text((x0 + 8, y0 + 6), tag[:38], fill=(255, 195, 110, 255) if is_crop else (240, 240, 245, 255), font=font_sm)
         p_cutouts = os.path.join(out_dir, "qc_cutouts.png")

@@ -155,19 +155,18 @@ def clean_magenta_corner(roi_rgb: np.ndarray, force: bool = False) -> tuple[np.n
 
     # Even if a dense 3x3/4x4 sheet cell touches the ROI border (so connected-component clearing skipped it),
     # always run targeted star detection in the bottom-right corner so Gemini watermarks never leak onto sheet frames.
-    if True:
-        cx, cy, radius, score = detect_watermark(roi_rgb)
-        star_thresh = 14.0 if not force else 12.0
-        if score > star_thresh:
-            star_m = make_superstar_mask((rh, rw), cx, cy, radius * 1.15, ss=4)
-            mask = cv2.dilate((star_m > 0.05).astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1)
-            mag_bg = (mask > 0) & (mag_score >= 120)
-            fg_hit = (mask > 0) & (mag_score < 120)
-            if fg_hit.any():
-                roi_u8 = cv2.inpaint(roi_u8, (fg_hit.astype(np.uint8) * 255), 4, cv2.INPAINT_TELEA)
-            if mag_bg.any():
-                roi_u8[mag_bg] = (255, 0, 255)
-            return roi_u8, f"chroma-magenta targeted cleanup (score={score:.1f})"
+    cx, cy, radius, score = detect_watermark(roi_rgb)
+    star_thresh = 14.0 if not force else 12.0
+    if score > star_thresh:
+        star_m = make_superstar_mask((rh, rw), cx, cy, radius * 1.15, ss=4)
+        mask = cv2.dilate((star_m > 0.05).astype(np.uint8) * 255, np.ones((5, 5), np.uint8), iterations=1)
+        mag_bg = (mask > 0) & (mag_score >= 120)
+        fg_hit = (mask > 0) & (mag_score < 120)
+        if fg_hit.any():
+            roi_u8 = cv2.inpaint(roi_u8, (fg_hit.astype(np.uint8) * 255), 4, cv2.INPAINT_TELEA)
+        if mag_bg.any():
+            roi_u8[mag_bg] = (255, 0, 255)
+        return roi_u8, f"chroma-magenta targeted cleanup (score={score:.1f})"
 
     return roi_u8, "chroma-magenta already clean"
 
@@ -189,7 +188,7 @@ def detect_ai_badge(corner_rgb: np.ndarray, full_min_dim: int = 1080) -> np.ndar
     med = cv2.resize(med_small, (cw, ch), interpolation=cv2.INTER_LINEAR).astype(np.float32)
 
     # Translucent grey/white 'AI' pill or letter glyphs differ from local background while remaining low-saturation
-    cand = ((np.abs(gray - med) >= 5.0) & (chroma <= 48.0)).astype(np.uint8) * 255
+    cand = ((np.abs(gray - med) >= 8.0) & (chroma <= 48.0)).astype(np.uint8) * 255
     cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
 
     scale = max(0.7, full_min_dim / 1080.0)
@@ -238,10 +237,7 @@ def clean_image(
     use_magenta = (
         chroma_magenta
         if chroma_magenta is not None
-        else (
-            "sprites" in [p.lower() for p in image_path.parts]
-            or is_magenta_background(roi)
-        )
+        else is_magenta_background(roi)
     )
 
     out_arr = arr.copy()
@@ -269,9 +265,9 @@ def clean_image(
             mask = cv2.dilate(mask, np.ones((9, 9), np.uint8), iterations=1)
             roi_u8 = roi.astype(np.uint8)
             final_roi = cv2.inpaint(roi_u8, mask, 6, cv2.INPAINT_TELEA)
-            # Post-clean verification loop: if residual star still scores >= 15.0, run a 2nd aggressive Telea pass
+            # Post-clean verification loop: if residual star still scores >= 18.0, run a 2nd aggressive Telea pass
             cx2, cy2, r2, score2 = detect_watermark(final_roi.astype(np.float32), radii=radii, prior_center=prior_center)
-            if score2 >= 15.0:
+            if score2 >= 18.0:
                 star_m2 = make_superstar_mask((roi_h, roi_w), cx2, cy2, r2 * 1.55, ss=4)
                 mask2 = cv2.dilate((star_m2 > 0.04).astype(np.uint8) * 255, np.ones((11, 11), np.uint8), iterations=1)
                 final_roi = cv2.inpaint(final_roi, mask2, 7, cv2.INPAINT_TELEA)
@@ -313,7 +309,10 @@ def clean_image(
         mode_tag = "plate " + ", ".join(tags)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    Image.fromarray(out_arr).save(out_path)
+    out_im = Image.fromarray(out_arr)
+    if out_path.suffix.lower() in {".jpg", ".jpeg"} and out_im.mode == "RGBA":
+        out_im = out_im.convert("RGB")
+    out_im.save(out_path)
     print(f"Cleaned {image_path.name} -> {out_path} [{mode_tag}, cx={x0+cx:.1f}, cy={y0+cy:.1f}, R={radius:.1f}]")
 
 

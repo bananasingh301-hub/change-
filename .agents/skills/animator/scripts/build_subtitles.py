@@ -134,15 +134,20 @@ def build_cues(
                 win_bounds = (s0, s1)
                 start = max(start, s0)
                 end = min(end, s1 - 0.01)
+        if cues:
+            start = max(start, cues[-1]["end"] + 0.01)
         if idx + 1 < len(merged):
             next_start = merged[idx + 1][0]["start"]
             if end > next_start - 0.01:
-                end = max(start + 0.04, round(next_start - 0.01, 3))
-        end = round(max(end, start + 0.04), 3)
+                end = max(start + 0.02, round(next_start - 0.01, 3))
+        end = round(max(end, start + 0.02), 3)
         if win_bounds is not None:
             s0, s1 = win_bounds
             end = round(min(end, s1 - 0.01), 3)
-            start = min(start, max(s0, end - 0.04))
+            start = min(start, max(s0, end - 0.02))
+            if cues:
+                start = max(start, cues[-1]["end"] + 0.01)
+            end = round(max(end, start + 0.02), 3)
         start = round(start, 3)
         cue = {
             "start": start,

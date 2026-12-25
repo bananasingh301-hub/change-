@@ -139,6 +139,7 @@ def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         if fps <= 0.0 or total <= 0:
             raise RuntimeError(f"Invalid video metadata (fps={fps}, frames={total}): {video_path}")
+        runtime = total / fps
         batch_sz = 10
         vw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1080
         vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 1920
@@ -148,9 +149,11 @@ def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
             sl = scenes[b_idx:b_idx + batch_sz]
             samples = []
             for s in sl:
-                dur = float(s["end"]) - float(s["start"])
+                s_start = float(s.get("start") or 0.0)
+                s_end = float(s["end"]) if s.get("end") is not None else min(runtime, s_start + 1.0)
+                dur = max(0.0, s_end - s_start)
                 for frac, tag in [(0.25, "25%"), (0.75, "75%")]:
-                    samples.append((s["id"], tag, float(s["start"]) + dur * frac))
+                    samples.append((s.get("id", "scene"), tag, s_start + dur * frac))
             cols = 4
             rows = (len(samples) + cols - 1) // cols
             grid = Image.new("RGB", (tw * cols, th * rows), (12, 12, 15))
@@ -164,8 +167,10 @@ def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
                 im = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)).resize((tw, th), Image.LANCZOS)
                 gx, gy = (idx % cols) * tw, (idx // cols) * th
                 grid.paste(im, (gx, gy))
-                draw.rectangle([gx, gy, gx + 155, gy + 24], fill=(0, 0, 0))
-                draw.text((gx + 6, gy + 4), f"{sid} {tag} @ {t:.1f}s", fill=(255, 240, 100))
+                label = f"{sid} {tag} @ {t:.1f}s"
+                bbox = draw.textbbox((gx + 6, gy + 4), label)
+                draw.rectangle([gx, gy, min(gx + tw, bbox[2] + 6), min(gy + th, bbox[3] + 4)], fill=(0, 0, 0))
+                draw.text((gx + 6, gy + 4), label, fill=(255, 240, 100))
             out_p = os.path.join(out_dir, f"qa_100pct_batch_{b_idx // batch_sz + 1}.png")
             grid.save(out_p)
             created.append(out_p)
@@ -179,8 +184,10 @@ def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
                 for a in (p.get("actors") or [])
             ):
                 continue
-            f0 = min(total - 1, max(0, int(round(float(s["start"]) * fps))))
-            f1 = min(total - 1, max(f0 + 1, int(round(float(s["end"]) * fps))))
+            s_start = float(s.get("start") or 0.0)
+            s_end = float(s["end"]) if s.get("end") is not None else min(runtime, s_start + 1.0)
+            f0 = min(total - 1, max(0, int(round(s_start * fps))))
+            f1 = min(total - 1, max(f0 + 1, int(round(s_end * fps))))
             o_idxs = np.linspace(f0, f1, 10, dtype=int)
             acc = None
             n_ok = 0

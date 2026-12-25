@@ -27,17 +27,81 @@ import tempfile
 from pathlib import Path
 
 
+def _is_cuda_available(backend: str = "auto") -> bool:
+    """Probe CUDA safely without raising if torch/ctranslate2/drivers are missing."""
+    if backend in ("auto", "faster-whisper"):
+        try:
+            import ctranslate2  # type: ignore
+
+            if int(ctranslate2.get_cuda_device_count()) > 0:
+                return True
+        except Exception:
+            pass
+    if backend in ("auto", "whisper", "cli"):
+        try:
+            import torch  # type: ignore
+
+            if bool(torch.cuda.is_available()):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _resolve_device(device: str, backend: str = "auto") -> str:
+    req = (device or "auto").lower()
+    if req == "cpu":
+        return "cpu"
+    if req in ("auto", "cuda"):
+        if _is_cuda_available(backend):
+            return "cuda"
+        if req == "cuda":
+            print("Warning: CUDA requested but unavailable; falling back to cpu.", file=sys.stderr)
+        return "cpu"
+    return "cpu"
+
+
+def _normalize_word_timestamps(words: list[dict]) -> list[dict]:
+    """Enforce monotonic timestamps: end >= start and next.start >= prev.end."""
+    out: list[dict] = []
+    prev_end = 0.0
+    for w in words:
+        tok = str(w.get("word", "")).strip()
+        if not tok:
+            continue
+        t0 = max(prev_end, float(w.get("start", 0.0) or 0.0))
+        t1 = max(t0, float(w.get("end", t0) if w.get("end") is not None else t0))
+        t0_r = round(t0, 3)
+        t1_r = round(max(t0_r, t1), 3)
+        out.append({"word": tok, "start": t0_r, "end": t1_r})
+        prev_end = t1_r
+    return out
+
+
 def extract_words_faster_whisper(audio_path: str, model_name: str, language: str | None, device: str) -> dict:
     from faster_whisper import WhisperModel  # type: ignore
 
-    dev = "cpu" if device == "auto" else device
-    compute_type = "int8" if dev == "cpu" else "float16"
-    model = WhisperModel(model_name, device=dev, compute_type=compute_type)
-    segments, info = model.transcribe(
-        audio_path,
-        word_timestamps=True,
-        language=language or None,
-    )
+    dev = _resolve_device(device, backend="faster-whisper")
+    try:
+        compute_type = "int8" if dev == "cpu" else "float16"
+        model = WhisperModel(model_name, device=dev, compute_type=compute_type)
+        segments, info = model.transcribe(
+            audio_path,
+            word_timestamps=True,
+            language=language or None,
+        )
+    except RuntimeError as exc:
+        if dev == "cpu":
+            raise
+        print(f"Warning: faster-whisper failed on {dev} ({exc}); retrying on cpu.", file=sys.stderr)
+        dev = "cpu"
+        model = WhisperModel(model_name, device="cpu", compute_type="int8")
+        segments, info = model.transcribe(
+            audio_path,
+            word_timestamps=True,
+            language=language or None,
+        )
+
     words = []
     texts = []
     for seg in segments:
@@ -53,20 +117,32 @@ def extract_words_faster_whisper(audio_path: str, model_name: str, language: str
     return {
         "language": getattr(info, "language", language or "en"),
         "text": " ".join(texts).strip(),
-        "words": words,
+        "words": _normalize_word_timestamps(words),
     }
 
 
 def extract_words_openai_whisper(audio_path: str, model_name: str, language: str | None, device: str) -> dict:
     import whisper  # type: ignore
 
-    kw = {} if device == "auto" else {"device": device}
-    model = whisper.load_model(model_name, **kw)
-    res = model.transcribe(
-        audio_path,
-        word_timestamps=True,
-        language=language or None,
-    )
+    dev = _resolve_device(device, backend="whisper")
+    try:
+        model = whisper.load_model(model_name, device=dev)
+        res = model.transcribe(
+            audio_path,
+            word_timestamps=True,
+            language=language or None,
+        )
+    except RuntimeError as exc:
+        if dev == "cpu":
+            raise
+        print(f"Warning: openai-whisper failed on {dev} ({exc}); retrying on cpu.", file=sys.stderr)
+        model = whisper.load_model(model_name, device="cpu")
+        res = model.transcribe(
+            audio_path,
+            word_timestamps=True,
+            language=language or None,
+        )
+
     words = []
     for seg in (res.get("segments") or []):
         for w in (seg.get("words") or []):
@@ -79,11 +155,12 @@ def extract_words_openai_whisper(audio_path: str, model_name: str, language: str
     return {
         "language": res.get("language", language or "en"),
         "text": str(res.get("text") or "").strip(),
-        "words": words,
+        "words": _normalize_word_timestamps(words),
     }
 
 
 def extract_words_cli(audio_path: str, model_name: str, language: str | None, device: str) -> dict:
+    dev = _resolve_device(device, backend="cli")
     with tempfile.TemporaryDirectory(prefix="whisper_cli_") as tmpdir:
         cmd = [
             "whisper",
@@ -92,11 +169,10 @@ def extract_words_cli(audio_path: str, model_name: str, language: str | None, de
             "--word_timestamps", "True",
             "--output_format", "json",
             "--output_dir", tmpdir,
+            "--device", dev,
         ]
         if language:
             cmd.extend(["--language", language])
-        if device != "auto":
-            cmd.extend(["--device", device])
         proc = subprocess.run(cmd, capture_output=True, text=True)
         if proc.returncode != 0:
             raise RuntimeError(f"whisper CLI failed: {proc.stderr.strip() or proc.stdout.strip()}")
@@ -120,7 +196,7 @@ def extract_words_cli(audio_path: str, model_name: str, language: str | None, de
         return {
             "language": raw.get("language", language or "en"),
             "text": str(raw.get("text") or "").strip(),
-            "words": words,
+            "words": _normalize_word_timestamps(words),
         }
 
 
@@ -148,12 +224,10 @@ def transcribe_words(
                 return extract_words_openai_whisper(audio_path, model_name, language, device)
             if b == "cli":
                 return extract_words_cli(audio_path, model_name, language, device)
-        except ImportError as exc:
-            errors.append(f"{b}: {exc}")
-        except FileNotFoundError as exc:
+        except (ImportError, FileNotFoundError, RuntimeError) as exc:
             errors.append(f"{b}: {exc}")
     raise RuntimeError(
-        "No Whisper backend available (install `faster-whisper` or `openai-whisper`, or add `whisper` to PATH). "
+        "No Whisper backend available or all failed (install `faster-whisper` or `openai-whisper`, or add `whisper` to PATH). "
         + "; ".join(errors)
     )
 
