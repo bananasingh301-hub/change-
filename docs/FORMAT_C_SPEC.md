@@ -20,7 +20,9 @@ This document defines the **Format C (8–10 Minute Long-Form)** overrides for `
    - **World / Era Collision:** Drop the hypothetical into a radically different setting, profession, or modern infrastructure chain.
    - **Escalated Constraint / Rule Stack:** Layer a concrete physical, biological, or social twist onto the proven hook to create fresh domino effects.
 3. **Saturation Check:** Run 3 keyword searches on the twisted angle; reject if `>= 5` all-time animated explainers or `> 2` recent (6-month) animated explainers already cover that exact twist.
-4. **Packaging-First Gate (`TOPIC_GATE`):** Present 3–5 candidates with Outlier Proof (URL + views), Creative Twisted Angle, 2–3 Title Options, Thumbnail Concept, and Saturation `PASS` before writing any script.
+4. **Packaging-First Gate (`TOPIC_GATE`):** Present 3–5 candidates with Outlier Proof (URL + views), Creative Twisted Angle, 2–3 Title Options, Thumbnail Concept, a **1-line comment prompt** (`pinned_comment.txt` engagement trigger), and Saturation `PASS` before writing any script.
+   - **Clean Title Rule:** `<= 60 chars`, zero hashtags.
+   - **Anti-Suppression Safety Gate:** No firearms/weapons aimed at camera and no `"shoot"`, `"shot"`, `"gun"`, or `"kill"` in titles, thumbnails, or the opening `10s`.
 
 ## 3. 5-Chapter Long-Form Retention Architecture
 Structure every Format C video into **5 escalating chapters** with a re-hook / tension spike every **90–120 seconds**:

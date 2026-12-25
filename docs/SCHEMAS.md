@@ -12,12 +12,12 @@ This document specifies the exact JSON structures produced and consumed across S
   "aspect": "9:16",
   "assets": [
     {
-      "id": "city_street_plate",
+      "id": "city_street",
       "kind": "plate",
       "template": "W1",
       "aspect": "9:16",
       "prompt": "Photorealistic DSLR wide-angle photograph...",
-      "out": "raw_assets/plates/city_street_plate.png"
+      "out": "raw_assets/plates/city_street.png"
     },
     {
       "id": "hero_pose0",
@@ -120,7 +120,7 @@ Native 2-way `split_screen` scenes replace top-level `plate` / `actors` / `camer
   "split_screen": {
     "orientation": "horizontal",
     "ratio": 0.5,
-    "divider_px": 8,
+    "divider_px": 6,
     "divider_color": "#111111",
     "top": {"plate": "plate_a", "actors": [], "camera": {}},
     "bottom": {"plate": "plate_b", "actors": [], "camera": {}}

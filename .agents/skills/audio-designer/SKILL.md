@@ -31,7 +31,7 @@ Turns the visual blueprint into a broadcast-clean, voice-first sound mix with pu
 ## 4. `audio_plan.json` Schema & Verification
 ```json
 {
-  "meta": {"vo_path": "voiceover.wav", "runtime_s": 42.0, "tail_s": 0.20, "seed": 1, "format": "A"},
+  "meta": {"vo_path": "voiceover.wav", "runtime_s": 42.20, "tail_s": 0.20, "seed": 1, "format": "A"},
   "music": [{"file": "audio_library/music/<selected_bed_track>.mp3", "start": 0.0, "end": 42.20, "bed_db": -11.5, "open_db": -8.0, "eq_dip_db": -2.8, "in_fade": 0.04, "out_fade": 0.18}],
   "ambience": [],
   "silence_drops": [{"start": 21.4, "end": 22.0}],

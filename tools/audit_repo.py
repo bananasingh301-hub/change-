@@ -20,6 +20,8 @@ FORBIDDEN_PATTERNS = [
     r'stype\s*==\s*["\']sheet4["\']',
     r"tourist_head:mouth",
     r"eval_sprite_sheet_actor",
+    r"35-58s",
+    r"runtime\s*>\s*58",
 ]
 
 # Banned across Markdown docs/skills/agents to prevent v2.x drift and retired Format B regressions.

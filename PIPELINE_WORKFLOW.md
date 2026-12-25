@@ -23,6 +23,7 @@ Canonical rules and numeric thresholds live exclusively in `GEMINI.md` (and `doc
    - Inspect `qc_plates.png` and `qc_cutouts.png` -> `asset-qc-director` approves (`ASSET_QC_VERDICT: APPROVED`).
 9. **Stage 8 (`animator`):**
    - `python .agents/skills/animator/scripts/spatial_engine.py scene_blueprint.json --assets-dir assets --out spatial_seed.json`
+   - Merge `scene_blueprint.json` + `spatial_seed.json` into `animation_blueprint.json` per `docs/SCHEMAS.md` Section 6.
    - `python .agents/skills/animator/scripts/build_subtitles.py words.json --blueprint animation_blueprint.json --format <A|C> --out subtitles_seed.json`
    - `python .agents/skills/animator/scripts/validate_blueprint.py animation_blueprint.json --assets-dir assets` (`0 error(s)`; pass `--allow-short-runtime` for short smoke tests)
    - `python .agents/skills/animator/scripts/render.py animation_blueprint.json --assets-dir assets --out silent.mp4 --events events.json`

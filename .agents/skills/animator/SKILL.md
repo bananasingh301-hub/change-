@@ -21,6 +21,7 @@ Compiles `scene_blueprint.json` + cleaned assets into `animation_blueprint.json`
 3. **Spatial & Subtitle Solvers:**
    ```bash
    python .agents/skills/animator/scripts/spatial_engine.py projects/<slug>/scene_blueprint.json --assets-dir projects/<slug>/assets --out projects/<slug>/spatial_seed.json
+   # Merge scene_blueprint.json + spatial_seed.json into animation_blueprint.json per docs/SCHEMAS.md Section 6
    # Format A (9:16 Shorts):
    python .agents/skills/animator/scripts/build_subtitles.py projects/<slug>/words.json --blueprint projects/<slug>/animation_blueprint.json --format A --out projects/<slug>/subtitles_seed.json
    # Format C (16:9 Long-Form):

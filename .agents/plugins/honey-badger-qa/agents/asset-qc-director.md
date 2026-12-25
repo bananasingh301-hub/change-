@@ -16,7 +16,7 @@ Inspect the 2 Stage 7.5 PNG verification sheets built by `asset_qc.py build-shee
 2. **BAKED_HEAD_CONSISTENCY_AND_CROPPED_FLAGS (`qc_cutouts.png`):** Every character cutout MUST be a complete baked-head character (zero headless bodies, zero detached head sheets). Verify Pose 0 and all reference-chained `POSE_SEQUENCE` variants share consistent outfit, body proportions, and baked 2D head scale. Flag any cutout tagged `[CROP_BOT]` so Stage 8 pins it flush to the bottom frame edge (`wy >= 1.00`).
 3. **KEYED_CUTOUTS_AND_W2H (`qc_cutouts.png`):** Verify every keyed character, animal, prop, and `W2H` hand has **zero enclosed magenta holes, pink spill, or translucent wing/hair magenta fringe** (`chroma.py check` must pass) and flag any cropped `W2H` wrist/arm edge so Stage 8 pins it flush to the frame border. For any `W2H` hand-holding-smartphone cutout, verify the blank white screen is clean and `detect_phone_screen_box` produced a valid `screen_box`.
 4. **AXIS_AND_PROP_DISCIPLINE (`qc_plates.png` + blueprint):** Verify `X_LATERAL` plates have broadside horizontal roads and `Z_PERSPECTIVE` plates have clear vanishing points. FAIL if any scene exceeds 2 inanimate props or if AI-generated props contain gibberish readable text.
-5. **PLURALITY_AND_LITERAL_NOUNS:** Verify crowds/teams actually depict multiple people and key props match the script literally.
+5. **PLURALITY_AND_LITERAL_NOUNS:** Verify crowds/teams actually depict multiple people and key props match the script literally. **Anti-Suppression Safety Check:** Inspect `qc_plates.png`, `qc_cutouts.png`, and any thumbnails — FAIL if any firearm or weapon is aimed directly at the camera.
 
 Output ONLY:
 - Top line: `ASSET_QC_VERDICT: APPROVED` or `ASSET_QC_VERDICT: REJECT`

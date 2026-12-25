@@ -16,6 +16,7 @@ Turns `script.txt` and `words.json` into `scene_blueprint.json` and `prompts.jso
   - Default motion uses grounded `PATH_MOVE` slides (locked to `plate_motion_axis`: `X_LATERAL` vs. `Z_PERSPECTIVE`) and `POSE_SEQUENCE` swaps.
   - Stage **scene-level 3-second hero video clips (`360p`, `1 take` only, `Omni 1.2 Flash`)** for complex hero actions (and **at least 1 per minute** spaced evenly across **Format C**).
   - Edge-anchor `W2H` hands flush to the frame border, enforce Single-Object Ownership, and never mix macro `W2H` hands with wide-shot characters.
+- **Anti-Suppression Safety:** No firearms/weapons aimed at the camera in thumbnails or the opening `10s`; no `sweat_drops` (retired).
 
 ## Positive Prompt Templates (Chroma-Safe `#FF00FF`)
 
