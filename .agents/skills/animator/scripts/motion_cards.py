@@ -12,13 +12,13 @@ and comic reaction micro-FX pinned to character heads (ZERO legacy top-level `st
      - calendar_grid : Monthly calendar grid with animated highlight icons and red X strikes.
      - calendar_flip : Red-top single-tile flip/tear or side-by-side DAY 1/2/3 row.
      - price_tag     : Swinging hanging sign / price tag with red strikeout, starburst new price, stamp & chain snap.
-     - ink_markup    : Standalone animated red ink circle, underline, strikethrough, x_mark, prohibition, rubber_stamp, or starburst.
+     - ink_markup    : Standalone animated red ink circle, underline, strikethrough, x_mark, prohibition, or starburst.
      - vs_split      : Bold split-screen comparison card (A vs B) with solid studio panels.
      - flip_counter  : Split-flap / odometer / year / dollar counter (including borderless mode).
      - comic_bubble  : Speech or thought bubble pinned above an actor (attach_to) or at pos.
 
   2. fx[] extensions:
-     - comic_fx      : Vector-crisp micro-gags pinned to any head/actor (sweat_drops, cry_streams,
+     - comic_fx      : Vector-crisp micro-gags pinned to any head/actor (cry_streams,
                        angry_steam, floating_hearts, stars_above, question_mark).
      - particle_rain : Generic sprite rain or radial burst.
      - stack_pile    : Staggered vertical stacking drop of any sprite with squash-on-land.
@@ -113,6 +113,23 @@ def _fit_font(font_path, text, max_w, max_px, min_px=12):
         px = max(min_px, int(px * 0.88))
         f = get_font(font_path, px)
     return f, px
+
+
+def _wrap_text(font, text, max_w):
+    """Word-wrap text into lines that fit within max_w pixels."""
+    words = str(text or "").split()
+    if not words:
+        return []
+    lines, cur = [], words[0]
+    for w in words[1:]:
+        cand = f"{cur} {w}"
+        if font.getlength(cand) <= max_w:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+    lines.append(cur)
+    return lines
 
 
 def _draw_doc_card(canvas, card, local_t, font_path, W, H):
@@ -237,7 +254,7 @@ def _draw_doc_card(canvas, card, local_t, font_path, W, H):
             if rep and a_tau >= a_dur * 0.75:
                 rep_u = pop_overshoot(a_tau - a_dur * 0.75, 0.16)
                 if rep_u > 0.05:
-                    f_rep = get_font(card.get("font") or font_path, max(14, int(round(line_px * 1.05))))
+                    f_rep, _ = _fit_font(card.get("font") or font_path, rep, max_text_w, max(14, int(round(line_px * 1.05))), min_px=11)
                     rw = f_rep.getlength(rep)
                     ry = margin + line_boxes[-1][3] + int(line_px * 0.35)
                     d.text((margin + (card_w - rw) / 2.0, ry), rep, font=f_rep, fill=acol)
@@ -287,11 +304,13 @@ def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
     accent = hex2rgb(card.get("accent") or "#1565C0") + (255,)
     app_title = str(card.get("app_title") or card.get("title") or "NOTIFICATION").strip()
     hdr_px = max(15, int(pw * 0.075))
-    f_hdr = get_font(card.get("font") or font_path, hdr_px)
+    inner_w = max(60, sbox[2] - sbox[0])
+    f_hdr, hdr_fit_px = _fit_font(card.get("font") or font_path, app_title, inner_w - 24, hdr_px, min_px=11)
     hdr_y = margin + pad + 26
-    d.rounded_rectangle([sbox[0] + 8, hdr_y, sbox[2] - 8, hdr_y + int(hdr_px * 1.9)], radius=10, fill=accent)
+    hdr_h = int(hdr_px * 1.9)
+    d.rounded_rectangle([sbox[0] + 8, hdr_y, sbox[2] - 8, hdr_y + hdr_h], radius=10, fill=accent)
     tw_h = f_hdr.getlength(app_title)
-    d.text((margin + (pw - tw_h) / 2.0, hdr_y + int(hdr_px * 0.42)), app_title, font=f_hdr, fill=WHITE_RGBA)
+    d.text((margin + (pw - tw_h) / 2.0, hdr_y + max(2, int((hdr_h - hdr_fit_px) * 0.44))), app_title, font=f_hdr, fill=WHITE_RGBA)
 
     cur_y = hdr_y + int(hdr_px * 2.25)
 
@@ -299,7 +318,7 @@ def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
     bal = card.get("balance")
     if isinstance(bal, dict):
         b_lbl = str(bal.get("label") or "BALANCE").upper()
-        f_blbl = get_font(card.get("font") or font_path, max(11, int(pw * 0.052)))
+        f_blbl, _ = _fit_font(card.get("font") or font_path, b_lbl, inner_w * 0.90, max(11, int(pw * 0.052)), min_px=9)
         blw = f_blbl.getlength(b_lbl)
         d.text((margin + (pw - blw) / 2.0, cur_y), b_lbl, font=f_blbl, fill=(110, 115, 125, 255))
         cur_y += int(pw * 0.085)
@@ -341,18 +360,20 @@ def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
         if badge_txt and tau >= badge_at:
             b_sc = pop_overshoot(tau - badge_at, 0.14)
             badge_col = hex2rgb(bal.get("badge_color") or "#16A34A") + (255,)
-            f_bg = get_font(card.get("font") or font_path, max(13, int(pw * 0.072 * max(0.3, min(1.1, b_sc)))))
-            bgw = int(f_bg.getlength(str(badge_txt))) + 24
+            badge_s = str(badge_txt)
+            b_target_px = max(13, int(pw * 0.072 * max(0.3, min(1.1, b_sc))))
+            f_bg, bg_px = _fit_font(card.get("font") or font_path, badge_s, max(40, inner_w - 40), b_target_px, min_px=10)
+            bgw = int(f_bg.getlength(badge_s)) + 24
             bgh = int(pw * 0.125)
             bx0 = margin + (pw - bgw) // 2
             d.rounded_rectangle([bx0, cur_y, bx0 + bgw, cur_y + bgh], radius=bgh // 2, fill=badge_col)
-            d.text((bx0 + 12, cur_y + int(bgh * 0.18)), str(badge_txt), font=f_bg, fill=WHITE_RGBA)
+            d.text((bx0 + 12, cur_y + max(2, int((bgh - bg_px) * 0.42))), badge_s, font=f_bg, fill=WHITE_RGBA)
             cur_y += bgh + 12
 
     # Sequential pop-in message/notification rows
     msgs = card.get("messages") or card.get("lines") or []
     msg_px = max(13, int(pw * 0.062))
-    f_msg = get_font(card.get("font") or font_path, msg_px)
+    max_msg_w = max(40, inner_w - 44)
     for idx, m in enumerate(msgs):
         if isinstance(m, dict):
             m_txt = str(m.get("text") or "")
@@ -364,13 +385,27 @@ def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
             m_at = idx * 0.28
             m_col = WHITE_RGBA
             t_col = INK_RGBA
-        if tau < m_at or cur_y + int(msg_px * 2.4) > sbox[3] - 10:
+        if tau < m_at:
+            continue
+        f_msg = get_font(card.get("font") or font_path, msg_px)
+        m_lines = _wrap_text(f_msg, m_txt, max_msg_w)
+        if not m_lines:
+            continue
+        longest_ml = max(m_lines, key=f_msg.getlength)
+        use_px = msg_px
+        if f_msg.getlength(longest_ml) > max_msg_w or len(m_lines) > 2:
+            f_msg, use_px = _fit_font(card.get("font") or font_path, longest_ml, max_msg_w, max(10, int(msg_px * 0.88)), min_px=10)
+            m_lines = _wrap_text(f_msg, m_txt, max_msg_w)
+        line_step = int(use_px * 1.28)
+        pad_v = max(8, int(use_px * 0.45))
+        bh = pad_v * 2 + line_step * len(m_lines)
+        if cur_y + bh > sbox[3] - 10:
             continue
         r_tau = tau - m_at
         r_slide = int(14 * (1.0 - ease_out_cubic(c01(r_tau / 0.12))))
-        bh = int(msg_px * 2.15)
         d.rounded_rectangle([sbox[0] + 12, cur_y + r_slide, sbox[2] - 12, cur_y + bh + r_slide], radius=12, fill=m_col, outline=(210, 214, 220, 255), width=2)
-        d.text((sbox[0] + 22, cur_y + r_slide + int(msg_px * 0.48)), m_txt[:28], font=f_msg, fill=t_col)
+        for li, ln in enumerate(m_lines):
+            d.text((sbox[0] + 22, cur_y + r_slide + pad_v + li * line_step), ln, font=f_msg, fill=t_col)
         cur_y += bh + 10
 
     pm = premult(np.array(im))
@@ -411,9 +446,9 @@ def _draw_calendar_grid(canvas, card, local_t, font_path, W, H):
     accent = hex2rgb(card.get("accent") or RED_HEX) + (255,)
     d.rounded_rectangle([margin, margin, margin + cw, margin + hdr_h], radius=rad, fill=accent, outline=INK_RGBA, width=4)
     month = str(card.get("month") or card.get("title") or "CALENDAR").upper()
-    f_m = get_font(card.get("font") or font_path, max(16, int(hdr_h * 0.52)))
+    f_m, m_px = _fit_font(card.get("font") or font_path, month, cw * 0.88, max(16, int(hdr_h * 0.52)), min_px=11)
     mw = f_m.getlength(month)
-    d.text((margin + (cw - mw) / 2.0, margin + int(hdr_h * 0.22)), month, font=f_m, fill=WHITE_RGBA)
+    d.text((margin + (cw - mw) / 2.0, margin + max(2, int((hdr_h - m_px) * 0.44))), month, font=f_m, fill=WHITE_RGBA)
 
     days = min(31, max(7, int(card.get("days", 28))))
     cols = 7
@@ -477,13 +512,16 @@ def _draw_vs_split(canvas, card, local_t, font_path, sprites, W, H):
     d.rounded_rectangle([margin, margin, mid_x, margin + ch], radius=12, fill=l_col, outline=INK_RGBA, width=4)
     d.rounded_rectangle([mid_x, margin, margin + cw, margin + ch], radius=12, fill=r_col, outline=INK_RGBA, width=4)
 
-    f_t = get_font(card.get("font") or font_path, max(16, int(ch * 0.18)))
+    max_side_w = (cw // 2) * 0.84
+    base_t_px = max(16, int(ch * 0.18))
     lt = str(card.get("left_title") or "").upper()
     rt = str(card.get("right_title") or "").upper()
     if lt:
-        d.text((margin + (cw // 2 - f_t.getlength(lt)) / 2.0, margin + ch - int(ch * 0.28)), lt, font=f_t, fill=WHITE_RGBA)
+        f_lt, _ = _fit_font(card.get("font") or font_path, lt, max_side_w, base_t_px, min_px=11)
+        d.text((margin + (cw // 2 - f_lt.getlength(lt)) / 2.0, margin + ch - int(ch * 0.28)), lt, font=f_lt, fill=WHITE_RGBA)
     if rt:
-        d.text((mid_x + (cw // 2 - f_t.getlength(rt)) / 2.0, margin + ch - int(ch * 0.28)), rt, font=f_t, fill=WHITE_RGBA)
+        f_rt, _ = _fit_font(card.get("font") or font_path, rt, max_side_w, base_t_px, min_px=11)
+        d.text((mid_x + (cw // 2 - f_rt.getlength(rt)) / 2.0, margin + ch - int(ch * 0.28)), rt, font=f_rt, fill=WHITE_RGBA)
 
     # Center VS badge
     vr = max(22, int(ch * 0.19))
@@ -580,7 +618,7 @@ def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
     card_w = max(180, int(round(W * float(card.get("width_frac", 0.48 if portrait else 0.26)))))
     label_px = max(13, int(round(card_w * 0.095)))
     val_px = max(24, int(round(card_w * 0.22)))
-    f_lbl = get_font(card.get("font") or font_path, label_px)
+    f_lbl, label_px = _fit_font(card.get("font") or font_path, label, card_w * 0.88, label_px, min_px=10)
     f_val = get_font(card.get("font") or font_path, val_px)
 
     while f_val.getlength(val_str) > card_w * 0.84 and val_px > 16:
@@ -680,14 +718,26 @@ def _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sp
 
     if text:
         t_px = max(16, int(round(bh_px * (0.34 if not icons else 0.22))))
+        max_tw = bw_px * 0.82
+        max_th = bh_px * (0.76 if not icons else 0.36)
         f_txt = get_font(card.get("font") or font_path, t_px)
-        while f_txt.getlength(text) > bw_px * 0.84 and t_px > 13:
-            t_px = int(t_px * 0.88)
+        t_lines = _wrap_text(f_txt, text, max_tw)
+        while t_px > 11:
+            line_h = int(t_px * 1.22)
+            too_wide = any(f_txt.getlength(ln) > max_tw for ln in t_lines)
+            too_tall = len(t_lines) * line_h > max_th
+            if not too_wide and not too_tall:
+                break
+            t_px = max(11, int(t_px * 0.88))
             f_txt = get_font(card.get("font") or font_path, t_px)
-        tw = f_txt.getlength(text)
-        ty = margin + (bh_px - t_px) / 2.0 - 2 if not icons else margin + int(bh_px * 0.12)
+            t_lines = _wrap_text(f_txt, text, max_tw)
+        line_h = int(t_px * 1.22)
+        block_h = len(t_lines) * line_h
+        ty0 = margin + (bh_px - block_h) / 2.0 - 1 if not icons else margin + int(bh_px * 0.10)
         t_col = hex2rgb(card["text_color"]) + (255,) if card.get("text_color") else INK_RGBA
-        d.text((margin + (bw_px - tw) / 2.0, ty), text, font=f_txt, fill=t_col)
+        for li, ln in enumerate(t_lines):
+            tw = f_txt.getlength(ln)
+            d.text((margin + (bw_px - tw) / 2.0, ty0 + li * line_h), ln, font=f_txt, fill=t_col)
 
     pm = premult(np.array(im))
 
@@ -934,9 +984,11 @@ def _draw_price_tag(canvas, card, local_t, font_path, W, H):
             pts.append((bcx + rr * math.cos(ang), bcy + rr * math.sin(ang)))
         if len(pts) >= 6:
             d.polygon(pts, fill=(215, 28, 28, 255), outline=WHITE_RGBA)
-            f_n = get_font(card.get("font") or font_path, max(16, int(th_px * 0.36 * max(0.3, min(1.05, ru)))))
-            nw = f_n.getlength(str(new_text))
-            d.text((bcx - nw / 2.0, bcy - int(th_px * 0.20)), str(new_text), font=f_n, fill=WHITE_RGBA)
+            new_s = str(new_text)
+            n_target_px = max(16, int(th_px * 0.36 * max(0.3, min(1.05, ru))))
+            f_n, n_px = _fit_font(card.get("font") or font_path, new_s, max(24, int(r_inner * 1.65)), n_target_px, min_px=10)
+            nw = f_n.getlength(new_s)
+            d.text((bcx - nw / 2.0, bcy - n_px * 0.55), new_s, font=f_n, fill=WHITE_RGBA)
 
     # Rubber stamp overlays (stamp_text) are banned for visual consistency with doc_card
 
@@ -955,7 +1007,7 @@ def _draw_price_tag(canvas, card, local_t, font_path, W, H):
 
 
 def _draw_ink_markup(canvas, card, local_t, font_path, W, H):
-    """Standalone animated red hand-drawn ink markup: circle, underline, strikethrough, x_mark, prohibition, rubber_stamp, starburst."""
+    """Standalone animated red hand-drawn ink markup: circle, underline, strikethrough, x_mark, prohibition, starburst."""
     t0 = float(card.get("at", 0.0))
     draw_dur = max(0.12, float(card.get("dur", 0.35)))
     hold = float(card.get("hold", 1.2))
@@ -1011,8 +1063,6 @@ def _draw_ink_markup(canvas, card, local_t, font_path, W, H):
             d.ellipse([mx - r, my - r, mx + r, my + r], outline=col, width=max(8, int(r * 0.22)))
             off = int(r * 0.70)
             d.line([(mx - off, my - off), (mx + off, my + off)], fill=col, width=max(8, int(r * 0.20)))
-    elif shape == "rubber_stamp":
-        return  # rubber_stamp is banned for visual consistency with doc_card
     elif shape == "starburst":
         sc = pop_overshoot(tau, 0.12)
         r_out = int(min(bw_px, bh_px) * 0.48 * sc)
@@ -1027,7 +1077,7 @@ def _draw_ink_markup(canvas, card, local_t, font_path, W, H):
             d.polygon(pts, fill=WHITE_RGBA, outline=INK_RGBA)
 
     pm = premult(np.array(im))
-    ang = float(card.get("angle_deg", -12.0 if shape == "rubber_stamp" else 0.0))
+    ang = float(card.get("angle_deg", 0.0))
     out_img, ax, ay = xform(pm, pm.shape[1], pm.shape[0], [0.5, 0.5], angle=ang)
     blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
@@ -1062,7 +1112,7 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
     if not (t0 <= local_t <= t1):
         return
     tau = local_t - t0
-    effect = str(fx.get("effect") or "sweat_drops").lower()
+    effect = str(fx.get("effect") or "question_mark").lower()
 
     att = fx.get("attach_to") or ({"id": fx["target"]} if fx.get("target") else None)
     if isinstance(att, dict) and att.get("id") in actors_map:
@@ -1073,29 +1123,16 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
         if cam_layers is not None:
             t_layer = st_t.get("cam_layer_override") or t_act.get("layer", 2)
             eff_cam = cam_layers[0] if t_layer == 1 else cam_layers[1]
-        t_sname = st_t.get("sprite_override") or t_act.get("sprite") or ((t_act.get("poses") or [{}])[0].get("sprite"))
-        t_meta = sprites_meta.get(t_sname, {}) if (sprites_meta and t_sname) else {}
-        t_wh = float(t_act.get("world_h") or t_meta.get("world_h") or 0.16) * float(st_t.get("scale", 1.0))
-        is_head = False  # v3.0 baked-head full-body characters use anchor[1]=1.0
-        contact_fx = effect in ("sweat_drops", "cry_streams")
+        contact_fx = effect == "cry_streams"
         if "offset" in att and att["offset"]:
             off = [float(att["offset"][0]), float(att["offset"][1])]
-            if is_head and not contact_fx and abs(off[0]) < 0.06 and (-t_wh * 0.85) < off[1] < 0.0:
-                off[1] = -(t_wh * 1.08)
         else:
-            if is_head and effect == "sweat_drops":
-                off = [t_wh * 0.36, -(t_wh * 0.66)]
-            elif is_head and effect == "cry_streams":
-                off = [0.0, -(t_wh * 0.52)]
-            else:
-                off = [0.0, -(t_wh * 1.08)] if is_head else [0.0, -0.08]
+            off = [0.0, -0.08]
         cx, cy = world_to_screen(st_t["wx"] + off[0], st_t["wy"] + off[1], eff_cam, W, H)
         cy += float(st_t.get("yoff", 0.0))
         zoom_k = float(eff_cam[0])
         if "size_frac" in fx:
             size = max(48, int(round(H * float(fx["size_frac"]) * (zoom_k if contact_fx else 1.0))))
-        elif is_head and contact_fx:
-            size = max(48, int(round(t_wh * zoom_k * H * 0.92)))
         else:
             size = max(48, int(round(H * 0.12 * zoom_k)))
     else:
@@ -1105,16 +1142,7 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
     d = ImageDraw.Draw(im, "RGBA")
     mid = size
 
-    if effect == "sweat_drops":
-        for k, (dx, phase) in enumerate(((-0.26, 0.0), (0.28, 0.28), (0.19, 0.62))):
-            u = ((tau * 1.7 + phase) % 1.0)
-            px = mid + int(dx * size)
-            py = mid - int(0.18 * size) + int(u * 0.62 * size)
-            r = max(5, int(size * (0.10 + 0.02 * math.sin(u * math.pi))))
-            a = int(245 * (1.0 - 0.25 * u))
-            d.polygon([(px, py - r * 2), (px - r, py), (px + r, py)], fill=(90, 195, 255, a), outline=INK_RGBA)
-            d.ellipse([px - r, py - r // 2, px + r, py + r + r // 2], fill=(90, 195, 255, a), outline=INK_RGBA, width=2)
-    elif effect == "cry_streams":
+    if effect == "cry_streams":
         wave = int(6 * math.sin(tau * 18.0))
         for side in (-1, 1):
             x0 = mid + side * int(size * 0.26)
@@ -1256,8 +1284,16 @@ def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H
             a0 = k * math.pi / 5.0 + tau * 5.0
             d.line([(mid + int(r_tw * 0.9 * math.cos(a0)), mid + int(r_tw * 0.9 * math.sin(a0))),
                     (mid - int(r_tw * 0.7 * math.cos(a0 + 0.8)), mid - int(r_tw * 0.7 * math.sin(a0 + 0.8)))], fill=(64, 40, 20, 240), width=2)
-        cx = lerp(-r_tw, W + r_tw, u_t)
-        cy = float(fx.get("wy", 0.76)) * H - abs(math.sin(u_t * math.pi * 5.0)) * size * 0.35
+        pos = fx.get("pos")
+        if isinstance(pos, (list, tuple)) and len(pos) >= 2:
+            base_x = float(pos[0]) * W
+            base_y = float(pos[1]) * H
+            half_span = (W + 2 * r_tw) * 0.5
+            cx = lerp(base_x - half_span, base_x + half_span, u_t)
+        else:
+            cx = lerp(-r_tw, W + r_tw, u_t)
+            base_y = float(fx.get("wy", 0.76)) * H
+        cy = base_y - abs(math.sin(u_t * math.pi * 5.0)) * size * 0.35
     elif effect == "declined_calls":
         n_b = max(1, min(5, int(fx.get("count", 3))))
         for k in range(n_b):
