@@ -6,6 +6,9 @@ Enforces:
   - Full validation of both standard scenes AND native 2-way split_screen panels (zero bypasses)
   - Ban on floating half-cut/cropped bodies (wy >= 1.00) AND floating full-body characters
   - Top-edge clipping check, formation stagger/simultaneous drop caps, cards[] & fx[] reference integrity
+  - Hard ban on 0:00-0:03 (t < 3.0s) top info/location boxes, cards, and pointer_label overlays
+  - Mandatory cleaned_assets/ enforcement (blocks raw_assets/ paths on plates, sprites, AND .mp4 hero_clips)
+  - Clean minimal all-white (#FFFFFF) subtitle validation (blocks flashing #FFD166 yellow pop-ins)
   - Closure of ping-pong reuse loophole (full camera choreography signature)
   - Active story-driven camera choreography (zoom 1.0-3.2x, focus_target) + 0-3s camera sub-beat support
   - Strict speaking_windows validation (non-empty, in-bounds, non-inverted) + >=2 baked-head pose/mouth variants
@@ -75,6 +78,13 @@ FX_KINDS = {
 
 def hexn(h):
     return h.upper() if h else h
+
+
+def _is_raw_asset_path(rel_path: str | None) -> bool:
+    if not rel_path or not isinstance(rel_path, str):
+        return False
+    norm = rel_path.replace("\\", "/").lower()
+    return norm.startswith("raw_assets/") or "/raw_assets/" in norm
 
 
 def _sprite_aspect(sp, assets_dir):
@@ -495,6 +505,8 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
             err(f"asset:{sid}", "sprite needs world_h (fraction of frame height)")
         if "camera_angle" not in sp:
             warn(f"asset:{sid}", "no camera_angle: perspective match cannot be verified")
+        if _is_raw_asset_path(sp.get("path")):
+            err(f"asset:{sid}", f"sprite path '{sp['path']}' references raw_assets/ directly; run tools/watermark_remover.py into cleaned_assets/ first")
         if assets_dir and sp.get("path"):
             cand_p = sp["path"] if os.path.isabs(sp["path"]) else os.path.join(assets_dir, sp["path"])
             if not os.path.exists(cand_p):
@@ -502,6 +514,8 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
         aspects[sid] = _sprite_aspect(sp, assets_dir)
 
     for pid, pl in plates.items():
+        if _is_raw_asset_path(pl.get("path")):
+            err(f"plate:{pid}", f"plate path '{pl['path']}' references raw_assets/ directly; run tools/watermark_remover.py into cleaned_assets/ first")
         if assets_dir and pl.get("path"):
             cand_pl = pl["path"] if os.path.isabs(pl["path"]) else os.path.join(assets_dir, pl["path"])
             if not os.path.exists(cand_pl):
@@ -538,7 +552,7 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
     fallback_font = font_path or meta.get("font") or "Inter-ExtraBold.ttf"
     _HEAVY_FS_FX = {"speed_lines", "earthquake", "paparazzi_flash"}
 
-    def _validate_cards_and_fx(panel_id, panel, dur, aid_map, y_offset=0.0, y_scale=1.0):
+    def _validate_cards_and_fx(panel_id, panel, dur, aid_map, y_offset=0.0, y_scale=1.0, scene_start_t=0.0):
         nonlocal total_cards
         has_motion = False
         cards = panel.get("cards") or []
@@ -555,6 +569,8 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
             cat, cdur = float(c.get("at", 0.0)), float(c.get("dur", 1.5))
             if not (0.0 <= cat <= dur + 0.05) or cdur <= 0.0:
                 err(panel_id, f"cards[{ci}] invalid timing (at={cat}, dur={cdur})")
+            if scene_start_t + cat < 3.0 - 1e-6:
+                err(panel_id, f"cards[{ci}] ('{ckind}') appears at t={scene_start_t + cat:.2f}s (< 3.0s); top info/location boxes and cards are banned during 0:00-0:03")
             cpos = c.get("pos")
             if isinstance(cpos, (list, tuple)) and len(cpos) == 2:
                 full_y = y_offset + float(cpos[1]) * y_scale
@@ -592,6 +608,8 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
             if fkind not in FX_KINDS:
                 err(panel_id, f"fx[{fi}] unknown fx kind '{fkind}'")
                 continue
+            if fkind == "pointer_label" and (scene_start_t + float(f.get("start", 0.0))) < 3.0 - 1e-6:
+                err(panel_id, f"fx[{fi}] pointer_label appears at t={scene_start_t + float(f.get('start', 0.0)):.2f}s (< 3.0s); pointer_label overlays are banned during 0:00-0:03")
             if fkind in _HEAVY_FS_FX:
                 hcnt += 1
             if fkind in ("particle_rain", "stack_pile", "shelf_deplete", "split_fracture"):
@@ -632,7 +650,7 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
             err(panel_id, f"{hcnt} heavy full-screen FX stacked in one scene/panel (max 2)")
         return has_motion, hcnt
 
-    def _validate_panel(panel_id, panel, dur, solo, mode, vmode, is_split_sub=False, panel_W=Wpx, panel_H=Hpx, y_offset=0.0, y_scale=1.0):
+    def _validate_panel(panel_id, panel, dur, solo, mode, vmode, is_split_sub=False, panel_W=Wpx, panel_H=Hpx, y_offset=0.0, y_scale=1.0, scene_start_t=0.0):
         nonlocal total_formation_actors, drop_in_actors, speaking_cnt
 
         plate_ref = panel.get("plate")
@@ -747,7 +765,6 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
                 continue
             if cls in ANIMATED_CLASSES and cls not in ("POSE_SEQUENCE", "KEYFRAME_TRACK"):
                 has_stage_actor_motion = True
-
             # Strict speaking_windows validation across heads & speaking actors
             has_valid_sw = False
             if "speaking_windows" in a and a["speaking_windows"] is not None:
@@ -970,7 +987,7 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
                 else:
                     sim_count = 1
 
-        cf_motion, hcnt = _validate_cards_and_fx(panel_id, panel, dur, aid, y_offset=y_offset, y_scale=y_scale)
+        cf_motion, hcnt = _validate_cards_and_fx(panel_id, panel, dur, aid, y_offset=y_offset, y_scale=y_scale, scene_start_t=scene_start_t)
         if cf_motion:
             has_stage_actor_motion = True
 
@@ -1059,6 +1076,7 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
         sid = s.get("id") or f"scene_{idx_s}"
         dur = w["vend"] - w["vstart"]
         solo = w["trans_start"] - w["vstart"]
+        scene_start_t = float(s.get("start", w["vstart"]))
 
         # Frame-0 warmup & clutter gate (applies to BOTH normal scenes AND split_screen s01)
         if s is scenes[0]:
@@ -1110,17 +1128,17 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
                 ratio = float(max(0.25, min(0.75, float(ss.get("ratio", 0.5)))))
                 if orient == "vertical":
                     pw_a, pw_b = int(round(Wpx * ratio)), Wpx - int(round(Wpx * ratio))
-                    cm_a, hc_a, aid_a = _validate_panel(panels[0][0], panels[0][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=pw_a, panel_H=Hpx, y_offset=0.0, y_scale=1.0)
-                    cm_b, hc_b, aid_b = _validate_panel(panels[1][0], panels[1][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=pw_b, panel_H=Hpx, y_offset=0.0, y_scale=1.0)
+                    cm_a, hc_a, aid_a = _validate_panel(panels[0][0], panels[0][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=pw_a, panel_H=Hpx, y_offset=0.0, y_scale=1.0, scene_start_t=scene_start_t)
+                    cm_b, hc_b, aid_b = _validate_panel(panels[1][0], panels[1][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=pw_b, panel_H=Hpx, y_offset=0.0, y_scale=1.0, scene_start_t=scene_start_t)
                 else:
                     ph_a, ph_b = int(round(Hpx * ratio)), Hpx - int(round(Hpx * ratio))
-                    cm_a, hc_a, aid_a = _validate_panel(panels[0][0], panels[0][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=Wpx, panel_H=ph_a, y_offset=0.0, y_scale=ratio)
-                    cm_b, hc_b, aid_b = _validate_panel(panels[1][0], panels[1][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=Wpx, panel_H=ph_b, y_offset=ratio, y_scale=1.0 - ratio)
+                    cm_a, hc_a, aid_a = _validate_panel(panels[0][0], panels[0][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=Wpx, panel_H=ph_a, y_offset=0.0, y_scale=ratio, scene_start_t=scene_start_t)
+                    cm_b, hc_b, aid_b = _validate_panel(panels[1][0], panels[1][1], dur, solo, mode, vmode, is_split_sub=True, panel_W=Wpx, panel_H=ph_b, y_offset=ratio, y_scale=1.0 - ratio, scene_start_t=scene_start_t)
                 dups = sorted(set(aid_a).intersection(aid_b))
                 if dups:
                     err(sid, f"duplicate actor ID(s) across split_screen panels: {dups} (use unique IDs per panel)")
                 merged_aid = {**aid_a, **aid_b}
-                _, hc_top = _validate_cards_and_fx(sid, s, dur, merged_aid, y_offset=0.0, y_scale=1.0)
+                _, hc_top = _validate_cards_and_fx(sid, s, dur, merged_aid, y_offset=0.0, y_scale=1.0, scene_start_t=scene_start_t)
                 ss_parts = (panels[0][1], panels[1][1], s)
                 ss_card_cnt = sum(len(part.get("cards") or []) for part in ss_parts)
                 ss_pointer_cnt = sum(
@@ -1136,7 +1154,7 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
                 if scene_hcnt > 2:
                     err(sid, f"{scene_hcnt} total heavy full-screen FX stacked across split_screen scene + panels (max 2)")
         else:
-            scene_cam_motion, scene_hcnt, _ = _validate_panel(sid, s, dur, solo, mode, vmode, is_split_sub=False)
+            scene_cam_motion, scene_hcnt, _ = _validate_panel(sid, s, dur, solo, mode, vmode, is_split_sub=False, scene_start_t=scene_start_t)
 
         if scene_hcnt > 0:
             heavy_scenes += 1
@@ -1178,6 +1196,8 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
                 elif "omni 1.2 flash" not in model.lower():
                     err(sid, f"hero video clip model '{model}' violates 'Omni 1.2 Flash' lock")
                 cpath = _resolve_hero_clip_path(cm, bp)
+                if _is_raw_asset_path(cpath):
+                    err(sid, f"hero video clip path '{cpath}' references raw_assets/ directly; run tools/watermark_remover.py into cleaned_assets/ first")
                 if assets_dir and cpath:
                     full_cp = cpath if os.path.isabs(cpath) else os.path.join(assets_dir, cpath)
                     if not os.path.isfile(full_cp):
@@ -1289,7 +1309,7 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
     E.extend(p_errs)
     W.extend(p_warns)
 
-    normal_frac = 0.050 if portrait else 0.048
+    normal_frac = 0.042 if portrait else 0.040
     default_y = 0.74 if portrait else 0.87
     if not all_subs and runtime > 2.0:
         err("subtitles", f"no subtitles[] cues found for {runtime:.1f}s video")
@@ -1311,20 +1331,27 @@ def lint(bp, assets_dir=None, font_path=None, allow_short_runtime=False):
         if (sub.get("style") or "normal") != "normal":
             err(sub_id, f"subtitle '{st_txt}' must use style='normal'")
             continue
+        if str(sub.get("active_color") or "").strip().upper() == "#FFD166":
+            err(sub_id, f"subtitle '{st_txt}' uses banned flashing #FFD166 yellow highlight (use clean minimal all-white #FFFFFF subtitles)")
         size_frac = sub.get("size_frac", normal_frac)
-        if portrait and size_frac > 0.062:
-            err(sub_id, f"subtitle '{st_txt}' size_frac={size_frac:.3f} > 0.062 max")
+        if portrait and size_frac > 0.048:
+            err(sub_id, f"subtitle '{st_txt}' size_frac={size_frac:.3f} > 0.048 max (keep clean minimal captions <= 0.042)")
         if not sub.get("words"):
             err(sub_id, f"subtitle '{st_txt}' omits required non-empty words[]")
         px_sub = max(12, int(round(Hpx * size_frac)))
         cue_y = sub.get("y")
         y_s = float(cue_y) if cue_y is not None else default_y
         cx_s, cy_s = sub.get("pos") or [0.5, y_s]
+        raw_col = sub.get("color")
+        sub_col = tuple(raw_col) if isinstance(raw_col, (list, tuple)) else (raw_col or (255, 255, 255, 255))
+        sw_sub = max(2, int(round(px_sub * float(sub.get("stroke_width_frac", 0.07)))))
         simg = render_text(
             st_txt, sub.get("font") or fallback_font, px_sub,
-            color=sub.get("color") or (255, 255, 255, 255), accent_word=sub.get("accent_word"),
-            accent=sub.get("accent") or "#C62828", highlight_words=sub.get("highlight_words"),
-            stroke_fill=(16, 16, 16, 255), stroke_width=max(4, int(px_sub * 0.16)), highlight_scale=1.10,
+            color=sub_col, accent_word=sub.get("accent_word"),
+            accent=sub.get("accent") or "#FFFFFF", active_color=sub.get("active_color") or "#FFFFFF",
+            highlight_words=sub.get("highlight_words"),
+            stroke_fill=(16, 16, 16, 200), stroke_width=sw_sub,
+            highlight_scale=float(sub.get("highlight_scale", 1.0)),
         )
         sh_s, sw_s = simg.shape[:2]
         if cx_s * Wpx - sw_s * 0.525 < 0 or cx_s * Wpx + sw_s * 0.525 > Wpx:
