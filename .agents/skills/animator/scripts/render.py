@@ -11,6 +11,7 @@ Features:
   - Diegetic cinematic FX: pointer_label, spinning_clock, target_reticle, fire_aura, smoke_wipe
   - Auto-fitted phone_ui compositing strictly inside W2H smartphone screen bezels (zero overhang, zero hijacking)
   - Zero flag-sway grounded character breathing
+  - Clean minimal all-white (#FFFFFF) sans-serif subtitles with subtle thin dark outline (no flashing #FFD166 yellow pop-ins)
 """
 import argparse
 import glob
@@ -424,7 +425,7 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
 
     scene_mood = active_scenes[0][0].get("mood_accent") if active_scenes else None
     vmode = active_scenes[0][0].get("visual_mode", "STAGE") if active_scenes else "STAGE"
-    normal_frac = 0.050 if H > W else 0.048
+    normal_frac = 0.042 if H > W else 0.040
     scene_sub_y = active_scenes[0][0].get("subtitle_y") if active_scenes else None
     default_y = float(scene_sub_y) if scene_sub_y is not None else (0.74 if H > W else 0.87)
     is_full_art = (vmode == "FULL_ART")
@@ -455,23 +456,26 @@ def render_subtitles_on_frame(canvas, global_t, active_scenes, wins_by_id, subti
         cache_key = (idx, active_word_idx, is_full_art, scene_mood)
         if cache_key not in sub_cache:
             px = max(12, int(round(H * sub.get("size_frac", normal_frac))))
-            sw_stroke = max(4, int(px * 0.16))
+            stroke_frac = float(sub.get("stroke_width_frac", 0.07))
+            sw_stroke = max(2, int(round(px * stroke_frac)))
+            raw_color = sub.get("color")
+            text_color = tuple(raw_color) if isinstance(raw_color, (list, tuple)) else (raw_color or (255, 255, 255, 255))
             sub_cache[cache_key] = render_text(
                 sub["text"],
                 sub.get("font") or font_path,
                 px,
-                color=sub.get("color") or (255, 255, 255, 255),
+                color=text_color,
                 accent_word=sub.get("accent_word"),
-                accent=sub.get("accent") or scene_mood or "#C62828",
-                active_color="#FFD166",
-                active_stroke_fill=(16, 16, 16, 255),
-                highlight_stroke_fill=(16, 16, 16, 255),
+                accent=sub.get("accent") or "#FFFFFF",
+                active_color=sub.get("active_color") or "#FFFFFF",
+                active_stroke_fill=(16, 16, 16, 200),
+                highlight_stroke_fill=(16, 16, 16, 200),
                 chip=hex2rgb(sub["chip"]) + (225,) if isinstance(sub.get("chip"), str) else sub.get("chip"),
                 active_idx=active_word_idx,
                 highlight_words=sub.get("highlight_words"),
-                stroke_fill=(16, 16, 16, 255),
+                stroke_fill=(16, 16, 16, 200),
                 stroke_width=sw_stroke,
-                highlight_scale=1.10,
+                highlight_scale=float(sub.get("highlight_scale", 1.0)),
             )
         simg = sub_cache[cache_key]
         sh, sw = simg.shape[:2]
@@ -797,7 +801,6 @@ def render_scene_frame(
 
     local_t = max(0.0, global_t - win["vstart"])
     dur = max(win["vend"] - win["vstart"], 1e-3)
-
     actors = scene.get("actors", [])
     actors_map = {a["id"]: a for a in actors}
     sprites_meta = {k: v["meta"] for k, v in sprites.items()}
